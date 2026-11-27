@@ -214,13 +214,13 @@ async function runZoteroVerification(config) {
     Zotero.Prefs.set('localMDXClick.clickEnabled', true); Zotero.Prefs.set('localMDXClick.selectionEnabled', true);
     const savedSources = app.getSources(), savedSelected = Zotero.Prefs.get('localMDXClick.selectedSource');
     const onlineSource = savedSources.find(source => source.kind === 'online' && source.engineId === 'google');
-    const requestHTTP = Zotero.HTTP.request; let delayedResolve, mockAborts = 0, mockQueries = [], mockStatus = 200;
+    const requestHTTP = Zotero.HTTP.request; let delayedResolve, mockAborts = 0, mockQueries = [], mockStatus = 200, mockRetryAfter = '0';
     Zotero.HTTP.request = (method, url, options) => {
       if (!url.startsWith('https://translate.googleapis.com/translate_a/single')) return requestHTTP.call(Zotero.HTTP, method, url, options);
       mockQueries.push(decodeURIComponent(url.split('&q=')[1]));
       return new Promise((resolve, reject) => {
         options.requestObserver({ abort() { mockAborts++; reject(new Error('cancelled mock')); } });
-        delayedResolve = () => resolve({ status: mockStatus, responseText: mockStatus === 200 ? JSON.stringify([[['模拟翻译：你好！', 'Hello, world!']], null, 'en']) : JSON.stringify({ error: 'mock rate limit' }), getResponseHeader: name => name === 'Retry-After' ? '0' : null });
+        delayedResolve = () => resolve({ status: mockStatus, responseText: mockStatus === 200 ? JSON.stringify([[['模拟翻译：你好！', 'Hello, world!']], null, 'en']) : JSON.stringify({ error: 'mock rate limit' }), getResponseHeader: name => name === 'Retry-After' ? mockRetryAfter : null });
       });
     };
     try {
@@ -249,22 +249,30 @@ async function runZoteroVerification(config) {
       await pause(20); require(popup().host.style.left === dragged.left && popup().host.style.top === dragged.top, 'Manual query reset position');
       delayedResolve(); await pause(30);
       action(popup(), '返回').click(); await pause(20); require(popup().host.style.left === dragged.left, 'History reset position'); delayedResolve(); await pause(30);
+      require(mockQueries.length === 2, 'History sent another Google request instead of reusing the successful translation');
       const closing = app.queryReader(reader, 'closing'); await pause(20); popup()?.querySelector('header button')?.click(); await closing;
       require(mockAborts > 0 && !popup(), 'Close failed to cancel online');
       await step('online-only-and-drag', { transport: 'offline mock in real Zotero', punctuation: true, slowResultPreserved: true, manualAndHistoryPreserved: true, localActionsDisabled: true, aborts: mockAborts });
-      Zotero.Prefs.set('localMDXClick.sources', JSON.stringify(savedSources.map(source => ({ ...source, enabled: true }))));
-      Zotero.Prefs.set('localMDXClick.queryMode', 'all'); mockStatus = 429;
+      // This offline scenario mocks only Google. Keep other online providers off.
+      Zotero.Prefs.set('localMDXClick.sources', JSON.stringify(savedSources.map(source => ({ ...source, enabled: source.kind === 'local' || source.engineId === 'google' }))));
+      Zotero.Prefs.set('localMDXClick.queryMode', 'all'); mockStatus = 429; mockRetryAfter = '1';
       delayedResolve = undefined;
       const mixedPending = app.queryReader(reader, 'research');
       for (let i = 0; i < 100 && !delayedResolve; i++) await pause(10);
       require(delayedResolve, 'Mixed-query mock did not start'); delayedResolve(); await mixedPending;
       const mixedRoot = popup(), mixedGroups = [...mixedRoot.querySelectorAll('.query-source')];
       const failedOnline = mixedGroups.find(group => group.dataset.sourceId === onlineSource.id);
-      require(['查询失败', '服务冷却中'].includes(failedOnline?.querySelector('.source-status').textContent) && !failedOnline.querySelector('.source-diagnostic').hidden,
+      require(/查询失败|服务冷却中|冷却已结束/.test(failedOnline?.querySelector('.source-status').textContent) && !failedOnline.querySelector('.source-diagnostic').hidden,
         '429 online failure diagnostic was hidden: ' + JSON.stringify({ status: failedOnline?.querySelector('.source-status')?.textContent, hidden: failedOnline?.querySelector('.source-diagnostic')?.hidden, text: failedOnline?.querySelector('.source-diagnostic')?.textContent }));
       require(mixedGroups.filter(group => group !== failedOnline).every(group => group.querySelector('.source-status').textContent === '已完成' && group.querySelector('.source-diagnostic').hidden), 'Mixed query exposed a successful local source diagnostic');
       const mixedDiagnostics = mixedRoot.querySelector('.query-diagnostics');
       require(!mixedDiagnostics.hidden && mixedDiagnostics.querySelector('pre').textContent.includes(onlineSource.name) && !mixedGroups.filter(group => group !== failedOnline).some(group => mixedDiagnostics.querySelector('pre').textContent.includes(group.querySelector('h3').textContent + '：')), 'Global diagnostics included a successful source or omitted the failure');
+      require(failedOnline.querySelector('.source-diagnostic').textContent.includes('HTTP 429'), 'Google diagnostics lost the real HTTP cause');
+      const beforeCooldownEnd = mockQueries.length;
+      await pause(1200);
+      require(failedOnline.querySelector('.source-status').textContent.includes('冷却已结束'), 'Cooldown countdown never changed to manual retry');
+      require(mockQueries.length === beforeCooldownEnd, 'Cooldown timer made an automatic request');
+      await step('google-cache-and-cooldown', { historyCacheHit: true, http429Disclosed: true, countdownExpired: true, automaticRetryRequests: 0 });
       mockStatus = 200; delayedResolve = undefined;
       const recoveredPending = app.queryReader(reader, 'research');
       for (let i = 0; i < 100 && !delayedResolve; i++) await pause(10);
@@ -530,7 +538,7 @@ async function runZoteroVerification(config) {
         const record = requests[0];
         record.engineId = google.engineId;
         record.sourceId = group?.dataset.sourceId || null;
-        record.cooldownUi = group?.querySelector('.source-status')?.textContent === '服务冷却中';
+        record.cooldownUi = /服务冷却中|冷却已结束/.test(group?.querySelector('.source-status')?.textContent || '');
         record.sourceStatus = group?.querySelector('.source-status')?.textContent || null;
         record.diagnosticsVisible = group ? !group.querySelector('.source-diagnostic')?.hidden : null;
         record.translation = group?.querySelectorAll('p')[1]?.textContent?.trim() || null;

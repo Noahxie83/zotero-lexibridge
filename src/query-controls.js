@@ -3,6 +3,14 @@ import { element } from './render.js';
 export function shouldShowQueryDiagnostics(group) {
   return !!group && ['empty', 'error', 'cooldown'].includes(group.status);
 }
+export function querySourceStatus(group, now = Date.now()) {
+  if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
+    const seconds = Math.max(0, Math.ceil((group.retryAt - now) / 1000));
+    return seconds ? `服务冷却中 · ${seconds} 秒后可手动重试` : '冷却已结束，可手动重试（尚未确认恢复）';
+  }
+  const labels = { queued: '等待查询…', running: '正在查询…', ready: '已完成', empty: '未找到结果', error: '查询失败', cooldown: '服务冷却中', cancelled: '已取消' };
+  return labels[group.status] || group.status;
+}
 
 export function queryControls(doc, current, { query, history, onQuery, onHistory, onPin, onCollect, onNote, onBrowse }) {
   const root = current.host.shadowRoot, card = root.querySelector('.card');

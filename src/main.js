@@ -10,7 +10,7 @@ import { createOnlineTranslator } from './online-translators.js';
 import { resolveSources } from './source-settings.js';
 import { displayResults } from './definition-view.js';
 import { QueryHistory } from './history.js';
-import { queryControls, shouldShowQueryDiagnostics } from './query-controls.js';
+import { queryControls, shouldShowQueryDiagnostics, querySourceStatus } from './query-controls.js';
 import { readerViews, readerContext, readerInput } from './reader-adapter.js';
 import { basename, dirname } from './local-path.js';
 import { ResourcePool } from './resource-pool.js';
@@ -451,6 +451,18 @@ export function createApp(env, pluginID) {
           ? allSources.filter(source => source.kind === 'local' && source.path === options.preferredPath)
           : mode === 'single' ? allSources.filter(source => source.id === selectedSource()?.id) : allSources;
         const slots = new Map(), snapshots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
+        let cooldownTimer;
+        const stopCooldownTimer = () => { if (cooldownTimer !== undefined) { win.clearInterval(cooldownTimer); cooldownTimer = undefined; } };
+        current.addCleanup(stopCooldownTimer);
+        const refreshCooldowns = () => {
+          if (!isCurrent()) { stopCooldownTimer(); return; }
+          let waiting = false;
+          for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
+            slots.get(group.sourceId).state.textContent = querySourceStatus(group);
+            if (group.retryAt > Date.now()) waiting = true;
+          }
+          if (!waiting) stopCooldownTimer();
+        };
         const resourceBudget = { bytes: 0, count: 0 };
         current.body.replaceChildren(); current.results = [];
         for (const source of sources) {
@@ -479,8 +491,10 @@ export function createApp(env, pluginID) {
           if (!isCurrent()) return;
           const slot = slots.get(group.sourceId); if (!slot) return;
           snapshots.set(group.sourceId, group);
-          const labels = { queued:'等待查询…', running:'正在查询…', ready:'已完成', empty:'未找到结果', error:'查询失败', cooldown:'服务冷却中', cancelled:'已取消' };
-          slot.state.textContent = labels[group.status] || group.status;
+          slot.state.textContent = querySourceStatus(group);
+          if (group.status === 'cooldown' && group.retryAt > Date.now() && cooldownTimer === undefined) {
+            cooldownTimer = win.setInterval(refreshCooldowns, 1000);
+          }
           renderSourceDiagnostics(group.sourceId, group);
           slot.footer.textContent = group.source.name + ' · ' + group.results.length + ' 条结果' + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
           current.results = sources.flatMap(source => snapshots.get(source.id)?.results || []).filter(result => result.type === 'local');

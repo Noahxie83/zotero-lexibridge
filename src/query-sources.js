@@ -118,6 +118,8 @@ export async function querySources(query, sources, { load, mode = 'single', form
       else {
         group.status = error.code === 'COOLDOWN' ? 'cooldown' : 'error';
         group.errors.push(String(error.message || error));
+        if (error.code === 'COOLDOWN') group.errorCode = error.code;
+        if (Number.isInteger(error.httpStatus)) group.httpStatus = error.httpStatus;
         if (Number.isFinite(error.retryAt)) group.retryAt = error.retryAt;
       }
     }
