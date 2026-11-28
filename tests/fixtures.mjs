@@ -8,17 +8,20 @@ import { deflateSync } from 'node:zlib';
 export const api = await (async () => {
   const compiled = await build({
     stdin: { contents: [
+      "import { readFile } from 'node:fs/promises';",
+      "import { setSpeexLoader } from './src/speex.js';",
+      `setSpeexLoader(() => readFile(new URL(${JSON.stringify(new URL('../src/vendor/speex/decoder.wasm', import.meta.url).href)})));`,
       "export { MDXDictionary, MDDArchive } from './src/mdx.js';",
       "export { createApp } from './src/main.js';",
       "export { DictionaryPool } from './src/dictionary-pool.js';",
-      "export { ResourceScope, prepareNativeDefinition } from './src/native-render.js';",
+      "export { ResourceScope, StaticAssetPool, prepareNativeDefinition } from './src/native-render.js';",
       "export { LocalResources } from './src/resources.js';",
       "export { queryFromText } from './src/selection-query.js';",
       "export { saveSelectionAnnotation, replaceSelectionMenu } from './src/selection-menu.js';",
       "export { decodeSpeex } from './src/speex.js';",
       "export { default as lzo } from './src/vendor/lzo1x.ts';",
     ].join('\n'), resolveDir: fileURLToPath(new URL('../', import.meta.url)) },
-    bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.wasm': 'binary' },
+    bundle: true, platform: 'node', format: 'esm', write: false,
   });
   const directory = await mkdtemp(path.join(tmpdir(), 'local-mdx-tests-'));
   const file = path.join(directory, 'core.mjs');
@@ -40,8 +43,10 @@ function block(bytes, compress = false) {
 }
 
 // Original miniature data only. A null definition shares the prior record.
-export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO } = {}) {
-  const header = Buffer.from('<Dictionary GeneratedByEngineVersion="2.0" Encoding="UTF-8" Encrypted="0" KeyCaseSensitive="No" StripKey="Yes"/>\0', 'utf16le');
+export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO, styleSheet } = {}) {
+  const styles = styleSheet === undefined ? '' : ' StyleSheet="' + styleSheet
+    .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '"';
+  const header = Buffer.from('<Dictionary GeneratedByEngineVersion="2.0" Encoding="UTF-8" Encrypted="0" KeyCaseSensitive="No" StripKey="Yes"' + styles + '/>\0', 'utf16le');
   let offset = 0;
   const records = [], rows = [];
   for (const [word, content] of pairs) {

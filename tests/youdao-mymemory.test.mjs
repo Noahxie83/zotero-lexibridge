@@ -19,8 +19,8 @@ function deferred() { let resolve, reject; const promise = new Promise((yes, no)
 const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
 
 test('Engine catalog centralizes independent disabled defaults, disclosure, supported IDs and expanded source limit', () => {
-  assert.deepEqual(ONLINE_ENGINE_IDS, ['google', 'bing', 'youdao', 'mymemory']);
-  assert.equal(MAX_QUERY_SOURCES, 5004);
+  assert.deepEqual(ONLINE_ENGINE_IDS, ['google', 'bing', 'youdao', 'mymemory', 'ai']);
+  assert.equal(MAX_QUERY_SOURCES, 5005);
   for (const engineId of ['youdao', 'mymemory']) {
     const source = defaultOnlineSource(engineId);
     assert.equal(source.enabled, false);
@@ -126,7 +126,7 @@ test('New engines preserve old source identities, ordering, enablement and selec
     { id: 'local:stable', kind: 'local', path: '/stable.mdx', name: 'Local', enabled: false },
   ];
   const resolved = resolveSources(JSON.stringify(configured), [{ path: '/stable.mdx', name: 'Local' }]);
-  assert.deepEqual(resolved, [...configured, defaultOnlineSource('youdao'), defaultOnlineSource('mymemory')]);
+  assert.deepEqual(resolved, [...configured, defaultOnlineSource('youdao'), defaultOnlineSource('mymemory'), defaultOnlineSource('ai')]);
   assert.equal(ONLINE_ENGINE_IDS.length + 5000, MAX_QUERY_SOURCES);
 });
 

@@ -1,12 +1,118 @@
 // Original generated fixtures only; engine timings, not production-library claims.
-import { api, makeDictionary } from '../tests/fixtures.mjs';
+import assert from 'node:assert/strict';
+import { api, makeDictionary, source } from '../tests/fixtures.mjs';
 import { queryDictionaries, querySources, createQueryScope } from '../src/query-engine.js';
 import { mkdtemp, writeFile, open, stat, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(import.meta.url);
+if (!global.gc) {
+  const run = spawnSync(process.execPath, ['--expose-gc', script, ...process.argv.slice(2)], { stdio: 'inherit' });
+  if (run.error) throw run.error;
+  process.exit(run.status ?? 1);
+}
+
+const output = process.argv[2] === '--output' ? path.resolve(process.argv[3]) :
+  fileURLToPath(new URL('../docs/verification/query-performance.json', import.meta.url));
+const round = value => +value.toFixed(3);
+
+async function multiVolumeMddMiss() {
+  const first = '/synthetic/book.mdd', second = '/synthetic/book.2.mdd';
+  const volumes = new Map([
+    [first, makeDictionary(Array.from({ length: 2000 }, (_, i) => ['icons/a' + String(i).padStart(4, '0') + '.png', Uint8Array.of(i)]),
+      { binary: true, keyBlockSize: 100, recordChunk: 8192 })],
+    [second, makeDictionary([['target.png', Uint8Array.of(7)]], { binary: true })],
+  ]);
+  const resources = await api.LocalResources.open({ mdxPath: '/synthetic/book.mdx', fs: {
+    dirname: path.posix.dirname, basename: path.posix.basename,
+    list: async () => [...volumes.keys()], source: async file => source(volumes.get(file)),
+  } });
+  try {
+    const start = performance.now();
+    const resource = await resources.read('target.png');
+    const elapsedMs = round(performance.now() - start);
+    assert.deepEqual(resource.bytes, Uint8Array.of(7));
+    const [a, b] = await Promise.all([first, second].map(file => resources.archivePromises.get(file)));
+    assert.equal(a.lookupStats.keyBlocksDecompressed, 0);
+    return { synthetic: true, scope: 'In-memory MDD sources, 2,000 keys in volume 1 and a cold hit in volume 2',
+      elapsedMs, volume1KeyBlocksDecompressed: a.lookupStats.keyBlocksDecompressed,
+      volume2KeyBlocksDecompressed: b.lookupStats.keyBlocksDecompressed };
+  } finally { resources.close(); }
+}
+
+async function nativeStyleAndPool() {
+  const css = '@font-face{font-family:demo;src:url(demo.woff2)}' +
+    Array.from({ length: 120 }, (_, i) => '.label' + i + '{background-image:url(icon.png);color:#444}').join('');
+  const files = new Map([
+    ['style.css', { bytes: new TextEncoder().encode(css), mime: 'text/css' }],
+    ['demo.woff2', { bytes: new Uint8Array(8192), mime: 'font/woff2' }],
+    ['icon.png', { bytes: new Uint8Array(256), mime: 'image/png' }],
+  ]);
+  const resources = new api.LocalResources({ mdxPath: '/synthetic/book.mdx', fs: { dirname: path.posix.dirname } });
+  let cssReads = 0, createObjectURLCalls = 0, revokeObjectURLCalls = 0;
+  resources.read = async key => {
+    if (key === 'style.css') cssReads++;
+    return { key, ...files.get(key) };
+  };
+  const win = { Blob, URL: {
+    createObjectURL: () => 'blob:synthetic-' + ++createObjectURLCalls,
+    revokeObjectURL: () => { revokeObjectURLCalls++; },
+  } };
+  const pool = new api.StaticAssetPool(win), times = [];
+  try {
+    for (let i = 0; i < 20; i++) {
+      const scope = new api.ResourceScope(resources, win, undefined, undefined, { staticPool: pool });
+      try {
+        const start = performance.now();
+        const plan = await api.prepareNativeDefinition('<link rel="stylesheet" href="style.css"><p class="label0">word</p>', scope);
+        times.push(performance.now() - start);
+        assert.match(plan.css[0], /blob:synthetic-2/);
+      } finally { scope.close(); }
+    }
+  } finally { pool.close(); resources.close(); }
+  assert.equal(cssReads, 1);
+  assert.equal(createObjectURLCalls, 2);
+  assert.equal(revokeObjectURLCalls, 2);
+  return { synthetic: true, scope: '120 CSS rules, one font and one small image, 20 preparations with fresh scopes in one mock window',
+    coldMs: round(times[0]), warmAvgMs: round(times.slice(1).reduce((sum, ms) => sum + ms, 0) / 19),
+    cssReads, createObjectURLCalls, revokeObjectURLCalls };
+}
+
+async function largeMdxLazy() {
+  const input = source(makeDictionary(Array.from({ length: 60000 }, (_, i) => [
+    'word' + String(i).padStart(5, '0'), '<p>Meaning ' + i + '</p>',
+  ]), { keyBlockSize: 200, recordChunk: 8192 }));
+  async function measure(options) {
+    global.gc();
+    const heapBefore = process.memoryUsage().heapUsed, start = performance.now();
+    const dictionary = await api.MDXDictionary.open(input, options);
+    const openMs = round(performance.now() - start);
+    global.gc();
+    const retainedHeapDeltaBytes = process.memoryUsage().heapUsed - heapBefore;
+    const openKeyBlocksDecompressed = dictionary.lookupStats.keyBlocksDecompressed;
+    const lookup = async () => {
+      const started = performance.now();
+      const [result] = await dictionary.lookup('word30000');
+      const elapsed = round(performance.now() - started);
+      assert.equal(result.html, '<p>Meaning 30000</p>');
+      return elapsed;
+    };
+    try {
+      const coldLookupMs = await lookup(), hotLookupMs = await lookup();
+      return { openMs, retainedHeapDeltaBytes, coldLookupMs, hotLookupMs,
+        openKeyBlocksDecompressed, keyBlocksDecompressed: dictionary.lookupStats.keyBlocksDecompressed };
+    } finally { dictionary.clearCache(); }
+  }
+  return { synthetic: true, scope: '60,000 sorted MDX words, 300 blocks, retained JS heap after open and forced GC',
+    eager: await measure({ lazyThreshold: Infinity }), lazy: await measure() };
+}
+
 const directory = await mkdtemp(path.join(tmpdir(), 'query-benchmark-'));
-const report = { date: '2026-10-15', scope: 'Node engine microbenchmark, five generated MDX dictionaries, 2000 entries each; no UI/real-library timing', baseline: '764da04 sequential API, idle index capacity 3', current: 'bounded concurrency 2, idle index capacity 6', runs: [] };
+const report = { date: new Date().toISOString().slice(0, 10), node: process.version, synthetic: true, scope: 'Node engine microbenchmarks with generated dictionaries and a mock window', baseline: '764da04 sequential API, idle index capacity 3', current: 'bounded concurrency 2, idle index capacity 6', runs: [] };
 try {
   const descriptors = [];
   for (let i = 0; i < 5; i++) {
@@ -47,7 +153,11 @@ try {
     const rows = report.runs.filter(row => row.implementation === implementation && row.phase === phase);
     report.medians.push({ implementation, phase, ...Object.fromEntries(['firstMs', 'totalMs', 'indexBuilds', 'cachedIndexes', 'retainedHeapDeltaBytes', 'arrayBufferDeltaBytes'].map(key => [key, median(rows.map(row => row[key]))])) });
   }
-  await mkdir(new URL('../docs/verification/', import.meta.url), { recursive: true });
-  await writeFile(new URL('../docs/verification/query-performance.json', import.meta.url), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify(report.medians, null, 2));
+  report.multiVolumeMddMiss = await multiVolumeMddMiss();
+  report.nativeStyleAndPool = await nativeStyleAndPool();
+  report.largeMdxLazy = await largeMdxLazy();
+  await mkdir(path.dirname(output), { recursive: true });
+  await writeFile(output, JSON.stringify(report, null, 2) + '\n');
+  const { medians, multiVolumeMddMiss: mdd, nativeStyleAndPool: native, largeMdxLazy: mdx } = report;
+  console.log(JSON.stringify({ medians, multiVolumeMddMiss: mdd, nativeStyleAndPool: native, largeMdxLazy: mdx }, null, 2));
 } finally { await rm(directory, { recursive: true, force: true }); }

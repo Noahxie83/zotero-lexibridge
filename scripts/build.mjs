@@ -11,8 +11,8 @@ await build({
   outfile: path.join(root, 'addon/content/plugin.js'),
   bundle: true, format: 'iife', globalName: 'LocalDictionaryModule',
   platform: 'browser', target: ['firefox140'], legalComments: 'inline',
-  loader: { '.wasm': 'binary' },
 });
+await cp(path.join(root, 'src/vendor/speex/decoder.wasm'), path.join(root, 'addon/content/speex-decoder.wasm'));
 await mkdir(path.join(root, 'addon/licenses'), { recursive: true });
 for (const [src, dest] of [
   ['LICENSE', 'LICENSE'], ['THIRD_PARTY.md', 'THIRD_PARTY.md'],

@@ -235,5 +235,11 @@ test('Selection candidates preserve phrase spaces, real hyphens and length bound
   assert.deepEqual(api.queryFromText('transfor-\nmation', 'selection').candidates, ['transfor-mation', 'transformation']);
   assert.deepEqual(api.queryFromText('state-of-the-art transfor-\nmation').candidates, ['state-of-the-art transfor-mation', 'state-of-the-art transformation', 'stateoftheart transformation']);
   assert.deepEqual(api.queryFromText('neural network').candidates, ['neural network']);
-  assert.equal(api.queryFromText('word '.repeat(17)), null); assert.equal(api.queryFromText('x'.repeat(257)), null);
+  for (const text of ['word '.repeat(17).trim(), 'x'.repeat(257)]) {
+    const query = api.queryFromText(text);
+    assert.deepEqual(query.candidates, []);
+    assert.equal(query.kind, 'sentence');
+    assert.equal(query.translationText, text);
+  }
+  assert.equal(api.queryFromText('x'.repeat(1201)), null);
 });

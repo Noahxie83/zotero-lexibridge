@@ -1,0 +1,685 @@
+{
+  "version": "1.5.0",
+  "zoteroVersion": "10.0.8",
+  "platform": "linux",
+  "startedAt": "2026-11-28T14:09:06Z",
+  "verifiedAt": "2026-11-28T14:09:37Z",
+  "ok": true,
+  "package": {
+    "path": "dist/lexibridge-1.5.0.xpi",
+    "sha256": "36d482805fe20e44ff2ec7ccbebcfe0e3e2a8f5845619a4cc625fb3d7ecfede2",
+    "pluginSha256": "2cf7d923697a7034c03f6ac0de52c407c321f7372e84c46501897a9b7a5ec72c"
+  },
+  "passed": 54,
+  "skipped": 3,
+  "steps": [
+    {
+      "name": "isolated-profile",
+      "details": {
+        "version": "10.0.8",
+        "dataPath": "<isolated-dir>/data"
+      }
+    },
+    {
+      "name": "phase5-probe-c-file-vocabulary",
+      "details": {
+        "file": "<isolated-dir>/data/lexibridge/vocabulary.json",
+        "migrated": 1,
+        "prefCleared": true,
+        "atomicWrite": true
+      }
+    },
+    {
+      "name": "imported-test-pdf",
+      "details": {
+        "id": 1
+      }
+    },
+    {
+      "name": "opened-test-reader",
+      "details": {
+        "id": 1
+      }
+    },
+    {
+      "name": "pdf-geometry",
+      "details": {
+        "characters": 14
+      }
+    },
+    {
+      "name": "selected-color-highlight",
+      "details": {
+        "color": "#ff6666"
+      }
+    },
+    {
+      "name": "clicked-highlight",
+      "details": {
+        "status": "来源 1/1 · 1 条结果"
+      }
+    },
+    {
+      "name": "accepted-highlight",
+      "details": {
+        "status": "已保存高亮批注"
+      }
+    },
+    {
+      "name": "annotation-diagnostics-highlight",
+      "details": {
+        "items": [
+          {
+            "type": "highlight",
+            "color": "#ff6666",
+            "text": "research"
+          }
+        ],
+        "reader": [
+          {
+            "type": "highlight",
+            "sortIndex": "00000|000000|00000",
+            "pageLabel": "1",
+            "position": {
+              "pageIndex": 0,
+              "rects": [
+                [
+                  72,
+                  715.86,
+                  149.8,
+                  734.36
+                ]
+              ]
+            },
+            "text": "research",
+            "color": "#ff6666",
+            "comment": "research：research Research definition A network UK US",
+            "tags": [],
+            "id": "QIMFK842",
+            "dateCreated": "2026-11-28T14:09:13.824Z",
+            "dateModified": "2026-11-28T14:09:13.824Z",
+            "authorName": ""
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ]
+      }
+    },
+    {
+      "name": "stored-highlight",
+      "details": {
+        "type": "highlight",
+        "color": "#ff6666",
+        "text": "research",
+        "key": "QIMFK842"
+      }
+    },
+    {
+      "name": "selected-color-underline",
+      "details": {
+        "color": "#2ea8e5"
+      }
+    },
+    {
+      "name": "clicked-underline",
+      "details": {
+        "status": "来源 1/1 · 1 条结果"
+      }
+    },
+    {
+      "name": "accepted-underline",
+      "details": {
+        "status": "已保存下划线批注"
+      }
+    },
+    {
+      "name": "annotation-diagnostics-underline",
+      "details": {
+        "items": [
+          {
+            "type": "highlight",
+            "color": "#ff6666",
+            "text": "research"
+          },
+          {
+            "type": "underline",
+            "color": "#2ea8e5",
+            "text": "research"
+          }
+        ],
+        "reader": [
+          {
+            "type": "highlight",
+            "sortIndex": "00000|000000|00000",
+            "pageLabel": "1",
+            "position": {
+              "pageIndex": 0,
+              "rects": [
+                [
+                  72,
+                  715.86,
+                  149.8,
+                  734.36
+                ]
+              ]
+            },
+            "text": "research",
+            "color": "#ff6666",
+            "comment": "research：research Research definition A network UK US",
+            "tags": [],
+            "id": "QIMFK842",
+            "dateCreated": "2026-11-28T14:09:13.824Z",
+            "dateModified": "2026-11-28T14:09:13.824Z",
+            "authorName": ""
+          },
+          {
+            "type": "underline",
+            "sortIndex": "00000|000000|00000",
+            "pageLabel": "1",
+            "position": {
+              "pageIndex": 0,
+              "rects": [
+                [
+                  72,
+                  715.86,
+                  149.8,
+                  734.36
+                ]
+              ]
+            },
+            "text": "research",
+            "color": "#2ea8e5",
+            "comment": "",
+            "tags": [],
+            "id": "YQZMT8PZ",
+            "dateCreated": "2026-11-28T14:09:14.071Z",
+            "dateModified": "2026-11-28T14:09:14.071Z",
+            "authorName": ""
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ]
+      }
+    },
+    {
+      "name": "stored-underline",
+      "details": {
+        "type": "underline",
+        "color": "#2ea8e5",
+        "text": "research",
+        "key": "YQZMT8PZ"
+      }
+    },
+    {
+      "name": "combined-query",
+      "details": {
+        "sources": 2
+      }
+    },
+    {
+      "name": "entry-link-and-history",
+      "details": {
+        "restored": true
+      }
+    },
+    {
+      "name": "pinned-popup",
+      "details": {
+        "retained": true
+      }
+    },
+    {
+      "name": "vocabulary-and-note",
+      "details": {
+        "word": "research",
+        "itemKey": "N8JSSPMN"
+      }
+    },
+    {
+      "name": "phase7-live-ui-language",
+      "details": {
+        "hostLocale": "en-US",
+        "auto": true,
+        "toolbar": true,
+        "settings": true
+      }
+    },
+    {
+      "name": "preferences-controls",
+      "details": {
+        "recursive": true,
+        "resourceRemoval": true,
+        "ordering": true,
+        "vocabulary": true
+      }
+    },
+    {
+      "name": "word-form",
+      "details": {
+        "query": "studies",
+        "hit": "study"
+      }
+    },
+    {
+      "name": "manual-query-and-spelling",
+      "details": {
+        "available": true
+      }
+    },
+    {
+      "name": "theme-size-and-audio",
+      "details": {
+        "fontSize": 20,
+        "replay": true
+      }
+    },
+    {
+      "name": "selected-text-context",
+      "details": {
+        "sentence": "research"
+      }
+    },
+    {
+      "name": "toolbar-selected-query",
+      "details": {
+        "word": "research",
+        "sentence": "research"
+      }
+    },
+    {
+      "name": "shortcut-selected-context",
+      "details": {
+        "sentence": "research"
+      }
+    },
+    {
+      "name": "manual-context-cleared",
+      "details": {
+        "word": "network",
+        "sentence": ""
+      }
+    },
+    {
+      "name": "mixed-format-query",
+      "details": {
+        "sources": 4,
+        "formats": [
+          "MDX",
+          "StarDict",
+          "DSL"
+        ]
+      }
+    },
+    {
+      "name": "trigger-click-probe",
+      "details": {
+        "trace": [
+          {
+            "stage": "up",
+            "down": false,
+            "request": 23
+          },
+          {
+            "stage": "up",
+            "down": true,
+            "request": 32
+          },
+          {
+            "stage": "wait",
+            "ticket": 32,
+            "request": 32,
+            "stopped": false
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ],
+        "clickEnabled": false,
+        "selectionEnabled": false,
+        "popup": false,
+        "collapsed": true,
+        "tool": "pointer",
+        "selection": "",
+        "ranges": [],
+        "clickX": 185.23921568627455,
+        "clickY": 104.89568181818167,
+        "target": "<span style=\"left: 11.76%; top: 7.13%; --font-height: 20.00px; font-family: sans-serif; --scale-x: 0.8960756670748273;\" role=\"presentation\" dir=\"ltr\">research sample</span>"
+      }
+    },
+    {
+      "name": "trigger-click-probe",
+      "details": {
+        "trace": [
+          {
+            "stage": "up",
+            "down": true,
+            "request": 36
+          },
+          {
+            "stage": "wait",
+            "ticket": 36,
+            "request": 36,
+            "stopped": false
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ],
+        "clickEnabled": false,
+        "selectionEnabled": true,
+        "popup": false,
+        "collapsed": true,
+        "tool": "pointer",
+        "selection": "",
+        "ranges": [],
+        "clickX": 185.23921568627455,
+        "clickY": 104.89568181818167,
+        "target": "<span style=\"left: 11.76%; top: 7.13%; --font-height: 20.00px; font-family: sans-serif; --scale-x: 0.8960756670748273;\" role=\"presentation\" dir=\"ltr\">research sample</span>"
+      }
+    },
+    {
+      "name": "trigger-click-probe",
+      "details": {
+        "trace": [
+          {
+            "stage": "up",
+            "down": true,
+            "request": 40
+          },
+          {
+            "stage": "wait",
+            "ticket": 40,
+            "request": 40,
+            "stopped": false
+          },
+          {
+            "stage": "word",
+            "word": "research"
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ],
+        "clickEnabled": true,
+        "selectionEnabled": false,
+        "popup": true,
+        "collapsed": true,
+        "tool": "pointer",
+        "selection": "",
+        "ranges": [],
+        "clickX": 185.23921568627455,
+        "clickY": 104.89568181818167,
+        "target": "<span style=\"left: 11.76%; top: 7.13%; --font-height: 20.00px; font-family: sans-serif; --scale-x: 0.8960756670748273;\" role=\"presentation\" dir=\"ltr\">research sample</span>"
+      }
+    },
+    {
+      "name": "trigger-click-probe",
+      "details": {
+        "trace": [
+          {
+            "stage": "up",
+            "down": true,
+            "request": 46
+          },
+          {
+            "stage": "wait",
+            "ticket": 46,
+            "request": 46,
+            "stopped": false
+          },
+          {
+            "stage": "word",
+            "word": "research"
+          }
+        ],
+        "errors": [
+          "[JavaScript Error: \"uncaught exception: undefined\"]"
+        ],
+        "clickEnabled": true,
+        "selectionEnabled": true,
+        "popup": true,
+        "collapsed": true,
+        "tool": "pointer",
+        "selection": "",
+        "ranges": [],
+        "clickX": 185.23921568627455,
+        "clickY": 104.89568181818167,
+        "target": "<span style=\"left: 11.76%; top: 7.13%; --font-height: 20.00px; font-family: sans-serif; --scale-x: 0.8960756670748273;\" role=\"presentation\" dir=\"ltr\">research sample</span>"
+      }
+    },
+    {
+      "name": "four-trigger-combinations",
+      "details": {
+        "clickAndSelection": true,
+        "clickOnly": true,
+        "selectionOnly": true,
+        "neither": true,
+        "manualAndAnnotations": true
+      }
+    },
+    {
+      "name": "drag-probe",
+      "details": {
+        "trace": [
+          {
+            "stage": "drag-start",
+            "same": true,
+            "nodeSame": true,
+            "target": "header",
+            "button": 0,
+            "primary": true,
+            "x": 222,
+            "y": 60
+          },
+          {
+            "stage": "drag-move",
+            "drag": true,
+            "pointer": 81,
+            "expected": 81,
+            "x": 272,
+            "y": 100
+          },
+          {
+            "stage": "up",
+            "down": false,
+            "request": 51
+          }
+        ],
+        "before": {
+          "left": 42,
+          "top": 48,
+          "width": 540,
+          "height": 389.5
+        },
+        "dragged": {
+          "left": "92px",
+          "top": "88px"
+        },
+        "viewport": {
+          "width": 1000,
+          "height": 486
+        }
+      }
+    },
+    {
+      "name": "online-only-and-drag",
+      "details": {
+        "transport": "offline mock in real Zotero",
+        "punctuation": true,
+        "slowResultPreserved": true,
+        "manualAndHistoryPreserved": true,
+        "localActionsDisabled": true,
+        "aborts": 1
+      }
+    },
+    {
+      "name": "google-cache-and-cooldown",
+      "details": {
+        "historyCacheHit": true,
+        "http429Disclosed": true,
+        "countdownExpired": true,
+        "automaticRetryRequests": 0
+      }
+    },
+    {
+      "name": "diagnostic-visibility-mixed-and-recovery",
+      "details": {
+        "transport": "offline mock in real Zotero",
+        "failedSource": "Google 翻译（实验性）",
+        "successfulSourcesHidden": true,
+        "recovered": true
+      }
+    },
+    {
+      "name": "fixed-source-order",
+      "details": {
+        "ids": [
+          "local:<isolated-dir>/dictionaries/B.mdx",
+          "local:<isolated-dir>/dictionaries/A.mdx",
+          "local:<isolated-dir>/formats/C-StarDict.ifo",
+          "local:<isolated-dir>/formats/D-DSL.dsl.dz"
+        ]
+      }
+    },
+    {
+      "name": "local-drag-entry-resize",
+      "details": {
+        "originalIframeLink": true,
+        "positionPreserved": true,
+        "originalDictionaryOnly": true,
+        "globalOrderPreserved": true
+      }
+    },
+    {
+      "name": "new-format-resources-and-links",
+      "details": {
+        "starDictSynonym": true,
+        "dslReference": true,
+        "dslAudio": true
+      }
+    },
+    {
+      "name": "phase5-probe-a-annotation-comment",
+      "details": {
+        "key": "QIMFK842",
+        "comment": "research：research Research definition A network UK US"
+      }
+    },
+    {
+      "name": "reopened-reader",
+      "details": {
+        "annotations": 2
+      }
+    },
+    {
+      "name": "readonly-controls",
+      "details": {
+        "disabled": true
+      }
+    },
+    {
+      "name": "split-view-controls",
+      "details": {
+        "available": true
+      }
+    },
+    {
+      "name": "native-menu",
+      "details": {
+        "restored": true
+      }
+    },
+    {
+      "name": "detached-reader",
+      "details": {
+        "query": true,
+        "ownIframe": true
+      }
+    },
+    {
+      "name": "microsoft-edge-zotero-e2e",
+      "details": {
+        "skipped": true,
+        "reason": "Explicit --network required; sends at most two live requests (one word and one short sentence)."
+      }
+    },
+    {
+      "name": "public-translators-zotero-e2e",
+      "details": {
+        "skipped": true,
+        "reason": "Explicit --public-online-probes required; max one real request per new provider."
+      }
+    },
+    {
+      "name": "google-real-network-diagnostic",
+      "details": {
+        "skipped": true,
+        "reason": "Explicit --google-diagnostic required; sends at most one real request after an environment/configuration change."
+      }
+    },
+    {
+      "name": "phase6-ai-offline-mock",
+      "details": {
+        "requests": 1,
+        "authHeader": true,
+        "context": true,
+        "plainText": true
+      }
+    },
+    {
+      "name": "phase6-ai-backup",
+      "details": {
+        "backupExcludesSecret": true,
+        "importPreservesSecret": true,
+        "importedEndpointReceivesNoKey": true
+      }
+    },
+    {
+      "name": "phase6-speex-lazy-asset",
+      "details": {
+        "loadedOnPronunciation": true,
+        "assetRequests": 1
+      }
+    },
+    {
+      "name": "phase6-epub-reader",
+      "details": {
+        "click": true,
+        "sentence": "The research sample is here.",
+        "dragSelection": true,
+        "toolbarSelection": true,
+        "pdfLink": false
+      }
+    },
+    {
+      "name": "phase6-snapshot-reader",
+      "details": {
+        "click": true,
+        "sentence": "The research sample is here.",
+        "dragSelection": true,
+        "toolbarSelection": true,
+        "pdfLink": false
+      }
+    },
+    {
+      "name": "phase5-probe-b-merged-note",
+      "details": {
+        "key": "G4TUDLRQ",
+        "newChildNotes": 1,
+        "headings": [
+          "research · 第 1 页",
+          "network · 第 1 页"
+        ],
+        "updated": true
+      }
+    },
+    {
+      "name": "plugin-cleanup",
+      "details": {
+        "restored": true
+      }
+    }
+  ]
+}

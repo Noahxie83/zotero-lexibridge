@@ -11,6 +11,7 @@ export class IndexedDictionary {
     const rows = this.keys.get(normalizedWord(word)) || [], exact = rows.filter(row => row.headword.normalize('NFC') === word.normalize('NFC'));
     return exact.length ? exact : rows;
   }
+  exactHeadword(word) { return this.displayKeys.get(/^[a-z]+$/.test(word) ? word : normalizedWord(word)); }
   browseWords(prefix = '', offset = 0, limit = 30) {
     this.sorted ||= [...this.keys.keys()].sort(); const key = normalizedWord(String(prefix).slice(0, 256));
     let lo = 0, hi = this.sorted.length; while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.sorted[mid] < key) lo = mid + 1; else hi = mid; }
@@ -18,5 +19,5 @@ export class IndexedDictionary {
     for (; at < this.sorted.length && this.sorted[at].startsWith(key) && words.length < size; at++) words.push(this.displayKeys.get(this.sorted[at]));
     return { words, more: at < this.sorted.length && this.sorted[at].startsWith(key) };
   }
-  clearCache() { this.data?.clearCache?.(); }
+  clearCache() { this.sorted = undefined; this.data?.clearCache?.(); }
 }

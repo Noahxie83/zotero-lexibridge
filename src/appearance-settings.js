@@ -15,7 +15,7 @@ export function applyAppearance(current, appearance) {
 export function nativeAppearanceCSS(appearance = {}) {
   const size = bounded(appearance.fontSize, 16, 12, 28);
   let css = size === 16 && (!appearance.theme || appearance.theme === 'original') ? '' : `body{font-size:${size}px!important}`;
-  if (appearance.theme === 'dark') css += 'html,body{color-scheme:dark;background:#20252b!important;color:#e5eaf0!important}body *:not(img):not(video):not(canvas){background-color:transparent!important;color:inherit!important}a{color:#80c5ff!important}';
+  if (appearance.theme === 'dark') css += 'html{color-scheme:dark;min-height:100%;background:#eef1f5!important;filter:invert(.92) hue-rotate(180deg)}img,video,canvas,picture{filter:invert(1) hue-rotate(180deg)}';
   else if (appearance.theme === 'light') css += 'html,body{color-scheme:light;background:white!important;color:#222!important}';
   return css;
 }

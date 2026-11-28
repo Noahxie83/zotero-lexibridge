@@ -1,20 +1,26 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+export const TARGET_LANGUAGES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de']);
+
 const definitions = {
   google: {
     engineId: 'google', sourceId: 'online:google', name: 'Google 翻译（实验性）', recipient: 'Google',
-    disclosure: '开启后，查询文本会发送给 Google（最多 256 字符、16 个词）；实验性服务可能不可用或限流。',
+    disclosure: '开启后，最多 1200 字符的查询文本会发送给 Google；实验性服务可能不可用或限流。',
   },
   bing: {
     engineId: 'bing', sourceId: 'online:bing', name: 'Microsoft 翻译（Edge，实验性）', recipient: 'Microsoft',
-    disclosure: '开启后，查询文本会发送给 Microsoft 翻译服务（最多 256 字符、16 个词）；实验性服务可能不可用或限流。',
+    disclosure: '开启后，最多 1200 字符的查询文本会发送给 Microsoft 翻译服务；实验性服务可能不可用或限流。',
   },
   youdao: {
     engineId: 'youdao', sourceId: 'online:youdao', name: '有道翻译（网页体验，实验性）', recipient: '有道',
-    disclosure: '开启后，查询文本会发送给有道翻译网页体验服务（最多 256 字符、16 个词）；这是体验接口，可能变化或限流。',
+    disclosure: '开启后，最多 1200 字符的查询文本会发送给有道翻译网页体验服务；接口可能变化或限流。',
   },
   mymemory: {
     engineId: 'mymemory', sourceId: 'online:mymemory', name: 'MyMemory 翻译（英→简中，实验性）', recipient: 'MyMemory',
-    disclosure: '开启后，英文查询文本会发送给 MyMemory，固定按英→简中查询（最多 256 字符、16 个词）；不发送邮箱。',
+    disclosure: '开启后，最多 1200 字符的查询文本会发送给 MyMemory。默认从英语翻译到目标语言，目标为英语时按简体中文到英语查询。不发送邮箱。',
+  },
+  ai: {
+    engineId: 'ai', sourceId: 'online:ai', name: 'AI 语境释义（BYOK / Ollama）', recipient: '自定义 AI 接口 / 本地 Ollama',
+    disclosure: '开启后，查询词、当前上下文句与文献标题会发送至您配置的自定义接口或本地 Ollama；API 密钥仅保存在本机，不会写入设置备份。查询文本最多 1200 字符。',
   },
 };
 

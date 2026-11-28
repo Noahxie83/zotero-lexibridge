@@ -82,14 +82,75 @@ function normalizeListNumbers(doc) {
   }
 }
 
-// Every popup owns its URLs. Closing it revokes images/fonts/audio and stops
-// pending preparation from allocating more URLs.
+export class StaticAssetPool {
+  constructor(win, { maxEntries = 128, maxBytes = 24 * 1024 * 1024,
+    maxImageBytes = 256 * 1024, maxFontBytes = 4 * 1024 * 1024 } = {}) {
+    this.win = win;
+    this.maxEntries = maxEntries; this.maxBytes = maxBytes;
+    this.maxImageBytes = maxImageBytes; this.maxFontBytes = maxFontBytes;
+    this.entries = new Set(); this.sources = new Map(); this.bytes = 0; this.closed = false;
+  }
+
+  borrow(resources, key) {
+    const entry = this.sources.get(resources)?.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(entry); this.entries.add(entry);
+    entry.refs++;
+    return entry;
+  }
+
+  acquire(resources, key, resource) {
+    if (this.closed || resources.closed) return;
+    const bytes = resource.bytes.length, mime = resource.mime || '';
+    const font = mime.startsWith('font/') || /\.(?:ttf|otf|woff2?)$/i.test(resource.key);
+    const limit = mime.startsWith('audio/') ? -1 :
+      font ? this.maxFontBytes : mime.startsWith('image/') ? this.maxImageBytes : -1;
+    if (bytes > limit || bytes > this.maxBytes || this.maxEntries < 1) return;
+    const cached = this.borrow(resources, key);
+    if (cached) return cached;
+    while (this.entries.size >= this.maxEntries || this.bytes + bytes > this.maxBytes) {
+      const idle = [...this.entries].find(entry => entry.refs === 0);
+      if (!idle) return;
+      this.evict(idle);
+    }
+    const url = this.win.URL.createObjectURL(new this.win.Blob([resource.bytes], { type: mime }));
+    let owner = this.sources.get(resources);
+    if (!owner) {
+      owner = { entries: new Map(), off: resources.onClose?.(() => this.closeSource(resources)) };
+      this.sources.set(resources, owner);
+    }
+    const entry = { resources, key, url, bytes, refs: 1, budgets: new WeakMap() };
+    owner.entries.set(key, entry); this.entries.add(entry); this.bytes += bytes;
+    return entry;
+  }
+
+  evict(entry) {
+    this.entries.delete(entry); this.bytes -= entry.bytes;
+    const owner = this.sources.get(entry.resources);
+    owner.entries.delete(entry.key);
+    if (!owner.entries.size) { this.sources.delete(entry.resources); owner.off?.(); }
+    try { this.win.URL.revokeObjectURL(entry.url); } catch {}
+  }
+
+  closeSource(resources) {
+    for (const entry of this.sources.get(resources)?.entries.values() || []) this.evict(entry);
+  }
+
+  close() {
+    this.closed = true;
+    for (const entry of this.entries) this.evict(entry);
+  }
+}
+
+// A popup owns private URLs and borrows reusable static URLs within its budget.
 export class ResourceScope {
-  constructor(resources, win, makeURL, budget = { bytes: 0, count: 0 }) {
+  constructor(resources, win, makeURL, budget = { bytes: 0, count: 0 }, { staticPool } = {}) {
     this.resources = resources;
     this.win = win;
     this.makeURL = makeURL;
     this.budget = budget;
+    this.staticPool = makeURL ? undefined : staticPool;
+    this.borrowed = new Map();
     this.urls = new Map(); this.pending = new Map(); this.missing = new Set();
     this.optionalMissing = new Set();
     this.audioPending = new Map();
@@ -97,16 +158,42 @@ export class ResourceScope {
     this.bytes = 0; this.closed = false;
   }
 
-  _resourceURL(normalized, resource) {
+  _resourceURL(normalized, resource, allowPool = true) {
     if (this.closed) throw new Error('查词窗口已关闭。');
     const speex = isOggSpeex(resource.bytes);
     if (this.urls.has(normalized)) return { url: this.urls.get(normalized), speex };
-    if (this.budget.count >= 256 || this.budget.bytes + resource.bytes.length > 96 * 1024 * 1024) {
+    const pool = allowPool && !speex ? this.staticPool : undefined;
+    const borrowed = pool?.borrow(this.resources, normalized);
+    if (borrowed) return this._pooledURL(normalized, resource.key, borrowed);
+    if (!this.canAllocate(resource.bytes.length)) {
       return { url: '', reason: resource.key + '（超过窗口资源限额）' };
     }
-    const url = this.makeURL ? this.makeURL(resource) : this.win.URL.createObjectURL(new this.win.Blob([resource.bytes], { type: resource.mime }));
+    const entry = pool?.acquire(this.resources, normalized, resource);
+    if (entry) return this._pooledURL(normalized, resource.key, entry);
+    const url = this.makeURL ? this.makeURL(resource) :
+      this.win.URL.createObjectURL(new this.win.Blob([resource.bytes], { type: resource.mime }));
     this.bytes += resource.bytes.length; this.budget.bytes += resource.bytes.length; this.budget.count++;
-    this.urls.set(normalized, url); return { url, speex };
+    this.urls.set(normalized, url);
+    return { url, speex };
+  }
+
+  canAllocate(bytes) {
+    return this.budget.count < 256 && this.budget.bytes + bytes <= 96 * 1024 * 1024;
+  }
+
+  _pooledURL(normalized, key, entry) {
+    const users = entry.budgets.get(this.budget) || 0;
+    if (!users) {
+      if (!this.canAllocate(entry.bytes)) {
+        entry.refs--;
+        return { url: '', reason: key + '（超过窗口资源限额）' };
+      }
+      this.budget.bytes += entry.bytes; this.budget.count++;
+    }
+    entry.budgets.set(this.budget, users + 1);
+    this.borrowed.set(normalized, entry);
+    this.urls.set(normalized, entry.url);
+    return { url: entry.url, speex: false };
   }
 
   _readResource(key) {
@@ -132,6 +219,8 @@ export class ResourceScope {
     const normalized = resourceKey(key);
     if (!this.pending.has(normalized)) {
       this.pending.set(normalized, (async () => {
+        const entry = this.staticPool?.borrow(this.resources, normalized);
+        if (entry) return this._pooledURL(normalized, key, entry);
         const resource = await this._readResource(key);
         if (!resource) return { url: '', reason: key };
         return this._resourceURL(normalized, resource);
@@ -162,7 +251,7 @@ export class ResourceScope {
         if (!resource) { this.missing.add(key); return ''; }
         if (this.closed) throw new Error('查词窗口已关闭。');
         if (!/\.spx$/i.test(key) && !isOggSpeex(resource.bytes)) {
-          const result = this._resourceURL(original, resource);
+          const result = this._resourceURL(original, resource, false);
           this.pending.set(original, Promise.resolve(result));
           if (!result.url) this.missing.add(result.reason);
           return result.url;
@@ -182,85 +271,200 @@ export class ResourceScope {
   close() {
     if (this.closed) return;
     this.closed = true;
-    if (!this.makeURL) for (const url of this.urls.values()) { try { this.win.URL.revokeObjectURL(url); } catch {} }
-    this.budget.bytes -= this.bytes; this.budget.count -= this.urls.size; this.bytes = 0;
+    if (!this.makeURL) for (const [key, url] of this.urls) {
+      const entry = this.borrowed.get(key);
+      if (entry) {
+        entry.refs--;
+        const users = entry.budgets.get(this.budget) - 1;
+        if (users) entry.budgets.set(this.budget, users);
+        else {
+          entry.budgets.delete(this.budget);
+          this.budget.bytes -= entry.bytes; this.budget.count--;
+        }
+      }
+      else { try { this.win.URL.revokeObjectURL(url); } catch {} }
+    }
+    this.budget.bytes -= this.bytes; this.budget.count -= this.urls.size - this.borrowed.size; this.bytes = 0;
+    this.borrowed.clear();
     this.urls.clear(); this.pending.clear(); this.audioPending.clear(); this.readPending.clear();
   }
+}
+
+const MAX_STYLE_BYTES = 4 * 1024 * 1024;
+const styleCaches = new WeakMap();
+
+function styleCache(resources) {
+  let cache = styleCaches.get(resources);
+  if (!cache) {
+    cache = { templates: new Map(), pending: new Map(), bytes: 0 };
+    styleCaches.set(resources, cache);
+    resources.onClose?.(() => {
+      cache.templates.clear(); cache.pending.clear(); cache.bytes = 0;
+      styleCaches.delete(resources);
+    });
+  }
+  return cache;
+}
+
+function importSlot(node) {
+  const pieces = node.prelude?.children?.toArray() || [];
+  const first = pieces.shift();
+  if (!first || !['Url', 'String'].includes(first.type)) return;
+  const wrappers = [];
+  for (const piece of pieces) {
+    if (piece.type === 'MediaQueryList') wrappers.push('@media ' + generateCSS(piece));
+    else if (piece.type === 'Function' && piece.name.toLowerCase() === 'supports') wrappers.push('@supports (' + generateCSS(piece.children.first) + ')');
+    else if (piece.type === 'Function' && piece.name.toLowerCase() === 'layer') wrappers.push('@layer ' + piece.children.toArray().map(child => generateCSS(child)).join(''));
+    else if (piece.type === 'Identifier' && piece.name.toLowerCase() === 'layer') wrappers.push('@layer');
+    else return;
+  }
+  return Object.freeze({ href: first.value, wrappers: Object.freeze(wrappers) });
+}
+
+function compileStyles(css, context) {
+  if (css.length > 4_000_000) return { issue: '内嵌样式过大' };
+  let ast;
+  try { ast = parseCSS(css, { context, parseCustomProperty: true }); }
+  catch { return { issue: '内嵌样式无法解析' }; }
+  const fontGroups = [], fontSources = new Map(), locations = new Map();
+  walkCSS(ast, {
+    enter(node) {
+      if (node.type === 'Atrule' && ['import', 'charset', 'namespace'].includes(node.name.toLowerCase())) {
+        const slot = node.name.toLowerCase() === 'import' ? importSlot(node) : undefined;
+        if (slot) locations.set(node, slot);
+        node.type = 'Raw'; node.value = '';
+        return walkCSS.skip;
+      }
+      if (node.type === 'Declaration' && node.property.toLowerCase() === 'src' && this.atrule?.name.toLowerCase() === 'font-face') {
+        fontSources.set(node, fontGroups.length);
+        fontGroups.push({ local: false });
+      }
+      const group = fontSources.get(this.declaration);
+      if (group !== undefined && node.type === 'Function' && node.name.toLowerCase() === 'local') fontGroups[group].local = true;
+      if (node.type === 'Url' && !node.value.startsWith('#')) {
+        locations.set(node, Object.freeze({ reference: node.value, group }));
+        node.value = 'data:,';
+      }
+      if (node.type === 'TypeSelector') node.name = node.name.replace(/^xhtml(?:\\:|\|)/i, '');
+    },
+  });
+  const chunks = [], slots = [];
+  let chunk = '', activeURL;
+  const slotInto = slot => { chunks.push(chunk); slots.push(slot); chunk = ''; };
+  // Bind slots by AST node identity so source CSS can never mimic a sentinel.
+  generateCSS(ast, { decorator: handlers => ({
+    ...handlers,
+    node(node) {
+      const slot = locations.get(node);
+      if (slot?.href !== undefined) return slotInto(slot);
+      activeURL = slot;
+      handlers.node(node);
+      activeURL = undefined;
+    },
+    emit(value, _type, automatic) {
+      if (activeURL && !automatic) slotInto(activeURL);
+      else chunk += value;
+    },
+  }) });
+  chunks.push(chunk);
+  return Object.freeze({ chunks: Object.freeze(chunks), slots: Object.freeze(slots),
+    fontGroups: Object.freeze(fontGroups.map(Object.freeze)) });
+}
+
+function cssURL(url) {
+  if (!/[\s"'()\\\0-\x1f\x7f]/u.test(url)) return 'url(' + url + ')';
+  const escaped = url.replace(/["\\\0-\x1f\x7f]/g, char => {
+    if (char === '"' || char === '\\') return '\\' + char;
+    return '\\' + (char.charCodeAt(0) || 0xfffd).toString(16) + ' ';
+  });
+  return 'url("' + escaped + '")';
+}
+
+async function externalStyle(resources, key) {
+  if (resources.closed) throw new Error('资源读取已结束。');
+  const cache = styleCache(resources);
+  const normalized = resourceKey(key);
+  if (cache.templates.has(normalized)) {
+    const value = cache.templates.get(normalized);
+    cache.templates.delete(normalized); cache.templates.set(normalized, value);
+    return value;
+  }
+  if (!cache.pending.has(normalized)) {
+    const pending = (async () => {
+      const resource = await resources.read(key);
+      if (resources.closed) throw new Error('资源读取已结束。');
+      if (!resource) return;
+      const bytes = resource.bytes.length;
+      if (bytes > MAX_STYLE_BYTES) return { bytes };
+      const value = { bytes, template: compileStyles(decodeStyle(resource.bytes), 'stylesheet') };
+      cache.templates.set(normalized, value); cache.bytes += bytes;
+      while (cache.templates.size > 32 || cache.bytes > 8 * 1024 * 1024) {
+        const oldest = cache.templates.keys().next().value;
+        cache.bytes -= cache.templates.get(oldest).bytes; cache.templates.delete(oldest);
+      }
+      return value;
+    })();
+    cache.pending.set(normalized, pending);
+    const release = () => { if (cache.pending.get(normalized) === pending) cache.pending.delete(normalized); };
+    pending.then(release, release);
+  }
+  return cache.pending.get(normalized);
 }
 
 class DictionaryStyles {
   constructor(scope) { this.scope = scope; this.total = 0; this.loaded = 0; }
   async external(reference, base = '', ancestors = new Set()) {
     const key = localReference(reference, base);
-    if (!key || ancestors.has(resourceKey(key))) return '';
+    const normalized = key && resourceKey(key);
+    if (!key || ancestors.has(normalized)) return '';
     if (ancestors.size >= 12 || this.loaded >= 64) { this.scope.missing.add(key + '（样式导入超过限额）'); return ''; }
     this.loaded++;
-    const resource = await this.scope.resources.read(key);
-    if (!resource) { this.scope.missing.add(key); return ''; }
-    if (resource.bytes.length > 4 * 1024 * 1024 || this.total + resource.bytes.length > 12 * 1024 * 1024) {
+    const sheet = await externalStyle(this.scope.resources, key);
+    if (this.scope.closed) throw new Error('查词窗口已关闭。');
+    if (!sheet) { this.scope.missing.add(key); return ''; }
+    if (sheet.bytes > MAX_STYLE_BYTES || this.total + sheet.bytes > 12 * 1024 * 1024) {
       this.scope.missing.add(key + '（样式文件过大）'); return '';
     }
-    this.total += resource.bytes.length;
-    return this.rewrite(decodeStyle(resource.bytes), key, new Set([...ancestors, resourceKey(key)]));
+    this.total += sheet.bytes;
+    return this.instantiate(sheet.template, key, new Set([...ancestors, normalized]));
   }
-  async rewrite(css, base = '', ancestors = new Set(), context = 'stylesheet') {
-    if (css.length > 4_000_000) { this.scope.missing.add(base || '内嵌样式过大'); return ''; }
-    let ast;
-    try { ast = parseCSS(css, { context, parseCustomProperty: true }); }
-    catch { this.scope.missing.add(base || '内嵌样式无法解析'); return ''; }
-    const imports = [], urls = [], fontSources = new Map();
-    walkCSS(ast, {
-      enter(node) {
-        if (node.type === 'Atrule' && node.name.toLowerCase() === 'import') {
-          imports.push(node); return walkCSS.skip;
-        }
-        if (node.type === 'Atrule' && ['charset', 'namespace'].includes(node.name.toLowerCase())) {
-          node.type = 'Raw'; node.value = ''; return walkCSS.skip;
-        }
-        if (node.type === 'Declaration' && node.property.toLowerCase() === 'src' && this.atrule?.name.toLowerCase() === 'font-face') {
-          fontSources.set(node, { available: false, local: false, missing: [] });
-        }
-        const fontSource = fontSources.get(this.declaration);
-        if (node.type === 'Function' && node.name.toLowerCase() === 'local' && fontSource) fontSource.local = true;
-        if (node.type === 'Url') urls.push({ node, fontSource });
-        // HTML namespace prefixes are normalized in the corresponding DOM.
-        if (node.type === 'TypeSelector') node.name = node.name.replace(/^xhtml(?:\\:|\|)/i, '');
-      },
-    });
-    for (const node of imports) {
-      const pieces = node.prelude?.children?.toArray() || [];
-      const first = pieces.shift();
-      let imported = first && ['Url', 'String'].includes(first.type) ? await this.external(first.value, base, ancestors) : '';
-      // @import conditions must still govern the inlined local stylesheet.
-      for (const piece of pieces.reverse()) {
-        if (piece.type === 'MediaQueryList') imported = `@media ${generateCSS(piece)}{${imported}}`;
-        else if (piece.type === 'Function' && piece.name.toLowerCase() === 'supports') imported = `@supports (${generateCSS(piece.children.first)}){${imported}}`;
-        else if (piece.type === 'Function' && piece.name.toLowerCase() === 'layer') imported = `@layer ${piece.children.toArray().map(child => generateCSS(child)).join('')}{${imported}}`;
-        else if (piece.type === 'Identifier' && piece.name.toLowerCase() === 'layer') imported = `@layer{${imported}}`;
-        else { imported = ''; break; }
-      }
-      node.type = 'Raw'; node.value = imported;
+
+  rewrite(css, base = '', ancestors = new Set(), context = 'stylesheet') {
+    return this.instantiate(compileStyles(css, context), base, ancestors);
+  }
+
+  async instantiate(template, base, ancestors) {
+    if (template.issue) {
+      this.scope.missing.add(base || template.issue);
+      return '';
     }
-    for (const { node, fontSource } of urls) {
-      if (node.value.startsWith('#')) continue;
-      const reference = node.value;
-      const url = await this.scope.url(reference, base, { required: !fontSource });
-      if (fontSource) {
-        if (url) fontSource.available = true;
+    const { chunks, slots, fontGroups } = template;
+    const values = [], groups = fontGroups.map(({ local }) => ({ available: local, missing: [] }));
+    for (let i = 0; i < slots.length; i++) {
+      const { href, wrappers } = slots[i];
+      if (href === undefined) continue;
+      const css = await this.external(href, base, ancestors);
+      values[i] = wrappers.map(wrapper => wrapper + '{').join('') + css + '}'.repeat(wrappers.length);
+    }
+    for (let i = 0; i < slots.length; i++) {
+      const { reference, group } = slots[i];
+      if (reference === undefined) continue;
+      const font = groups[group];
+      const url = await this.scope.url(reference, base, { required: !font });
+      if (font) {
+        if (url) font.available = true;
         else {
           const key = localReference(reference, base);
-          if (key) fontSource.missing.push(key);
+          if (key) font.missing.push(key);
         }
       }
-      node.value = url || 'data:,';
+      values[i] = cssURL(url || 'data:,');
     }
-    // src entries in @font-face are alternatives, not a set of required files.
-    // Missing candidates matter only when the whole group has no usable source.
-    for (const source of fontSources.values()) {
-      const target = source.available || source.local ? this.scope.optionalMissing : this.scope.missing;
-      for (const key of source.missing) target.add(key);
+    for (const group of groups) {
+      const target = group.available ? this.scope.optionalMissing : this.scope.missing;
+      for (const key of group.missing) target.add(key);
     }
-    return generateCSS(ast);
+    return chunks.map((chunk, i) => chunk + (values[i] ?? '')).join('');
   }
 }
 
@@ -377,7 +581,8 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
   iframe.setAttribute('title', '词典原有排版');
   iframe.setAttribute('sandbox', 'allow-same-origin');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
-  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:white;';
+  const background = appearance?.theme === 'dark' ? '#1c2128' : 'white';
+  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:' + background + ';';
   let disposed = false, observer, audio, audioRequest = 0;
   const dispose = () => {
     disposed = true; audioRequest++; observer?.disconnect();
@@ -436,6 +641,12 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
         else { let id = anchor.dataset.mdxAnchor; try { id = decodeURIComponent(id); } catch {} frameDoc.getElementById(id)?.scrollIntoView(); }
       };
       frameDoc.addEventListener('click', activate);
+      frameDoc.addEventListener('dblclick', event => {
+        const target = event.target?.closest ? event.target : event.target?.parentElement;
+        if (disposed || target?.closest?.('[data-mdx-audio],[data-mdx-entry],[data-mdx-anchor]')) return;
+        const word = frameDoc.defaultView?.getSelection?.()?.toString().trim();
+        if (word && word.length <= 80 && /\p{L}/u.test(word)) onEntry?.(word);
+      });
       frameDoc.addEventListener('keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); onClose?.(); }
         else if ((event.ctrlKey || event.metaKey) && event.altKey && event.key.toLowerCase() === 'd') { event.preventDefault(); onShortcut?.(); }

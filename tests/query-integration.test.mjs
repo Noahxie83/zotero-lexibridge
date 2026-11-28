@@ -7,8 +7,10 @@ test('Every query origin preserves translation punctuation before local parsing 
     const query = api.queryFromText('  Hello, world!  ', origin);
     assert.equal(query.translationText, 'Hello, world!');
     if (origin !== 'entry') assert.equal(query.text, 'Hello, world');
-    assert.equal(api.queryFromText('x'.repeat(257), origin), null);
-    assert.equal(api.queryFromText(Array(17).fill('word').join(' '), origin), null);
+    for (const text of ['x'.repeat(257), Array(17).fill('word').join(' ')]) {
+      assert.deepEqual(api.queryFromText(text, origin), { text, translationText: text, source: origin, candidates: [], kind: 'sentence' });
+    }
+    assert.equal(api.queryFromText('x'.repeat(1201), origin), null);
   }
 });
 

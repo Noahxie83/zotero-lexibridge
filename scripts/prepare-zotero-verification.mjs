@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile, readdir, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { makeDictionary } from '../tests/fixtures.mjs';
+import { makeDictionary, speexSilence } from '../tests/fixtures.mjs';
 import { makeStarDict, dictzip } from '../tests/format-fixtures.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 if (!process.argv[2]) throw new Error('Pass an explicit fresh verification directory.');
@@ -16,7 +16,7 @@ const manifest = JSON.parse(await readFile(path.join(root, 'addon/manifest.json'
 const dictFolder = path.join(base, 'dictionaries'); await mkdir(dictFolder, { recursive: true });
 await writeFile(path.join(dictFolder, 'A.mdx'), makeDictionary([
   ['research', '<h2>research</h2><p>Research definition A</p><a href="entry://network">network</a><a href="sound://gb.wav">UK</a><a href="sound://us.wav">US</a>'],
-  ['network', '<h2>network</h2><p>Network definition</p>'], ['study', '<p>Study definition</p>'], ['run', '<p>Run definition</p>'],
+  ['network', '<h2>network</h2><p>Network definition</p>'], ['study', '<p>Study definition</p>'], ['run', '<p>Run definition</p>'], ['speex', '<p>Speex audio fixture</p><a href="sound://sample.spx">Speex</a>'],
   ...Array.from({ length: 13 }, (_, index) => ['bulk', `<p>Bulk definition ${index + 1}</p>`]),
 ]));
 await writeFile(path.join(dictFolder, 'B.mdx'), makeDictionary([['research', '<p>Research definition B</p>'], ['gradient', '<p>Gradient definition</p>']]));
@@ -39,6 +39,8 @@ if (packageArgument) {
   testPackage.pluginSha256 = createHash('sha256').update(packaged['content/plugin.js']).digest('hex');
   packagedFiles = packaged;
 }
+const legacyVocabulary = { id: 'phase5-legacy-vocabulary', word: 'migration', headwords: ['migration'],
+  dictionaries: ['Verification fixture'], definition: 'Legacy preference record', createdAt: '2026-01-01T00:00:00.000Z' };
 const config = {
   version: manifest.version, liveEdgeProbe: process.argv.includes('--network'),
   livePublicOnlineProbes: process.argv.includes('--public-online-probes'), testPackage,
@@ -46,6 +48,7 @@ const config = {
   googleQuery: process.argv.find(arg => arg.startsWith('--google-query='))?.slice('--google-query='.length) || 'hello',
   liveGoogleDiagnostic: process.argv.includes('--google-diagnostic'),
   dictFolder, formatsFolder, dataPath: data, pdfPath: path.join(base, 'sample.pdf'),
+  legacyVocabularyId: legacyVocabulary.id,
   reportPath: path.join(base, 'report.json'), preferencesXML: await readFile(path.join(root, 'addon/content/preferences.xhtml'), 'utf8'),
 };
 const files = {};
@@ -63,8 +66,12 @@ let probeBundle = new TextDecoder().decode(files['content/plugin.js']);
 probeBundle = probeBundle.replace('const origin = down;', 'Zotero.__localQueryTrace?.push({ stage: "up", down: !!down, request }); const origin = down;')
   .replace('if (stopped || ticket !== request || !enabled()) return;', 'Zotero.__localQueryTrace?.push({ stage: "wait", ticket, request, stopped }); if (stopped || ticket !== request || !enabled()) return;')
   .replace('if (word) void show(word,', 'Zotero.__localQueryTrace?.push({ stage: "word", word }); if (word) void show(word,');
-probeBundle = probeBundle.replace('if (disposed || drag || event.target !== header2', 'Zotero.__localQueryTrace?.push({ stage: "drag-start", same: event.target === header2, nodeSame: header2.isSameNode(event.target), target: event.target.localName, button: event.button, primary: event.isPrimary, x: event.clientX, y: event.clientY }); if (disposed || drag || event.target !== header2')
+probeBundle = probeBundle.replace('if (disposed || drag || resizing || isInteractive(event.target)', 'Zotero.__localQueryTrace?.push({ stage: "drag-start", same: event.target === header2, nodeSame: header2.isSameNode(event.target), target: event.target.localName, button: event.button, primary: event.isPrimary, x: event.clientX, y: event.clientY }); if (disposed || drag || resizing || isInteractive(event.target)')
   .replace('if (!drag || event.pointerId !== drag.pointerId ||', 'Zotero.__localQueryTrace?.push({ stage: "drag-move", drag: !!drag, pointer: event.pointerId, expected: drag?.pointerId, x: event.clientX, y: event.clientY }); if (!drag || event.pointerId !== drag.pointerId ||');
+// Let the headless backup probe exercise real file I/O without a native dialog.
+const backupPicker = 'async function pick(parent, title, extension, save = true) {';
+if (!probeBundle.includes(backupPicker)) throw new Error('Missing backup file picker probe hook.');
+probeBundle = probeBundle.replace(backupPicker, backupPicker + ' if (extension === "json" && Zotero.__localBackupFixture) return Zotero.__localBackupFixture;');
 files['content/plugin.js'] = new TextEncoder().encode(probeBundle);
 const bootstrap = new TextDecoder().decode(files['bootstrap.js']).replace('await Zotero.LocalMDXClick.start();',
   'await Zotero.LocalMDXClick.start();\n  Services.scriptloader.loadSubScript(rootURI + "integration.js", pluginScope);\n  pluginScope.runZoteroVerification(' + JSON.stringify(config) + ');');
@@ -73,6 +80,8 @@ files['integration.js'] = new Uint8Array(await readFile(path.join(root, 'tests/z
 await writeFile(path.join(profile, 'extensions', manifest.applications.zotero.id + '.xpi'), zipSync(files));
 const prefs = {
   'extensions.zotero.dataDir': data, 'extensions.zotero.useDataDir': true,
+  'extensions.zotero.localMDXClick.vocabulary': JSON.stringify([legacyVocabulary]),
+  'extensions.zotero.localMDXClick.uiLanguage': 'zh-CN',
   'extensions.zotero.firstRun2': false, 'extensions.zotero.firstRunGuidance': false,
   'extensions.zotero.automaticScraperUpdates': false,
   'extensions.zoteroWinWordIntegration.skipInstallation': true, 'extensions.zoteroOpenOfficeIntegration.skipInstallation': true,
@@ -89,4 +98,15 @@ for (let i = 0; i < objects.length; i++) { offsets.push(Buffer.byteLength(pdf));
 const xref = Buffer.byteLength(pdf); pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
 pdf += offsets.slice(1).map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('');
 pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-await writeFile(config.pdfPath, pdf); const { preferencesXML, ...paths } = config; console.log(JSON.stringify({ profile, ...paths }));
+await writeFile(config.pdfPath, pdf);
+const encode = text => new TextEncoder().encode(text);
+const html = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>LexiBridge fixture</title></head><body><p>First sentence. The research sample is here. Last sentence.</p></body></html>';
+await writeFile(path.join(base, 'sample.html'), html);
+await writeFile(path.join(base, 'sample.epub'), zipSync({
+  mimetype: [encode('application/epub+zip'), { level: 0 }],
+  'META-INF/container.xml': encode('<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
+  'book.opf': encode('<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">lexibridge-fixture</dc:identifier><dc:title>LexiBridge fixture</dc:title><dc:language>en</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>'),
+  'chapter.xhtml': encode(html),
+}));
+await writeFile(path.join(dictFolder, 'sample.spx'), speexSilence(1, 1));
+const { preferencesXML, ...paths } = config; console.log(JSON.stringify({ profile, ...paths }));

@@ -1,7 +1,7 @@
 // Run only by the isolated verification copy, never by the shipped addon.
 async function runZoteroVerification(config) {
   Zotero.__localQueryTrace = [];
-  const report = { version: config.version, steps: [], ok: false };
+  const report = { version: config.version, ...(config.testPackage && { package: config.testPackage }), steps: [], ok: false };
   const win = Zotero.getMainWindow(), timers = new Set();
   const schedule = (callback, ms) => {
     const timer = Cc['@mozilla.org/timer;1'].createInstance(Ci.nsITimer); timers.add(timer);
@@ -19,6 +19,20 @@ async function runZoteroVerification(config) {
     const app = Zotero.LocalMDXClick;
     require(Zotero.LocalDictionary === app, 'Renamed API lost compatibility alias');
     require(!app.getPath(), 'Fresh profile should have no preset dictionary');
+    // Probe C: the legacy fixture is installed before plugin startup.
+    require(typeof PathUtils?.join === 'function' && ['makeDirectory', 'exists', 'writeUTF8', 'readUTF8']
+      .every(key => typeof IOUtils[key] === 'function'), 'Missing Zotero vocabulary file capabilities');
+    const vocabFile = PathUtils.join(config.dataPath, 'lexibridge', 'vocabulary.json');
+    require(await IOUtils.exists(vocabFile), 'Migration did not create the vocabulary file');
+    const migrated = JSON.parse(await IOUtils.readUTF8(vocabFile));
+    require(migrated.some(row => row.id === config.legacyVocabularyId && row.definition === 'Legacy preference record'),
+      'Vocabulary file did not receive the legacy record');
+    require(Zotero.Prefs.get('localMDXClick.vocabulary') === '[]', 'Successful migration did not clear the legacy preference');
+    await app.vocabulary.remove(config.legacyVocabularyId);
+    await app.vocabulary.flush();
+    require(JSON.parse(await IOUtils.readUTF8(vocabFile)).length === 0, 'File-backed removal did not persist');
+    require(!await IOUtils.exists(vocabFile + '.tmp'), 'Atomic write left a temporary file');
+    await step('phase5-probe-c-file-vocabulary', { file: vocabFile, migrated: migrated.length, prefCleared: true, atomicWrite: true });
     const item = await Zotero.Attachments.importFromFile({ file: config.pdfPath });
     await step('imported-test-pdf', { id: item.id });
     let reader = await Zotero.Reader.open(item.id); await reader._initPromise;
@@ -43,13 +57,23 @@ async function runZoteroVerification(config) {
     const choose = () => view._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     const popup = () => pdfWin.document.querySelector('[data-local-mdx-popup]')?.shadowRoot;
     async function menu() {
-      popup()?.querySelector('header button')?.click(); choose();
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose();
       for (let i = 0; i < 100 && !popup()?.querySelector('.annotation-actions button'); i++) await pause(50);
       const root = popup(); require(root?.querySelectorAll('.annotation-actions button').length === 2, 'Missing annotation controls');
       return root;
     }
+    // Probe A: use the real selection toolbar and keep the annotated item key
+    // for the persisted reader-state assertion after reopening.
+    await app.scanFolder(config.dictFolder);
+    const expectedComment = 'research：research Research definition A network UK US';
+    let commentedAnnotationKey;
     for (const [type, color, index] of [['highlight', '#ff6666', 0], ['underline', '#2ea8e5', 1]]) {
+      Zotero.Prefs.set('localMDXClick.annotationIncludeComment', type === 'highlight');
       const root = await menu(); root.querySelector(`[data-color="${color}"]`).click();
+      if (type === 'highlight') {
+        for (let i = 0; i < 100 && !root.querySelector('.result-section'); i++) await pause(50);
+        require(root.querySelector('.result-section'), 'No local definition for annotation comment');
+      }
       await step('selected-color-' + type, { color });
       root.querySelectorAll('.annotation-actions button')[index].click();
       await step('clicked-' + type, { status: root.querySelector('.source').textContent });
@@ -68,9 +92,12 @@ async function runZoteroVerification(config) {
       });
       require(saved?.annotationColor === color && saved.annotationText === 'research', 'Incorrect stored annotation');
       require(JSON.parse(saved.annotationPosition).rects.length > 0, 'Missing stored annotation position');
+      if (type === 'highlight') {
+        require(saved.annotationComment === expectedComment, 'The host did not store the complete annotation comment');
+        commentedAnnotationKey = saved.key;
+      } else require(!saved.annotationComment, 'Opt-out annotation received a comment');
       await step('stored-' + type, { type: saved.annotationType, color: saved.annotationColor, text: saved.annotationText, key: saved.key });
     }
-    await app.scanFolder(config.dictFolder);
     Zotero.Prefs.set('localMDXClick.queryMode', 'all');
     await app.queryReader(reader, 'research');
     require(popup()?.querySelectorAll('.result-section').length === 2, 'Combined query did not show both dictionaries');
@@ -107,7 +134,7 @@ async function runZoteroVerification(config) {
     require(popup()?.querySelector('.card').getAttribute('aria-label').includes('network'), 'Internal link failed');
     require(popup().querySelectorAll('.query-source').length === 1, 'Internal entry escaped its original dictionary');
     require(popup().querySelector('.source-diagnostic').hidden && popup().querySelector('.query-diagnostics').hidden, 'Successful history destination exposed diagnostics');
-    const action = (root, text) => [...root.querySelectorAll('button')].find(button => button.textContent === text);
+    const action = (root, text) => [...root.querySelectorAll('button')].find(button => button.textContent === text || button.getAttribute('aria-label') === text);
     action(popup(), '返回').click();
     for (let i = 0; i < 100 && !popup()?.querySelector('.card')?.getAttribute('aria-label').includes('research'); i++) await pause(50);
     require(popup()?.querySelector('.card').getAttribute('aria-label').includes('research') && popup().querySelector('.source-diagnostic').hidden && popup().querySelector('.query-diagnostics').hidden, 'Back navigation failed or restored stale diagnostics');
@@ -136,9 +163,26 @@ async function runZoteroVerification(config) {
     const resourceRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements p')].find(row => row.textContent.startsWith('test-first.mdd'));
     action(resourceRow, '移除').click(); await pause(100);
     require(JSON.parse(Zotero.Prefs.get('localMDXClick.resources'))[app.getPath()].extraArchives.length === 1, 'MDD removal failed');
-    const dictionaryRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements p')].find(row => row.textContent.startsWith('B '));
-    action(dictionaryRow, '↑').click(); await pause(100); require(app.getDictionaries()[0].path === dictionaryPaths[1], 'Dictionary priority failed');
+    require(!preferencesDoc.querySelector('#local-mdx-enhancements').textContent.includes('词典查询顺序'), 'Duplicate legacy dictionary order section rendered');
+    const secondSource = app.getSources().find(source => source.kind === 'local' && source.path === dictionaryPaths[1]);
+    const dictionaryRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements input[data-source-id]')].find(input => input.dataset.sourceId === secondSource?.id)?.closest('.settings-row');
+    require(dictionaryRow, 'Unified source row for dictionary priority missing');
+    action(dictionaryRow, '↑').click(); await pause(100); require(app.getDictionaries()[0].path === dictionaryPaths[1] && JSON.parse(Zotero.Prefs.get('localMDXClick.dictionaryOrder'))[0] === dictionaryPaths[1], 'Dictionary priority failed');
     require(preferencesDoc.querySelector('#local-mdx-enhancements').textContent.includes('research'), 'Vocabulary record missing from settings');
+    const toolbarDoc = reader._iframeWindow.document;
+    const toolbarQuery = [...toolbarDoc.querySelectorAll('button')].find(node => node.title === '手动输入或查询选中文字（Ctrl/⌘+Alt+D）');
+    require(toolbarQuery, 'Missing query toolbar control');
+    const settingsSource = preferencesDoc.getElementById('local-mdx-select');
+    const hostUsesEnglish = /^en/i.test(Zotero.locale || '');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'auto');
+    require(toolbarQuery.textContent === (hostUsesEnglish ? 'Look up' : '查询'), 'Toolbar auto locale did not follow Zotero');
+    require(settingsSource.options[0].textContent.endsWith(hostUsesEnglish ? ' · Local' : ' · 本地'), 'Settings source auto locale did not follow Zotero');
+    require(preferencesDoc.querySelector('h2').textContent === (hostUsesEnglish ? 'LexiBridge' : 'LexiBridge · 词译桥'), 'Settings auto locale did not follow Zotero');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'en-US');
+    require(toolbarQuery.textContent === 'Look up' && settingsSource.options[0].textContent.endsWith(' · Local'), 'English did not refresh the existing toolbar and settings');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'zh-CN');
+    require(toolbarQuery.textContent === '查询' && settingsSource.options[0].textContent.endsWith(' · 本地'), 'Chinese did not refresh the existing toolbar and settings');
+    await step('phase7-live-ui-language', { hostLocale: Zotero.locale || null, auto: true, toolbar: true, settings: true });
     Zotero.Prefs.set('localMDXClick.resources', '{}'); app.resetResources(); preferencesFrame.remove();
     await step('preferences-controls', { recursive: true, resourceRemoval: true, ordering: true, vocabulary: true });
     await app.queryReader(reader, 'studies'); require(popup()?.querySelector('.body').textContent.includes('study'), 'Word form lookup failed');
@@ -163,7 +207,7 @@ async function runZoteroVerification(config) {
     for (let i = 0; i < 100 && action(popup(), '重播').disabled; i++) await pause(50);
     require(!action(popup(), '重播').disabled, 'Audio did not play: ' + popup()?.querySelector('.source').textContent);
     await step('theme-size-and-audio', { fontSize: 20, replay: true });
-    popup()?.querySelector('header button')?.click(); choose();
+    popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose();
     for (let i = 0; i < 100 && (!popup() || action(popup(), '收藏').disabled); i++) await pause(50);
     action(popup(), '收藏').click(); require(app.vocabulary.list()[0].context.sentence.includes('research'), 'Selected text missing from vocabulary context');
     await step('selected-text-context', { sentence: app.vocabulary.list()[0].context.sentence });
@@ -196,16 +240,16 @@ async function runZoteroVerification(config) {
     const point = pageView.viewport.convertToViewportPoint((glyphRect[0] + glyphRect[2]) / 2, (glyphRect[1] + glyphRect[3]) / 2);
     const bounds = pdfWin.document.querySelector('.page .canvasWrapper').getBoundingClientRect();
     const clickX = bounds.left + point[0] * bounds.width / pageView.viewport.width, clickY = bounds.top + point[1] * bounds.height / pageView.viewport.height;
-    popup()?.querySelector('header button')?.click(); clearSelection();
+    popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); clearSelection();
     const clickTarget = pdfWin.document.elementFromPoint(clickX, clickY);
     require(clickTarget?.closest('.page'), 'Click test target outside PDF');
     for (const clickEnabled of [false, true]) for (const selectionEnabled of [false, true]) {
       Zotero.Prefs.set('localMDXClick.clickEnabled', clickEnabled); Zotero.Prefs.set('localMDXClick.selectionEnabled', selectionEnabled);
-      popup()?.querySelector('header button')?.click(); clearSelection(); await pause(20);
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); clearSelection(); await pause(20);
       eventTools.synthesizeMouseAtPoint(clickX, clickY, {}, Cu.unwaiveXrays(pdfWin)); await pause(100);
       await step('trigger-click-probe', { trace: Zotero.__localQueryTrace.splice(0), errors: Zotero.getErrors(true).slice(-3), clickEnabled, selectionEnabled, popup: !!popup(), collapsed: view._isSelectionCollapsed?.(), action: view.action?.type, tool: view._tool?.type, selection: String(pdfWin.getSelection()), ranges: JSON.parse(JSON.stringify(view._selectionRanges)), clickX, clickY, target: clickTarget.outerHTML?.slice(0, 240) });
       require(!!popup() === clickEnabled, 'Wrong click combination ' + clickEnabled + '/' + selectionEnabled);
-      popup()?.querySelector('header button')?.click(); choose(); await pause(80);
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose(); await pause(80);
       require(!!popup()?.querySelector('.annotation-actions'), 'Selection-disabled lost annotation tools');
       require(!!popup()?.querySelector('.query-source') === selectionEnabled, 'Wrong selection combination');
       await app.queryReader(reader, 'research'); require(popup()?.querySelectorAll('.result-section').length === 4, 'Manual query blocked by switches');
@@ -214,13 +258,13 @@ async function runZoteroVerification(config) {
     Zotero.Prefs.set('localMDXClick.clickEnabled', true); Zotero.Prefs.set('localMDXClick.selectionEnabled', true);
     const savedSources = app.getSources(), savedSelected = Zotero.Prefs.get('localMDXClick.selectedSource');
     const onlineSource = savedSources.find(source => source.kind === 'online' && source.engineId === 'google');
-    const requestHTTP = Zotero.HTTP.request; let delayedResolve, mockAborts = 0, mockQueries = [], mockStatus = 200;
+    const requestHTTP = Zotero.HTTP.request; let delayedResolve, mockAborts = 0, mockQueries = [], mockStatus = 200, mockRetryAfter = '0';
     Zotero.HTTP.request = (method, url, options) => {
       if (!url.startsWith('https://translate.googleapis.com/translate_a/single')) return requestHTTP.call(Zotero.HTTP, method, url, options);
       mockQueries.push(decodeURIComponent(url.split('&q=')[1]));
       return new Promise((resolve, reject) => {
         options.requestObserver({ abort() { mockAborts++; reject(new Error('cancelled mock')); } });
-        delayedResolve = () => resolve({ status: mockStatus, responseText: mockStatus === 200 ? JSON.stringify([[['模拟翻译：你好！', 'Hello, world!']], null, 'en']) : JSON.stringify({ error: 'mock rate limit' }), getResponseHeader: name => name === 'Retry-After' ? '0' : null });
+        delayedResolve = () => resolve({ status: mockStatus, responseText: mockStatus === 200 ? JSON.stringify([[['模拟翻译：你好！', 'Hello, world!']], null, 'en']) : JSON.stringify({ error: 'mock rate limit' }), getResponseHeader: name => name === 'Retry-After' ? mockRetryAfter : null });
       });
     };
     try {
@@ -249,22 +293,30 @@ async function runZoteroVerification(config) {
       await pause(20); require(popup().host.style.left === dragged.left && popup().host.style.top === dragged.top, 'Manual query reset position');
       delayedResolve(); await pause(30);
       action(popup(), '返回').click(); await pause(20); require(popup().host.style.left === dragged.left, 'History reset position'); delayedResolve(); await pause(30);
-      const closing = app.queryReader(reader, 'closing'); await pause(20); popup()?.querySelector('header button')?.click(); await closing;
+      require(mockQueries.length === 2, 'History sent another Google request instead of reusing the successful translation');
+      const closing = app.queryReader(reader, 'closing'); await pause(20); popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); await closing;
       require(mockAborts > 0 && !popup(), 'Close failed to cancel online');
       await step('online-only-and-drag', { transport: 'offline mock in real Zotero', punctuation: true, slowResultPreserved: true, manualAndHistoryPreserved: true, localActionsDisabled: true, aborts: mockAborts });
-      Zotero.Prefs.set('localMDXClick.sources', JSON.stringify(savedSources.map(source => ({ ...source, enabled: true }))));
-      Zotero.Prefs.set('localMDXClick.queryMode', 'all'); mockStatus = 429;
+      // This offline scenario mocks only Google. Keep other online providers off.
+      Zotero.Prefs.set('localMDXClick.sources', JSON.stringify(savedSources.map(source => ({ ...source, enabled: source.kind === 'local' || source.engineId === 'google' }))));
+      Zotero.Prefs.set('localMDXClick.queryMode', 'all'); mockStatus = 429; mockRetryAfter = '1';
       delayedResolve = undefined;
       const mixedPending = app.queryReader(reader, 'research');
       for (let i = 0; i < 100 && !delayedResolve; i++) await pause(10);
       require(delayedResolve, 'Mixed-query mock did not start'); delayedResolve(); await mixedPending;
       const mixedRoot = popup(), mixedGroups = [...mixedRoot.querySelectorAll('.query-source')];
       const failedOnline = mixedGroups.find(group => group.dataset.sourceId === onlineSource.id);
-      require(['查询失败', '服务冷却中'].includes(failedOnline?.querySelector('.source-status').textContent) && !failedOnline.querySelector('.source-diagnostic').hidden,
+      require(/查询失败|服务冷却中|冷却已结束/.test(failedOnline?.querySelector('.source-status').textContent) && !failedOnline.querySelector('.source-diagnostic').hidden,
         '429 online failure diagnostic was hidden: ' + JSON.stringify({ status: failedOnline?.querySelector('.source-status')?.textContent, hidden: failedOnline?.querySelector('.source-diagnostic')?.hidden, text: failedOnline?.querySelector('.source-diagnostic')?.textContent }));
       require(mixedGroups.filter(group => group !== failedOnline).every(group => group.querySelector('.source-status').textContent === '已完成' && group.querySelector('.source-diagnostic').hidden), 'Mixed query exposed a successful local source diagnostic');
       const mixedDiagnostics = mixedRoot.querySelector('.query-diagnostics');
       require(!mixedDiagnostics.hidden && mixedDiagnostics.querySelector('pre').textContent.includes(onlineSource.name) && !mixedGroups.filter(group => group !== failedOnline).some(group => mixedDiagnostics.querySelector('pre').textContent.includes(group.querySelector('h3').textContent + '：')), 'Global diagnostics included a successful source or omitted the failure');
+      require(failedOnline.querySelector('.source-diagnostic').textContent.includes('HTTP 429'), 'Google diagnostics lost the real HTTP cause');
+      const beforeCooldownEnd = mockQueries.length;
+      await pause(1200);
+      require(failedOnline.querySelector('.source-status').textContent.includes('冷却已结束'), 'Cooldown countdown never changed to manual retry');
+      require(mockQueries.length === beforeCooldownEnd, 'Cooldown timer made an automatic request');
+      await step('google-cache-and-cooldown', { historyCacheHit: true, http429Disclosed: true, countdownExpired: true, automaticRetryRequests: 0 });
       mockStatus = 200; delayedResolve = undefined;
       const recoveredPending = app.queryReader(reader, 'research');
       for (let i = 0; i < 100 && !delayedResolve; i++) await pause(10);
@@ -317,6 +369,9 @@ async function runZoteroVerification(config) {
     const annotations = reader._internalReader._state.annotations;
     require(annotations.some(annotation => annotation.type === 'highlight' && annotation.color === '#ff6666' && annotation.text === 'research'), 'Highlight missing after reopening');
     require(annotations.some(annotation => annotation.type === 'underline' && annotation.color === '#2ea8e5' && annotation.text === 'research'), 'Underline missing after reopening');
+    const reopenedComment = annotations.find(annotation => annotation.id === commentedAnnotationKey)?.comment;
+    require(reopenedComment === expectedComment, 'Annotation comment did not survive reopening the reader');
+    await step('phase5-probe-a-annotation-comment', { key: commentedAnnotationKey, comment: reopenedComment });
     await step('reopened-reader', { annotations: annotations.length });
     view = reader._internalReader._primaryView;
     for (let i = 0; i < 150 && (!view._iframeWindow || !view._pdfPages?.[0]?.chars?.length); i++) await pause(50);
@@ -327,7 +382,7 @@ async function runZoteroVerification(config) {
     const readonly = await menu(); require([...readonly.querySelectorAll('.annotation-actions button')].every(button => button.disabled), 'Read-only annotation actions enabled');
     reader._internalReader._annotationManager._readOnly = false;
     await step('readonly-controls', { disabled: true });
-    readonly.querySelector('header button').click();
+    readonly.querySelector('header button[aria-label="关闭释义"]').click();
     reader._internalReader._updateState(Cu.cloneInto({ splitType: 'vertical' }, reader._iframeWindow));
     let secondary, secondaryWin;
     for (let i = 0; i < 150; i++) {
@@ -342,7 +397,7 @@ async function runZoteroVerification(config) {
     for (let i = 0; i < 100 && !secondaryPopup()?.querySelector('.annotation-actions button'); i++) await pause(50);
     require(secondaryPopup()?.querySelectorAll('.annotation-actions button').length === 2, 'Split view missing annotation controls');
     await step('split-view-controls', { available: true });
-    secondaryPopup().querySelector('header button').click();
+    secondaryPopup().querySelector('header button[aria-label="关闭释义"]').click();
     Zotero.Prefs.set('localMDXClick.selectionMenu', 'native'); choose(); await pause(100);
     secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     require(reader._internalReader._state.primaryViewSelectionPopup?.annotation && reader._internalReader._state.secondaryViewSelectionPopup?.annotation, 'Native selection menu not restored');
@@ -530,7 +585,7 @@ async function runZoteroVerification(config) {
         const record = requests[0];
         record.engineId = google.engineId;
         record.sourceId = group?.dataset.sourceId || null;
-        record.cooldownUi = group?.querySelector('.source-status')?.textContent === '服务冷却中';
+        record.cooldownUi = /服务冷却中|冷却已结束/.test(group?.querySelector('.source-status')?.textContent || '');
         record.sourceStatus = group?.querySelector('.source-status')?.textContent || null;
         record.diagnosticsVisible = group ? !group.querySelector('.source-diagnostic')?.hidden : null;
         record.translation = group?.querySelectorAll('p')[1]?.textContent?.trim() || null;
@@ -550,7 +605,51 @@ async function runZoteroVerification(config) {
         Zotero.Prefs.set('localMDXClick.queryMode', 'all');
       }
     } else await step('google-real-network-diagnostic', { skipped: true, reason: 'Explicit --google-diagnostic required; sends at most one real request after an environment/configuration change.' });
-    app.stop(); choose(); secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
+    await verifyPhase6({ app, config, win, reader, popup, choose, action, pause, require, step, eventTools });
+    // Probe B: a child PDF writes both terms to one child note, then updates
+    // research from the other MDX so the assertion detects stale content.
+    const parent = new Zotero.Item('journalArticle');
+    parent.setField('title', 'Isolated vocabulary note probe');
+    await parent.saveTx();
+    const child = await Zotero.Attachments.importFromFile({ file: config.pdfPath, parentItemID: parent.id });
+    const beforeNotes = parent.getNotes().length;
+    const childReader = await Zotero.Reader.open(child.id);
+    try {
+      await childReader._initPromise;
+      let childWindow;
+      for (let i = 0; i < 150 && !childWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber; i++) {
+        const frame = childReader._internalReader?._primaryView?._iframeWindow;
+        childWindow = frame?.wrappedJSObject || frame;
+        await pause(50);
+      }
+      require(childWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber === 1, 'Child PDF not ready for note probe');
+      await app.scanFolder(config.dictFolder);
+      Zotero.Prefs.set('localMDXClick.queryMode', 'single');
+      Zotero.Prefs.set('localMDXClick.noteMergeMode', 'merge');
+      const sources = app.getSources().filter(source => source.kind === 'local' && source.enabled);
+      const [first, second] = ['A.mdx', 'B.mdx'].map(name => sources.find(source => source.path === PathUtils.join(config.dictFolder, name)));
+      require(first && second, 'Child note fixtures are missing');
+      for (const [word, source] of [['research', first], ['network', first], ['research', second]]) {
+        await app.selectSource(source.id);
+        await app.queryReader(childReader, word);
+        const root = childWindow.document.querySelector('[data-local-mdx-popup]')?.shadowRoot;
+        const saveNote = root && action(root, '写入笔记');
+        require(saveNote && !saveNote.disabled, 'Missing child note action for ' + word);
+        saveNote.click();
+        for (let i = 0; i < 100 && !root.querySelector('.source').textContent.includes('已保存至'); i++) await pause(50);
+        require(root.querySelector('.source').textContent.includes('已保存至'), 'Child note save failed: ' + root.querySelector('.source').textContent);
+        require(parent.getNotes().length === beforeNotes + 1, 'Merged workflow must reuse one child note');
+      }
+      const mergedNote = Zotero.Items.get(parent.getNotes()[0]);
+      const noteHTML = mergedNote.getNote();
+      const parsed = new win.DOMParser().parseFromString(noteHTML, 'text/html');
+      const headings = [...parsed.querySelectorAll('h2')].map(heading => heading.textContent);
+      require(headings.filter(text => text === 'research · 第 1 页').length === 1 &&
+        headings.filter(text => text === 'network · 第 1 页').length === 1 &&
+        noteHTML.includes('Research definition B') && !noteHTML.includes('Research definition A'), 'Merged note lost an entry or kept a stale duplicate');
+      await step('phase5-probe-b-merged-note', { key: mergedNote.key, newChildNotes: 1, headings, updated: true });
+    } finally { childReader.close(); }
+    await app.stop(); choose(); secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     require(!detachedWin.document.querySelector('[data-local-mdx-popup]'), 'Detached popup survived stop');
     detached.close();
     require(!popup() && !secondaryPopup() && reader._internalReader._state.primaryViewSelectionPopup?.annotation && reader._internalReader._state.secondaryViewSelectionPopup?.annotation, 'Plugin cleanup did not restore native callback');
@@ -559,4 +658,146 @@ async function runZoteroVerification(config) {
   } catch (error) { report.error = String(error); report.stack = error.stack; }
   delete Zotero.__localQueryTrace;
   deadline.cancel(); for (const timer of timers) timer.cancel(); await save(); Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
+}
+
+async function verifyPhase6({ app, config, win, reader, popup, choose, action, pause, require, step, eventTools }) {
+  const pref = 'localMDXClick.';
+  const savedPrefs = Object.fromEntries(['sources', 'selectedSource', 'queryMode', 'aiEndpoint', 'aiModel', 'aiApiKey']
+    .map(key => [key, Zotero.Prefs.get(pref + key)]));
+  const restorePrefs = () => {
+    for (const [key, value] of Object.entries(savedPrefs)) Zotero.Prefs.set(pref + key, value);
+  };
+  const originalHTTP = Zotero.HTTP.request;
+  const endpoint = 'https://lexibridge-ai.invalid/v1/chat/completions';
+  const importedEndpoint = 'https://imported-endpoint.invalid/v1/chat/completions';
+  const marker = '<b data-ai-probe>Mock academic meaning</b>';
+  const secret = 'isolated-test-secret', model = 'isolated-test-model';
+  const backupPath = PathUtils.join(config.dataPath, 'phase6-backup.json');
+  const ai = app.getSources().find(source => source.id === 'online:ai');
+  require(ai?.enabled === false, 'AI must default to disabled');
+  let aiCalls = 0, wasmLoads = 0;
+  Zotero.HTTP.request = function(method, url, options) {
+    if (typeof url === 'string' && url.endsWith('/content/speex-decoder.wasm')) wasmLoads++;
+    if (url !== endpoint && url !== importedEndpoint) return originalHTTP.call(this, method, url, options);
+    aiCalls++;
+    require(method === 'POST' && options.anon && !options.followRedirects && options.logBodyLength === 0, 'AI transport options are incorrect');
+    require(options.headers.Authorization === (url === endpoint ? 'Bearer ' + secret : undefined), 'AI bearer credential was missing or sent to a different endpoint');
+    const payload = JSON.parse(options.body);
+    const context = JSON.parse(payload.messages[1].content);
+    require(payload.model === model && context.text === 'research' && context.sentence === 'research', 'AI did not receive the selected context');
+    return Promise.resolve({ status: 200, responseText: JSON.stringify({ choices: [{ message: { content: marker } }] }) });
+  };
+  Zotero.__localBackupFixture = backupPath;
+  const waitFor = async (get, message) => {
+    for (let i = 0; i < 100; i++) {
+      const value = get();
+      if (value) return value;
+      await pause(30);
+    }
+    throw new Error(message);
+  };
+  try {
+    for (const [key, value] of Object.entries({ aiEndpoint: endpoint, aiModel: model, aiApiKey: secret, queryMode: 'single' })) {
+      Zotero.Prefs.set(pref + key, value);
+    }
+    await app.queryReader(reader, 'research');
+    require(aiCalls === 0, 'Disabled AI made a request');
+    Zotero.Prefs.set(pref + 'sources', JSON.stringify(app.getSources().map(source => ({ ...source, enabled: source.id === ai.id }))));
+    await app.selectSource(ai.id);
+    choose();
+    await app.queryReader(reader);
+    const group = popup()?.querySelector('.query-source[data-source-id="online:ai"]');
+    require(aiCalls === 1 && group?.querySelector('.source-status')?.textContent === '已完成', 'AI mock query failed: ' + group?.querySelector('.source-diagnostic')?.textContent);
+    require([...group.querySelectorAll('p')].some(p => p.textContent === marker) &&
+      !group.querySelector('[data-ai-probe],iframe'), 'AI output was not rendered as plain text');
+    await step('phase6-ai-offline-mock', { requests: aiCalls, authHeader: true, context: true, plainText: true });
+
+    await app.backupSettings(win);
+    const backupText = await IOUtils.readUTF8(backupPath);
+    const backup = JSON.parse(backupText);
+    require(backup.version === 1 && backup.settings.aiEndpoint === endpoint && backup.settings.aiModel === model &&
+      !backupText.includes(secret) && !Object.hasOwn(backup.settings, 'aiApiKey'), 'AI secret reached the backup file');
+    await IOUtils.writeUTF8(backupPath, JSON.stringify({ ...backup, settings: { aiEndpoint: importedEndpoint, aiApiKey: 'attempted-overwrite' } }));
+    await app.importSettings(win);
+    require(Zotero.Prefs.get(pref + 'aiApiKey') === secret, 'Backup import overwrote AI secret');
+    require(Zotero.Prefs.get(pref + 'aiEndpoint') === importedEndpoint, 'Backup import did not restore the endpoint');
+    choose();
+    await app.queryReader(reader);
+    require(aiCalls === 2 && popup()?.querySelector('.query-source[data-source-id="online:ai"] .source-status')?.textContent === '已完成',
+      'Restored endpoint did not run without the stored AI credential');
+    await step('phase6-ai-backup', { backupExcludesSecret: true, importPreservesSecret: true, importedEndpointReceivesNoKey: true });
+
+    restorePrefs();
+    const dictionaryPath = PathUtils.join(config.dictFolder, 'A.mdx');
+    const dictionary = app.getSources().find(source => source.kind === 'local' && source.path === dictionaryPath);
+    require(dictionary?.enabled, 'Phase 6 local dictionary fixture is missing');
+    Zotero.Prefs.set(pref + 'queryMode', 'single');
+    await app.selectSource(dictionary.id);
+    await app.queryReader(reader, 'speex');
+    const play = await waitFor(() => {
+      const root = popup();
+      const button = root && action(root, '发音');
+      return button && !button.disabled && button;
+    }, 'Speex fixture has no pronunciation');
+    require(wasmLoads === 0, 'Speex asset loaded before pronunciation');
+    win.focus();
+    const pdfWindow = Cu.unwaiveXrays(reader._internalReader._primaryView._iframeWindow);
+    const playRect = play.getBoundingClientRect();
+    eventTools.synthesizeMouseAtPoint(playRect.left + playRect.width / 2, playRect.top + playRect.height / 2, {}, pdfWindow);
+    await waitFor(() => {
+      const status = popup()?.querySelector('.source-footer')?.textContent || '';
+      if (status.startsWith('发音播放失败')) throw new Error(status + ' (asset requests: ' + wasmLoads + ')');
+      return popup() && !action(popup(), '重播').disabled;
+    }, 'Speex audio did not start');
+    require(wasmLoads === 1, 'Speex decoder was not loaded from the XPI');
+    await step('phase6-speex-lazy-asset', { loadedOnPronunciation: true, assetRequests: wasmLoads });
+
+    for (const [ext, type] of [['epub', 'epub'], ['html', 'snapshot']]) {
+      const item = await Zotero.Attachments.importFromFile({ file: config.pdfPath.replace(/pdf$/, ext) });
+      const textReader = await Zotero.Reader.open(item.id);
+      try {
+        await textReader._initPromise;
+        require(textReader.type === type, 'Unexpected Zotero reader type for ' + ext);
+        const frame = await waitFor(() => textReader._internalReader?._primaryView?._iframeWindow, 'Reader iframe missing');
+        const textWin = Cu.unwaiveXrays(frame);
+        const node = await waitFor(() => [...textWin.document.querySelectorAll('p')]
+          .find(p => p.textContent.includes('The research sample is here.'))?.firstChild, 'Reader text missing');
+        app.scanReaders();
+        const textPopup = () => textWin.document.querySelector('[data-local-mdx-popup]')?.shadowRoot;
+        const range = textWin.document.createRange();
+        const start = node.data.indexOf('research');
+        range.setStart(node, start); range.setEnd(node, start + 'research'.length);
+        const rect = range.getBoundingClientRect();
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        const target = textWin.document.elementFromPoint(x, y);
+        // Dispatch CSS client coordinates directly in the iframe, including EPUB's zoomed view.
+        const pointer = (type, clientX = x) => target.dispatchEvent(new textWin.PointerEvent(type,
+          Cu.cloneInto({ bubbles: true, composed: true, button: 0, pointerId: 72, isPrimary: true, clientX, clientY: y }, textWin)));
+        pointer('pointerdown'); pointer('pointerup');
+        const result = await waitFor(() => textPopup()?.querySelector('.result-section') && textPopup(), type + ' click query failed');
+        action(result, '收藏').click();
+        const context = app.vocabulary.list().find(row => row.context?.itemID === item.id)?.context;
+        require(context?.sentence === 'The research sample is here.' && !context.sourceURL && context.pageIndex === null,
+          type + ' click context was missing or generated a PDF link');
+        action(result, '关闭释义').click();
+        textWin.getSelection().removeAllRanges();
+        pointer('pointerdown');
+        textWin.getSelection().addRange(range);
+        pointer('pointerup', x + 8);
+        const dragResult = await waitFor(() => textPopup()?.querySelector('.result-section') && textPopup(), type + ' drag selection query failed');
+        require(dragResult.querySelector('.query-form input').value === 'research', type + ' ignored the drag selection');
+        action(dragResult, '关闭释义').click();
+        const button = await waitFor(() => [...textReader._iframeWindow.document.querySelectorAll('button')]
+          .find(node => node.title === '手动输入或查询选中文字（Ctrl/⌘+Alt+D）'), type + ' toolbar button missing');
+        button.click();
+        const selected = await waitFor(() => textPopup()?.querySelector('.result-section') && textPopup(), type + ' toolbar selection query failed');
+        require(selected.querySelector('.query-form input').value === 'research', type + ' toolbar ignored selected text');
+        await step('phase6-' + type + '-reader', { click: true, sentence: context.sentence, dragSelection: true, toolbarSelection: true, pdfLink: false });
+      } finally { textReader.close(); }
+    }
+  } finally {
+    Zotero.HTTP.request = originalHTTP;
+    delete Zotero.__localBackupFixture;
+    restorePrefs();
+  }
 }

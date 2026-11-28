@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { lookupWithForms } from './morphology.js';
 import { ONLINE_ENGINE_IDS } from './online-engine-catalog.js';
+import { classifyQuery } from './selection-query.js';
 
 export const LOCAL_CAPABILITIES = Object.freeze({ browse: true, suggest: true, collect: true, note: true, resources: true, audio: true });
 export const ONLINE_CAPABILITIES = Object.freeze({ browse: false, suggest: false, collect: false, note: false, resources: false, audio: false, copy: true });
@@ -75,8 +76,22 @@ function onlineResults(results, source) {
     };
   });
 }
-export async function querySources(query, sources, { load, mode = 'single', forms = true, scope = createQueryScope(), onUpdate, translate } = {}) {
-  const selected = mode === 'single' ? sources.slice(0, 1) : [...sources];
+function promotesOnline(query, smartRouting) {
+  return smartRouting === true && (query.kind ?? classifyQuery(query)) === 'sentence';
+}
+
+export function orderQuerySources(query, sources, { mode = 'single', smartRouting = true } = {}) {
+  const selected = (mode === 'single' ? sources.slice(0, 1) : sources)
+    .filter(source => source.enabled === true || source.enabled === undefined);
+  if (mode !== 'single' && promotesOnline(query, smartRouting)) {
+    return [...selected.filter(source => source.kind === 'online'), ...selected.filter(source => source.kind !== 'online')];
+  }
+  return selected;
+}
+
+export async function querySources(query, sources, { load, mode = 'single', forms = true, smartRouting = true,
+  targetLanguage = 'zh-CN', context, scope = createQueryScope(), onUpdate, translate } = {}) {
+  const selected = orderQuerySources(query, sources, { mode, smartRouting });
   const groups = selected.map(source => ({ queryId: scope.id, sourceId: source.id, source: { ...source }, kind: source.kind,
     capabilities: source.kind === 'local' ? LOCAL_CAPABILITIES : ONLINE_CAPABILITIES,
     status: 'queued', results: [], attempts: [], errors: [], warnings: [],
@@ -91,10 +106,15 @@ export async function querySources(query, sources, { load, mode = 'single', form
       if (scope.cancelled()) throw cancellation();
       if (source.kind === 'online') {
         if (!ONLINE_ENGINE_IDS.includes(source.engineId) || typeof translate !== 'function') throw new Error('Unsupported online engine');
-        group.results = onlineResults(await translate(query, source, scope), source);
+        const options = context === undefined ? { targetLanguage } : { targetLanguage, context };
+        group.results = onlineResults(await translate(query, source, scope, options), source);
         return;
       }
       if (source.kind !== 'local') throw new Error('Unsupported source kind');
+      if (query.candidates?.length === 0) {
+        group.warnings = ['文本超过本地词典长度限制（最多 256 字符 / 16 词），仅用于在线翻译。'];
+        return;
+      }
       let lease;
       try {
         lease = await load(source.path);
@@ -118,6 +138,8 @@ export async function querySources(query, sources, { load, mode = 'single', form
       else {
         group.status = error.code === 'COOLDOWN' ? 'cooldown' : 'error';
         group.errors.push(String(error.message || error));
+        if (error.code === 'COOLDOWN') group.errorCode = error.code;
+        if (Number.isInteger(error.httpStatus)) group.httpStatus = error.httpStatus;
         if (Number.isFinite(error.retryAt)) group.retryAt = error.retryAt;
       }
     }
@@ -129,7 +151,9 @@ export async function querySources(query, sources, { load, mode = 'single', form
     let localIndex = 0;
     const locals = groups.filter(group => group.kind !== 'online');
     const worker = async () => { while (localIndex < locals.length && !scope.cancelled()) await execute(locals[localIndex++]); };
-    await Promise.all([worker(), worker(), ...groups.filter(group => group.kind === 'online').map(execute)]);
+    const online = () => groups.filter(group => group.kind === 'online').map(execute);
+    const work = promotesOnline(query, smartRouting) ? [...online(), worker(), worker()] : [worker(), worker(), ...online()];
+    await Promise.all(work);
   } else {
     visited = [];
     for (const group of groups) {

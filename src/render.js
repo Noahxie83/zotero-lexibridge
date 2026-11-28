@@ -2,6 +2,9 @@
 import { parseFragment } from 'parse5';
 import { popupCSS } from './appearance.js';
 import { createPopupPosition } from './popup-position.js';
+import { createI18n } from './i18n.js';
+
+const defaultI18n = createI18n('zh-CN');
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const skip = new Set('script style link meta base iframe frame frameset object embed applet template svg math audio video source track img input button select textarea form noscript audio-wr audio-gbs-liju audio-uss-liju audio-brs-liju audio-br-liju audio-gb-liju audio-ams-liju audio-us-liju audio-n_am-liju'.split(' '));
@@ -94,7 +97,8 @@ export function renderDefinition(doc, html) {
   return fragment;
 }
 
-export function createCard(doc, x, y, word, close, { positionState } = {}) {
+export function createCard(doc, x, y, word, close, { positionState, onResizeEnd, i18n } = {}) {
+  const { t } = i18n || defaultI18n;
   const win = doc.defaultView;
   const host = element(doc, 'div');
   host.setAttribute('data-local-mdx-popup', 'true');
@@ -103,26 +107,30 @@ export function createCard(doc, x, y, word, close, { positionState } = {}) {
   const style = element(doc, 'style');
   style.textContent = popupCSS;
   const card = element(doc, 'div'); card.className = 'card';
-  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', '词译桥：' + word);
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', t('popup-dialog-label', { word }));
   const header = element(doc, 'header');
-  header.append(element(doc, 'h2', '词译桥'));
-  const button = element(doc, 'button', '×'); button.type = 'button';
-  button.setAttribute('aria-label', '关闭释义'); button.addEventListener('click', close);
+  header.append(element(doc, 'h2', t('popup-title')));
+  const button = element(doc, 'button', '×'); button.type = 'button'; button.className = 'header-close';
+  button.setAttribute('aria-label', t('popup-close-definition')); button.setAttribute('title', t('popup-close')); button.addEventListener('click', close);
   header.append(button);
-  const body = element(doc, 'div', '正在查询来源…'); body.className = 'body';
+  const body = element(doc, 'div', t('popup-searching')); body.className = 'body';
   body.setAttribute('aria-live', 'polite');
   const setState = state => { body.dataset.state = state; body.setAttribute('aria-busy', String(state === 'loading')); };
   setState('loading');
   const footer = element(doc, 'div', 'LexiBridge'); footer.className = 'source';
   footer.setAttribute('role', 'status');
   const choice = element(doc, 'div'); choice.className = 'dictionary-choice';
-  const selector = element(doc, 'select'); selector.setAttribute('aria-label', '选择查询来源');
-  const choiceLabel = element(doc, 'span', '来源'); choiceLabel.className = 'dictionary-label';
+  const selector = element(doc, 'select'); selector.setAttribute('aria-label', t('toolbar-source'));
+  const choiceLabel = element(doc, 'span', t('popup-sources')); choiceLabel.className = 'dictionary-label';
   choice.append(choiceLabel, selector);
   const queries = element(doc, 'div'); queries.className = 'query-alternatives'; queries.hidden = true;
   const selectionTools = element(doc, 'div'); selectionTools.className = 'selection-tools'; selectionTools.hidden = true;
-  card.append(header, selectionTools, choice, queries, body, footer); root.append(style, card); doc.body.append(host);
-  const placement = createPopupPosition({ host, header, win, x, y, state: positionState });
+  const sourcePills = element(doc, 'div'); sourcePills.className = 'source-pills';
+  sourcePills.setAttribute('role', 'navigation'); sourcePills.setAttribute('aria-label', t('popup-source-navigation')); sourcePills.hidden = true;
+  const resizeHandle = element(doc, 'div'); resizeHandle.className = 'resize-handle';
+  resizeHandle.setAttribute('data-mdx-resize', 'true'); resizeHandle.setAttribute('aria-hidden', 'true');
+  card.append(header, selectionTools, choice, queries, sourcePills, body, footer, resizeHandle); root.append(style, card); doc.body.append(host);
+  const placement = createPopupPosition({ host, header, win, x, y, state: positionState, resizeHandle, resizeTarget: card, onResizeEnd });
   let cleaned = false;
   const cleanups = new Set();
   const runCleanup = fn => { try { fn(); } catch (_) { /* keep cleaning other owners */ } };
@@ -141,6 +149,6 @@ export function createCard(doc, x, y, word, close, { positionState } = {}) {
   addCleanup(() => button.removeEventListener('click', close));
   win.addEventListener('unload', cleanup);
   addCleanup(() => win.removeEventListener('unload', cleanup));
-  return { host, body, footer, selector, choice, queries, selectionTools,
+  return { host, header, closeButton: button, sourcePills, resizeHandle, body, footer, selector, choice, queries, selectionTools,
     position: placement.position, positionState: placement.snapshot, close, setState, addCleanup, cleanup };
 }

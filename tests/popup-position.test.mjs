@@ -65,10 +65,14 @@ test('blank header dragging uses iframe client coordinates and survives async po
   assert.deepEqual(card.positionState(), { mode: 'manual', left: 152, top: 168, x: 100, y: 100 });
 });
 
-test('title, controls, selected text and nonprimary presses cannot start a drag', () => {
+test('header title h2 can start a drag while interactive controls and nonprimary presses cannot', () => {
   const { card, header, win } = setup();
-  const targets = [...header.children, new Node('input')];
-  for (const target of targets) {
+  const title = header.children.find(node => node.tagName === 'h2');
+  const closeButton = header.children.find(node => node.tagName === 'button');
+  const roleButton = new Node('span');
+  roleButton.setAttribute('role', 'button');
+  const blocked = [closeButton, new Node('input'), new Node('select'), new Node('textarea'), new Node('a'), roleButton];
+  for (const target of blocked) {
     header.dispatch('pointerdown', { target });
     win.dispatch('pointermove', { clientX: 500, clientY: 500 });
     win.dispatch('pointerup');
@@ -81,6 +85,64 @@ test('title, controls, selected text and nonprimary presses cannot start a drag'
   assert.equal(card.host.style.left, '112px');
   assert.equal(card.host.style.top, '118px');
   assert.equal(card.positionState().mode, 'auto');
+
+  header.dispatch('pointerdown', { target: title });
+  assert.equal(header.dataset.dragging, 'true');
+  win.dispatch('pointermove', { clientX: 140, clientY: 150 });
+  win.dispatch('pointerup');
+  assert.equal(header.dataset.dragging, undefined);
+  assert.equal(card.host.style.left, '152px');
+  assert.equal(card.host.style.top, '168px');
+  assert.equal(card.positionState().mode, 'manual');
+});
+
+test('corner resize handle updates card dimensions within bounds, viewport limits and invokes onResizeEnd', () => {
+  const resized = [];
+  const { card, win, doc } = setup({ onResizeEnd: (width, height) => resized.push([width, height]) });
+  const surface = card.host.shadowRoot.children[1];
+  const handle = card.resizeHandle;
+  assert.ok(handle, 'createCard should expose resizeHandle');
+  assert.equal(handle['data-mdx-resize'], 'true');
+  assert.equal(handle['aria-hidden'], 'true');
+
+  surface.width = 500;
+  surface.height = 400;
+  doc.documentElement.style.userSelect = 'text';
+
+  handle.dispatch('pointerdown', { clientX: 600, clientY: 500 });
+  assert.equal(doc.documentElement.style.userSelect, 'none');
+  assert.equal(handle.hasPointerCapture(7), true);
+  // Clamps to minimum 320x240
+  win.dispatch('pointermove', { clientX: 200, clientY: 100 });
+  assert.equal(surface.style.width, '320px');
+  assert.equal(surface.style.height, '240px');
+  assert.equal(surface.style.maxHeight, '240px');
+  // Clamps to viewport limit: left=112, innerWidth=1000 => maxW=880; top=118, innerHeight=700 => maxH=574
+  win.dispatch('pointermove', { clientX: 2000, clientY: 2000 });
+  assert.equal(surface.style.width, '880px');
+  assert.equal(surface.style.height, '574px');
+  assert.equal(surface.style.maxHeight, '574px');
+  win.dispatch('pointerup');
+  assert.equal(doc.documentElement.style.userSelect, 'text');
+  assert.equal(handle.hasPointerCapture(7), false);
+  assert.deepEqual(resized, [[880, 574]]);
+
+  // Large viewport still clamps at 1000x1000
+  win.innerWidth = 2000;
+  win.innerHeight = 2000;
+  surface.width = 880;
+  surface.height = 574;
+  handle.dispatch('pointerdown', { clientX: 900, clientY: 700 });
+  win.dispatch('pointermove', { clientX: 1600, clientY: 1600 });
+  win.dispatch('pointerup');
+  assert.equal(surface.style.width, '1000px');
+  assert.equal(surface.style.height, '1000px');
+  assert.deepEqual(resized, [[880, 574], [1000, 1000]]);
+
+  // Cleanup removes handle listeners
+  card.cleanup();
+  assert.equal(handle.listenerCount(), 0);
+  assert.equal(win.listenerCount(), 0);
 });
 
 test('manual snapshot restores across replacement cards and remains independent of pin state', () => {

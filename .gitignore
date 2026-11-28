@@ -1,6 +1,7 @@
 node_modules/
 dist/
 addon/content/plugin.js
+addon/content/speex-decoder.wasm
 addon/licenses/
 addon/LICENSE
 addon/THIRD_PARTY.md

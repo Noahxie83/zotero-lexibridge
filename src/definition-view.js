@@ -4,7 +4,7 @@ import { ResourceScope, prepareNativeDefinition, mountNativeDefinition } from '.
 
 // Text appears before any resource I/O. Only two entries prepare concurrently;
 // every entry retains its own dictionary's resource root and cancellation scope.
-export function displayResults({ doc, current, results, win, original, acquireResources, isCurrent, onEntry, onStatus, onDiagnostics, appearance = {}, onAudio, budget = { bytes: 0, count: 0 } }) {
+export function displayResults({ doc, current, results, win, original, acquireResources, isCurrent, onEntry, onStatus, onDiagnostics, appearance = {}, onAudio, staticPool, budget = { bytes: 0, count: 0 } }) {
   const scopes = new Map(), jobs = new Map(), disposers = [], leases = [];
   let closed = false, shown = 0;
   const active = () => !closed && isCurrent();
@@ -19,7 +19,7 @@ export function displayResults({ doc, current, results, win, original, acquireRe
       const lease = await acquireResources(path);
       if (!active()) { lease.release(); throw new Error('查询已结束。'); }
       leases.push(lease);
-      const scope = new ResourceScope(lease.resources, win, undefined, budget); scopes.set(path, scope); return scope;
+      const scope = new ResourceScope(lease.resources, win, undefined, budget, { staticPool }); scopes.set(path, scope); return scope;
     })());
     return jobs.get(path);
   };

@@ -1,0 +1,414 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { api, makeDictionary } from './fixtures.mjs';
+import { validateSettings } from '../src/settings-backup.js';
+import * as selection from '../src/selection-menu.js';
+import * as vocabulary from '../src/vocabulary.js';
+import { FileVocabularyStore } from '../src/vocabulary-file-store.js';
+
+const backup = settings => ({ format: 'local-dictionary-settings', version: 1, settings });
+const row = (word, pageIndex = 0, definition = '释义：' + word) => ({
+  id: JSON.stringify([1, 'PDF', pageIndex, word.toLowerCase()]),
+  word, headwords: [word], dictionaries: ['Dict'], definition,
+  context: { itemID: 10, libraryID: 1, itemKey: 'PDF', pageIndex, title: 'Paper',
+    sentence: 'Usage example', sourceURL: 'zotero://open-pdf/library/items/PDF?page=' + (pageIndex + 1) },
+  createdAt: '2026-01-01T00:00:00.000Z',
+});
+
+test('A plain optional annotation comment is present before the complete payload is cloned', async () => {
+  const readerWindow = {};
+  const cloned = [];
+  const args = {
+    readerWindow, type: 'highlight', color: '#ffd400',
+    annotation: { sortIndex: '00000|000000|00000', position: { pageIndex: 0, rects: [[0, 1, 2, 3]] } },
+    Cu: { cloneInto(data, scope) {
+      assert.equal(scope, readerWindow);
+      cloned.push(structuredClone(data));
+      return { ...data, cloned: true };
+    } },
+    view: { _onAddAnnotation(data, select) {
+      assert.equal(select, false);
+      assert.equal(data.cloned, true);
+      return data;
+    } },
+  };
+  await selection.saveSelectionAnnotation(args);
+  assert.equal(Object.hasOwn(cloned[0], 'comment'), false);
+  await selection.saveSelectionAnnotation({ ...args, comment: '<b>Definition</b>\0  &amp;\n example <script>hidden</script>' });
+  assert.equal(cloned[1].comment, 'Definition & example');
+  await selection.saveSelectionAnnotation({ ...args, comment: 'x'.repeat(2050) });
+  assert.equal(cloned[2].comment.length, 2000);
+  assert.equal(Object.hasOwn(args.annotation, 'comment'), false);
+  await assert.rejects(selection.saveSelectionAnnotation({ ...args, readOnly: true, comment: 'read-only' }), /只读/);
+  assert.equal(cloned.length, 3);
+});
+
+test('Annotation comments prefer ready local definitions and use an online translation as a fallback', () => {
+  const online = { kind: 'online', status: 'ready', source: { name: 'Google' }, results: [{ text: '<b>在线</b>\0 译文 &lt;i&gt;' }] };
+  const local = { kind: 'local', status: 'ready', results: [
+    { headword: 'study', html: '<script>hidden</script>' },
+    { headword: '<em>research</em>', html: '<p>careful <strong>study</strong></p>' },
+  ] };
+  const snapshots = new Map([['online', online], ['local', local]]);
+  const { annotationCommentFromPopup } = selection;
+  assert.equal(annotationCommentFromPopup({ text: 'research' }, snapshots), 'research：careful study');
+  local.status = 'loading';
+  assert.equal(annotationCommentFromPopup({ text: 'research' }, snapshots), 'Google：在线 译文');
+  online.results = [{ text: '字'.repeat(700) }];
+  assert.equal(annotationCommentFromPopup({}, snapshots).length, 600);
+  online.status = 'empty';
+  assert.equal(annotationCommentFromPopup({}, snapshots), '');
+});
+
+test('Backup v1 round-trips optional annotation and note preferences', () => {
+  const settings = { annotationIncludeComment: true, noteMergeMode: 'separate' };
+  assert.deepEqual({ ...validateSettings(backup(settings)) }, settings);
+  assert.deepEqual({ ...validateSettings(backup({})) }, {});
+  assert.throws(() => validateSettings(backup({ annotationIncludeComment: 'true' })), /类型/);
+  assert.throws(() => validateSettings(backup({ noteMergeMode: 'unknown' })), /未知/);
+});
+
+test('Merged HTML updates a normalized word on the same page in place and escapes entry fields', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  let html = mergeVocabularyNoteHTML('', row('Élan', 2, 'old definition'));
+  assert.match(html, /^<div data-lexibridge-vocab-note="1"><h1>词译桥生词本<\/h1>/);
+  html = mergeVocabularyNoteHTML(html, row('second', 2));
+  html = mergeVocabularyNoteHTML(html, row('Élan', 3, 'other page'));
+  const manual = '<p class="manual">A &amp; B</p>';
+  html = html.replace(/<h2>second/, manual + '<h2>second').replace(/ data-lexibridge-[\w-]+="[^"]*"/g, '');
+  html = '<div data-schema-version="9">' + html + '</div>';
+  const dangerous = row('E\u0301LAN', 2, '<script>alert(1)</script> & "text"');
+  dangerous.context.title = '<em>title</em>';
+  dangerous.context.sentence = 'An <example>';
+  dangerous.context.sourceURL = 'javascript:alert(1)';
+  const updated = mergeVocabularyNoteHTML(html, dangerous);
+  assert.equal(updated.match(/<h2>/g).length, 3);
+  assert.equal(updated.match(/<h1>词译桥生词本<\/h1>/g).length, 1);
+  assert.doesNotMatch(updated, /old definition|<script>|javascript:/);
+  assert.match(updated, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;text&quot;/);
+  assert.match(updated, /An &lt;example&gt;/);
+  assert.match(updated, /&lt;em&gt;title&lt;\/em&gt;/);
+  assert.ok(updated.indexOf('alert(1)') < updated.indexOf(manual));
+  assert.ok(updated.indexOf(manual) < updated.indexOf('<h2>second'));
+  assert.match(updated, /other page/);
+  assert.match(updated, /href="zotero:\/\/open-pdf\/library\/items\/PDF\?page=4"/);
+});
+
+test('Deduplication preserves handwritten paragraphs around and inside established entries', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const first = '<p class="manual">before definition</p>';
+  const inside = '<p class="manual">inside the quote</p>';
+  const after = '<p class="manual">after duplicate</p>';
+  const generated = mergeVocabularyNoteHTML('', row('research', 0, 'stale text'));
+  const entry = generated.slice(generated.indexOf('<h2>'), generated.lastIndexOf('</div>'));
+  const html = generated.replace(entry, entry.replace('<blockquote>', first + '<blockquote>').replace('</blockquote>', inside + '</blockquote>') + entry + after);
+  const updated = mergeVocabularyNoteHTML(html, row('research', 0, 'new text'));
+  assert.equal(updated.match(/<h2>/g).length, 1);
+  assert.equal(updated.match(/new text/g).length, 1);
+  assert.doesNotMatch(updated, /stale text/);
+  assert.ok(updated.indexOf(first) < updated.indexOf('new text'));
+  assert.ok(updated.includes(inside));
+  assert.ok(updated.includes(after));
+});
+
+function noteHost({ parentID = 20, getNotes = true } = {}) {
+  const notes = [];
+  const library = { editable: true };
+  const attachment = { key: 'PDF', libraryID: 1, parentItemID: parentID, isEditable: () => true };
+  const parent = getNotes ? { getNotes: () => notes.filter(note => note.parentID === parentID).map(note => note.id) } : {};
+  let id = 30;
+  const Zotero = {
+    Items: { get: key => key === 10 ? attachment : key === 20 ? parent : notes.find(note => key === note.id) },
+    Libraries: { get: () => library },
+    Item: class {
+      constructor(type) { assert.equal(type, 'note'); this.id = id++; }
+      getNote() { return this.html; }
+      setNote(html) { this.html = html; }
+      async saveTx() {
+        await Promise.resolve();
+        if (!notes.includes(this)) notes.push(this);
+        return this.id;
+      }
+    },
+  };
+  return { Zotero, notes, attachment, library };
+}
+
+test('Concurrent child note saves share a single note, replace duplicate entries, and keep unrelated notes', async () => {
+  const { Zotero, notes } = noteHost();
+  for (const heading of ['<h1>Unrelated</h1><h1>词译桥生词本</h1>', '<div data-lexibridge-vocab-note="1">Deleted</div>']) {
+    const note = new Zotero.Item('note');
+    note.parentID = 20;
+    note.deleted = heading.includes('Deleted');
+    note.setNote(heading);
+    await note.saveTx();
+  }
+  const first = row('research', 0, 'before');
+  const [one, two] = await Promise.all([
+    vocabulary.saveVocabularyNote(Zotero, first),
+    vocabulary.saveVocabularyNote(Zotero, row('network')),
+  ]);
+  assert.equal(one, two);
+  assert.equal(notes.length, 3);
+  assert.equal(notes[2].parentID, 20);
+  await vocabulary.saveVocabularyNote(Zotero, { ...first, definition: 'after' });
+  assert.equal(notes[2].html.match(/<h2>/g).length, 2);
+  assert.match(notes[2].html, /after[\s\S]*network/);
+  assert.doesNotMatch(notes[2].html, /before/);
+  await vocabulary.saveVocabularyNote(Zotero, first, { merge: false });
+  await vocabulary.saveVocabularyNote(Zotero, first, { merge: false });
+  assert.equal(notes.length, 5);
+  assert.match(notes[3].html, /^<h2>research<\/h2>/);
+});
+
+test('Vocabulary notes preserve read-only and identity checks and fall back when a parent cannot be queried', async () => {
+  for (const options of [{ parentID: null }, { getNotes: false }]) {
+    const { Zotero, notes, library, attachment } = noteHost(options);
+    library.editable = false;
+    await assert.rejects(vocabulary.saveVocabularyNote(Zotero, row('research')), /只读/);
+    library.editable = true;
+    attachment.isEditable = () => false;
+    await assert.rejects(vocabulary.saveVocabularyNote(Zotero, row('research')), /只读/);
+    attachment.isEditable = () => true;
+    await assert.rejects(vocabulary.saveVocabularyNote(Zotero, { ...row('research'), context: { ...row('research').context, itemKey: 'OTHER' } }), /找不到/);
+    assert.equal(notes.length, 0);
+    await vocabulary.saveVocabularyNote(Zotero, row('research'));
+    assert.equal(notes[0].parentID, options.parentID === null ? undefined : 20);
+    assert.match(notes[0].html, /data-lexibridge-vocab-note="1"/);
+  }
+});
+
+const dataDir = '/data', dir = dataDir + '/lexibridge', file = dir + '/vocabulary.json';
+const pref = 'localMDXClick.';
+const notFound = () => Object.assign(new Error('missing'), { name: 'NotFoundError' });
+function fileHost(data = {}, legacy = '[]') {
+  const files = new Map(Object.entries(data)), writes = [], dirs = [];
+  const prefs = new Map([[pref + 'vocabulary', legacy]]);
+  const exists = async path => files.has(path);
+  const IOUtils = {
+    exists,
+    readUTF8: async path => { if (!files.has(path)) throw notFound(); return files.get(path); },
+    makeDirectory: async (path, options) => { dirs.push([path, options]); },
+    writeUTF8: async (path, content, options) => { writes.push([path, options]); files.set(path, content); },
+    stat: async path => {
+      if (await exists(path)) return { type: 'regular', size: Buffer.byteLength(files.get(path)) };
+      throw notFound();
+    },
+  };
+  const PathUtils = { join: (...parts) => parts.join('/') };
+  const makeStore = overrides => new FileVocabularyStore({ dataDir, IOUtils, PathUtils,
+    legacyRead: () => prefs.get(pref + 'vocabulary'), legacyClear: () => prefs.set(pref + 'vocabulary', '[]'), ...overrides,
+  });
+  return { files, writes, dirs, prefs, IOUtils, PathUtils, makeStore };
+}
+
+test('File migration atomically keeps every ID and the earliest dates, then clears the legacy preference once', async () => {
+  const existing = row('research', 0, 'current file definition');
+  const older = { ...existing, definition: 'legacy definition', createdAt: '2020-01-01T00:00:00.000Z' };
+  const legacy = JSON.stringify([older, row('legacy-only')]);
+  const host = fileHost({ [file]: JSON.stringify([existing, row('file-only')]) }, legacy);
+  const { writes, dirs, prefs, files, IOUtils } = host;
+  const write = IOUtils.writeUTF8;
+  IOUtils.writeUTF8 = async (...args) => {
+    assert.equal(prefs.get(pref + 'vocabulary'), legacy, 'the legacy copy must remain until the write completes');
+    await write(...args);
+  };
+  const store = host.makeStore();
+  await Promise.all([store.init(), store.init(), store.ready()]);
+  await store.flush();
+  assert.deepEqual(writes, [[file, { tmpPath: file + '.tmp' }]]);
+  assert.deepEqual(dirs, [[dir, { ignoreExisting: true }]]);
+  assert.equal(prefs.get(pref + 'vocabulary'), '[]');
+  assert.deepEqual(store.list(), [{ ...existing, createdAt: older.createdAt }, row('file-only'), row('legacy-only')]);
+  assert.deepEqual(JSON.parse(files.get(file)), store.list());
+  await host.makeStore().init();
+  assert.equal(writes.length, 1);
+});
+
+test('File writes stay in mutation order and flush waits for delayed writes', async () => {
+  const host = fileHost();
+  const { files, writes, IOUtils } = host;
+  const original = IOUtils.writeUTF8;
+  let resume, begin;
+  const started = new Promise(resolve => { begin = resolve; });
+  const paused = new Promise(resolve => { resume = resolve; });
+  let requests = 0;
+  IOUtils.writeUTF8 = async (...args) => {
+    if (++requests === 1) { begin(); await paused; }
+    await original(...args);
+  };
+  const store = host.makeStore();
+  await store.init();
+  const pending = store.save([row('one')]);
+  const added = store.add({ word: 'two', results: [{ headword: 'two', dictionaryName: 'A', html: '<p>2</p>' }] });
+  store.remove(row('one').id);
+  let flushed = false;
+  const flush = store.flush().then(() => { flushed = true; });
+  await started;
+  assert.equal(requests, 1);
+  assert.equal(flushed, false);
+  assert.deepEqual(store.list(), [added]);
+  store.list()[0].word = 'unintended mutation';
+  resume();
+  await Promise.all([pending, flush]);
+  assert.equal(requests, 3);
+  assert.ok(writes.every(([, options]) => options.tmpPath === file + '.tmp'));
+  assert.deepEqual(JSON.parse(files.get(file)), [added]);
+});
+
+test('Failed migration leaves the legacy pref intact, and a corrupt existing JSON file cannot be overwritten', async () => {
+  const legacy = JSON.stringify([row('legacy')]);
+  const host = fileHost({}, legacy);
+  const write = host.IOUtils.writeUTF8;
+  host.IOUtils.writeUTF8 = async () => { throw new Error('disk full'); };
+  const failed = host.makeStore();
+  await assert.rejects(failed.init(), /disk full/);
+  assert.equal(host.prefs.get(pref + 'vocabulary'), legacy);
+  assert.equal(host.files.has(file), false);
+  host.IOUtils.writeUTF8 = write;
+  await host.makeStore().init();
+  assert.equal(host.prefs.get(pref + 'vocabulary'), '[]');
+
+  const corrupt = '{ "not complete": ';
+  host.files.set(file, corrupt);
+  host.prefs.set(pref + 'vocabulary', legacy);
+  const store = host.makeStore();
+  await assert.rejects(store.init(), /损坏/);
+  assert.throws(() => store.save([row('replacement')]), /损坏/);
+  await assert.rejects(store.flush(), /损坏/);
+  assert.equal(host.files.get(file), corrupt);
+  assert.equal(host.prefs.get(pref + 'vocabulary'), legacy);
+});
+
+test('A failed ordinary write leaves the last committed file intact and the queue can write later changes', async () => {
+  const host = fileHost({ [file]: JSON.stringify([row('saved')]) });
+  const store = host.makeStore();
+  await store.init();
+  const write = host.IOUtils.writeUTF8;
+  host.IOUtils.writeUTF8 = async () => { throw new Error('disk full'); };
+  await assert.rejects(store.save([row('pending'), ...store.list()]), /disk full/);
+  await assert.rejects(store.flush(), /disk full/);
+  assert.deepEqual(JSON.parse(host.files.get(file)), [row('saved')]);
+  host.IOUtils.writeUTF8 = write;
+  store.remove(row('saved').id);
+  await store.flush();
+  assert.deepEqual(JSON.parse(host.files.get(file)), [row('pending')]);
+});
+
+test('File mode and Backup v1 use 10,000 entries and count the 16 MiB limit in UTF-8 bytes', async () => {
+  const host = fileHost();
+  const store = host.makeStore();
+  await store.init();
+  const rows = Array.from({ length: 10000 }, (_, i) => row('word-' + i));
+  assert.equal(vocabulary.validVocabulary(rows), false);
+  assert.equal(vocabulary.validVocabulary(rows, { maxRows: 10000 }), true);
+  await store.save(rows);
+  assert.equal(JSON.parse(validateSettings(backup({ vocabulary: JSON.stringify(rows) })).vocabulary).length, 10000);
+  const tooMany = [...rows, row('overflow')];
+  assert.throws(() => store.save(tooMany), /10000|10,000/);
+  assert.throws(() => validateSettings(backup({ vocabulary: JSON.stringify(tooMany) })), /10000|10,000/);
+  const wide = rows.slice(0, 1500).map(record => ({ ...record, definition: '字'.repeat(4000) }));
+  const large = JSON.stringify(wide);
+  assert.ok(large.length < 16 * 1024 * 1024 && Buffer.byteLength(large) > 16 * 1024 * 1024);
+  assert.throws(() => store.save(wide), /16 MiB/);
+  assert.throws(() => validateSettings(backup({ vocabulary: large })), /16 MiB/);
+  assert.deepEqual(JSON.parse(host.files.get(file)), rows);
+});
+
+test('File store supports Windows paths and a host without PathUtils or IOUtils.exists', async () => {
+  const host = fileHost();
+  delete host.IOUtils.exists;
+  const store = host.makeStore({ dataDir: 'C:\\data\\', PathUtils: undefined });
+  await store.init();
+  await store.save([row('word')]);
+  assert.deepEqual(host.writes, [['C:\\data\\lexibridge\\vocabulary.json', { tmpPath: 'C:\\data\\lexibridge\\vocabulary.json.tmp' }]]);
+});
+
+function appHost(host, choices) {
+  const { IOUtils, PathUtils, prefs } = host;
+  const Zotero = {
+    DataDirectory: { dir: dataDir },
+    Prefs: { get: key => prefs.get(key), set: (key, value) => prefs.set(key, value) },
+    PreferencePanes: { register() {} },
+    Reader: { _readers: [], registerEventListener() {}, unregisterEventListener() {} },
+    logError: error => { throw error; },
+  };
+  const ChromeUtils = { importESModule: () => ({ FilePicker: class {
+    constructor() { this.modeSave = 1; this.modeOpen = 2; this.returnOK = 0; this.returnReplace = 1; }
+    init() {} appendFilter() {}
+    async show() { this.file = choices.shift(); return this.file ? this.returnOK : 2; }
+  } }) };
+  return { IOUtils, PathUtils, Zotero, ChromeUtils, setInterval() {}, clearInterval() {} };
+}
+
+test('App Backup v1 round-trips file records above the old pref and backup size limits and preserves omitted settings', async t => {
+  const rows = Array.from({ length: 1300 }, (_, i) => row('vocab-' + i, 0, '字'.repeat(1350)));
+  const origin = fileHost({ [file]: JSON.stringify(rows) });
+  const app = api.createApp(appHost(origin, ['/backup.json']), 'origin');
+  t.after(() => app.stop());
+  await app.start();
+  await app.backupSettings({});
+  const exported = origin.files.get('/backup.json');
+  assert.ok(Buffer.byteLength(exported) > 4 * 1024 * 1024);
+  assert.equal(JSON.parse(exported).version, 1);
+  const duplicate = { ...rows[0], definition: 'old destination text', createdAt: '2019-01-01T00:00:00.000Z' };
+  const local = row('destination-only');
+  const destination = fileHost({ '/backup.json': exported, [file]: JSON.stringify([duplicate, local]) });
+  destination.prefs.set(pref + 'annotationIncludeComment', true);
+  destination.prefs.set(pref + 'noteMergeMode', 'separate');
+  const target = api.createApp(appHost(destination, ['/backup.json']), 'destination');
+  await target.start();
+  await target.importSettings({});
+  assert.equal(destination.prefs.get(pref + 'annotationIncludeComment'), true);
+  assert.equal(destination.prefs.get(pref + 'noteMergeMode'), 'separate');
+  assert.equal(destination.prefs.get(pref + 'vocabulary'), '[]');
+  const last = row('final-save-before-stop');
+  target.vocabulary.save([...target.vocabulary.list(), last]);
+  await target.stop();
+  const persisted = JSON.parse(destination.files.get(file));
+  assert.equal(persisted.length, rows.length + 2);
+  assert.deepEqual(persisted.find(record => record.id === duplicate.id), { ...rows[0], createdAt: duplicate.createdAt });
+  assert.ok(persisted.some(record => record.id === local.id));
+  assert.deepEqual(persisted.at(-1), last);
+});
+
+test('An invalid dictionary backup leaves file-backed vocabulary and current settings intact', async t => {
+  const existing = JSON.stringify([row('existing')]);
+  const host = fileHost({ [file]: existing, '/backup.json': JSON.stringify(backup({
+    directories: '["/dict"]', theme: 'dark', vocabulary: JSON.stringify([row('new')]),
+  })) });
+  const stat = host.IOUtils.stat;
+  const broken = new Uint8Array(makeDictionary([['bad', 'broken']]).length);
+  host.IOUtils.stat = async path => path === '/dict' ? { type: 'directory' }
+    : path === '/dict/bad.mdx' ? { type: 'regular', size: broken.length } : stat(path);
+  host.IOUtils.getChildren = async () => ['/dict/bad.mdx'];
+  host.IOUtils.read = async (path, { offset, maxBytes }) => broken.slice(offset, offset + maxBytes);
+  const app = api.createApp(appHost(host, ['/backup.json']), 'corrupt-backup');
+  t.after(() => app.stop());
+  await app.start();
+  await assert.rejects(app.importSettings({}), /文件头/);
+  assert.equal(host.files.get(file), existing);
+  assert.equal(host.prefs.get(pref + 'theme'), undefined);
+});
+
+test('A file-mode backup imports late legacy records and clears them only after a successful write', async t => {
+  const host = fileHost({ [file]: JSON.stringify([row('existing')]),
+    '/backup.json': JSON.stringify(backup({ vocabulary: JSON.stringify([row('backup')]), theme: 'dark' })),
+  });
+  const app = api.createApp(appHost(host, ['/backup.json', '/backup.json']), 'late-legacy');
+  t.after(() => app.stop());
+  await app.start();
+  const oldPref = JSON.stringify([row('late-legacy')]);
+  host.prefs.set(pref + 'vocabulary', oldPref);
+  const write = host.IOUtils.writeUTF8;
+  host.IOUtils.writeUTF8 = async () => { throw new Error('write failed'); };
+  await assert.rejects(app.importSettings({}), /write failed/);
+  assert.equal(host.prefs.get(pref + 'vocabulary'), oldPref);
+  assert.equal(host.prefs.get(pref + 'theme'), undefined);
+  host.IOUtils.writeUTF8 = write;
+  await app.importSettings({});
+  assert.deepEqual(JSON.parse(host.files.get(file)), [row('backup'), row('existing'), row('late-legacy')]);
+  assert.equal(host.prefs.get(pref + 'vocabulary'), '[]');
+  assert.equal(host.prefs.get(pref + 'theme'), 'dark');
+});
