@@ -12,6 +12,7 @@ const MAX_ENTRIES = 10_000_000;
 const MAX_CACHE_BYTES = 8 * 1024 * 1024;
 const MAX_STYLE_RULES = 1024;
 const MAX_STYLE_FRAGMENT = 4096;
+const STRIPPED_HEADWORD_CHARACTERS = "()., '-&/\\@_$";
 
 function ensure(ok, message) {
   if (!ok) throw new Error(`MDX: ${message}`);
@@ -314,7 +315,12 @@ class MDictContainer {
     if (this._lazy) {
       this._initKeyCache();
       this._headBounds = blockBounds(keyBlocks, value => this._normalize(value));
-      if (this._stripKey) this._rawBounds = blockBounds(keyBlocks, rawHeadword);
+      if (this._stripKey) {
+        this._rawBounds = blockBounds(keyBlocks, rawHeadword);
+        if (this._rawBounds.monotonic && !this._headBounds.monotonic && !this._caseSensitive) {
+          this._browseFloors = this._rawBounds.ranges.map(range => this._normalize(rawRangeFloor(range)));
+        }
+      }
       return;
     }
     const entries = [];
@@ -541,7 +547,7 @@ export class MDXDictionary extends MDictContainer {
   }
 
   _headwordBlocks(word, key, prefix = false) {
-    const select = (bounds, value) => matchingBlocks(bounds, value, prefix ? prefixEnd(value) ?? null : value);
+    const select = (bounds, value) => matchingBlocks(bounds, value, prefix ? prefixEnd(value) ?? null : value, prefix);
     const blocks = select(this._headBounds, key);
     if (!this._rawBounds) return blocks;
     const raw = select(this._rawBounds, rawHeadword(word));
@@ -550,9 +556,14 @@ export class MDXDictionary extends MDictContainer {
 
   async _lazyEntries(word, key) {
     const epoch = this._cacheEpoch;
-    const cached = this._lookupCache.get(key);
+    const raw = rawHeadword(word);
+    // In a raw-sorted dictionary a folded hit can leave other spellings of
+    // the same StripKey value unvisited. Cache these searches separately.
+    const rawSorted = this._rawBounds?.monotonic && !this._headBounds.monotonic;
+    const cacheKey = rawSorted ? key + "\0" + raw : key;
+    const cached = this._lookupCache.get(cacheKey);
     if (cached) {
-      this._lookupCache.delete(key); this._lookupCache.set(key, cached);
+      this._lookupCache.delete(cacheKey); this._lookupCache.set(cacheKey, cached);
       this.lookupStats.cacheHits++;
       return cached.entry || [];
     }
@@ -570,12 +581,13 @@ export class MDXDictionary extends MDictContainer {
     };
     await inspect(candidates);
     // Nonstandard ordering can scatter equal normalized headwords.
-    if (!found.length || !this._headBounds.monotonic) {
+    const foldedHit = rawSorted && found.some(({ entry }) => rawHeadword(entry.headword) === raw);
+    if (!found.length || (!this._headBounds.monotonic && !foldedHit)) {
       await inspect(remainingBlocks(this._keyBlocks.length, candidates));
       found.sort((a, b) => a.index - b.index);
     }
     const locations = found.map(item => item.entry);
-    if (epoch === this._cacheEpoch) this._rememberLookup(key, locations.length ? locations : null);
+    if (epoch === this._cacheEpoch) this._rememberLookup(cacheKey, locations.length ? locations : null);
     return locations;
   }
 
@@ -597,18 +609,30 @@ export class MDXDictionary extends MDictContainer {
     const budget = Math.max(0, Math.floor(Number(maxBlocks)) || 0);
     const candidates = this._headwordBlocks(text, key, true), matches = new Map();
     const monotonic = this._headBounds.monotonic;
+    const rawSorted = this._rawBounds?.monotonic;
     function* indices(count) {
       yield* candidates;
-      if (!monotonic) yield* remainingBlocks(count, candidates);
+      if (!monotonic && !rawSorted) yield* remainingBlocks(count, candidates);
     }
     let inspected = 0, truncated = false;
+    let pageEnd;
     for (const index of indices(this._keyBlocks.length)) {
-      if (inspected >= budget || (monotonic && matches.size > start + size)) { truncated = true; break; }
+      if (inspected >= budget) { truncated = true; break; }
+      if (matches.size > start + size) {
+        if (monotonic) break;
+        if (this._browseFloors) {
+          pageEnd ??= [...matches.keys()].sort()[start + size];
+          // A raw-sorted block can still precede the current page after
+          // stripping punctuation. Skip only blocks with a higher bound.
+          if (this._browseFloors[index] > pageEnd) continue;
+        }
+      }
       inspected++;
       const { entries } = await this._readKeyBlock(index);
       for (const entry of entries) {
         if (entry.key.startsWith(key) && !matches.has(entry.key)) matches.set(entry.key, entry.headword);
       }
+      pageEnd = undefined;
     }
     const ordered = [...matches.keys()].sort();
     const words = ordered.slice(start, start + size).map(word => matches.get(word));
@@ -625,6 +649,14 @@ export function resourceKey(path) {
 
 const rawHeadword = word => word.normalize("NFC").trim().toLowerCase();
 
+function rawRangeFloor({ firstKey, lastKey }) {
+  let at = 0;
+  while (at < firstKey.length && firstKey[at] === lastKey[at]) at++;
+  const first = firstKey[at], last = lastKey[at];
+  const couldStrip = [...STRIPPED_HEADWORD_CHARACTERS].some(char => char >= first && char <= last);
+  return firstKey.slice(0, first && !couldStrip ? at + 1 : at);
+}
+
 function prefixEnd(prefix) {
   for (let i = prefix.length - 1; i >= 0; i--) {
     const last = prefix.charCodeAt(i);
@@ -638,11 +670,13 @@ function blockBounds(blocks, normalize) {
     firstKey <= lastKey && (!i || ranges[i - 1].lastKey <= firstKey)) };
 }
 
-function matchingBlocks({ ranges, monotonic }, lower, upper = lower) {
+function matchingBlocks({ ranges, monotonic }, lower, upper = lower, includeReversed = false) {
   const matches = [];
   if (!monotonic) {
     for (let i = 0; i < ranges.length; i++) {
-      if (lower <= ranges[i].lastKey && (upper === null || ranges[i].firstKey <= upper)) matches.push(i);
+      let { firstKey, lastKey } = ranges[i];
+      if (includeReversed && firstKey > lastKey) [firstKey, lastKey] = [lastKey, firstKey];
+      if (lower <= lastKey && (upper === null || firstKey <= upper)) matches.push(i);
     }
     return matches;
   }

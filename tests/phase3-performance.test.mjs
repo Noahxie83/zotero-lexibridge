@@ -305,3 +305,29 @@ test('DSL keeps offsets when a UTF-8 surrogate pair and comment opener straddle 
   assert.doesNotMatch(found.html, /hidden|comment/);
   assert.equal((await dictionary.lookup('next'))[0].html, 'finish');
 });
+
+test('Raw sorted StripKey MDX avoids scanning unrelated key blocks for a folded hit or a browse page', async () => {
+  const rows = [['a-z', 'punctuation'], ['aa', 'letters'], ['ab', 'second'],
+    ...Array.from({ length: 120 }, (_, i) => ['term' + String(i).padStart(3, '0'), 'definition' + i])];
+  const bytes = makeDictionary(rows, { keyBlockSize: 3 });
+  const open = lazyThreshold => api.MDXDictionary.open(source(bytes), { lazyThreshold });
+  const eager = await open(Infinity), lazy = await open(10);
+  assert.equal(lazy._headBounds.monotonic, false);
+  assert.equal(lazy._rawBounds.monotonic, true);
+  assert.deepEqual(await lazy.lookup('term090'), await eager.lookup('term090'));
+  assert.ok(lazy.lookupStats.keyBlocksDecompressed <= 2);
+  for (const word of ['a-z', 'az', 'aa']) assert.deepEqual(await lazy.lookup(word), await eager.lookup(word));
+  lazy.clearCache();
+  assert.deepEqual(await lazy.browseWordsAsync('term', 3, 2), eager.browseWords('term', 3, 2));
+  assert.ok(lazy._keyCache.size <= 4);
+  assert.deepEqual(await lazy.browseWordsAsync('a', 0, 3), eager.browseWords('a', 0, 3));
+});
+
+test('Raw sorted browsing checks a later block that sorts earlier after stripping punctuation', async () => {
+  const rows = ['a-z0', 'a-z1', 'a-z2', 'aa', 'ab', 'ac', 'az0', 'term1', 'term2'].map(word => [word, word]);
+  const bytes = makeDictionary(rows, { keyBlockSize: 3 });
+  const eager = await api.MDXDictionary.open(source(bytes));
+  const lazy = await api.MDXDictionary.open(source(bytes), { lazyThreshold: 0 });
+  assert.deepEqual(await lazy.browseWordsAsync('a', 0, 2), eager.browseWords('a', 0, 2));
+  for (const word of ['a-z0', 'az0', 'a-z0']) assert.deepEqual(await lazy.lookup(word), await eager.lookup(word));
+});
