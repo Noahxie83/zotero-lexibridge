@@ -10,7 +10,7 @@ import { createOnlineTranslator } from './online-translators.js';
 import { resolveSources } from './source-settings.js';
 import { displayResults } from './definition-view.js';
 import { QueryHistory } from './history.js';
-import { queryControls, shouldShowQueryDiagnostics, querySourceStatus } from './query-controls.js';
+import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer } from './query-controls.js';
 import { readerViews, readerContext, readerInput } from './reader-adapter.js';
 import { basename, dirname } from './local-path.js';
 import { ResourcePool } from './resource-pool.js';
@@ -81,6 +81,15 @@ export function createApp(env, pluginID) {
     updateUI(); return true;
   }
 
+  function forgetPreferenceWindow(win) {
+    preferenceWindows.delete(win);
+    preferencePanels.delete(win);
+  }
+
+  function onPreferenceUnload(event) {
+    forgetPreferenceWindow(event.currentTarget);
+  }
+
   function updateUI() {
     for (const button of extraToolbar) {
       try { if (!button.isConnected) extraToolbar.delete(button); else button.disabled = !enabled(); }
@@ -100,10 +109,10 @@ export function createApp(env, pluginID) {
     }
     for (const win of preferenceWindows) {
       try {
-      if (win.closed) { preferenceWindows.delete(win); continue; }
+      if (win.closed) { forgetPreferenceWindow(win); continue; }
       const doc = win.document;
       const path = doc.getElementById('local-mdx-path');
-      if (!path) { preferenceWindows.delete(win); continue; }
+      if (!path) { forgetPreferenceWindow(win); continue; }
       path.textContent = getPath() || '未选择词典';
       doc.getElementById('local-mdx-folder').textContent = getFolder() || '未选择文件夹';
       fillSelect(doc.getElementById('local-mdx-select'));
@@ -121,7 +130,7 @@ export function createApp(env, pluginID) {
       doc.getElementById('local-mdx-extra-mdd').textContent = options.extraArchives?.length ? options.extraArchives.map(basename).join('、') : '未手动添加分卷（同名 MDD 会自动关联）';
       doc.getElementById('local-mdx-resource-status').textContent = loadedResources ? `已关联 ${loadedResources.archives.length} 个 MDD 文件，按需读取其中资源。` : '查询时自动查找配套 MDD 和文件夹资源。';
       preferencePanels.get(win)?.();
-      } catch { preferenceWindows.delete(win); }
+      } catch { forgetPreferenceWindow(win); }
     }
   }
 
@@ -451,15 +460,21 @@ export function createApp(env, pluginID) {
           ? allSources.filter(source => source.kind === 'local' && source.path === options.preferredPath)
           : mode === 'single' ? allSources.filter(source => source.id === selectedSource()?.id) : allSources;
         const slots = new Map(), snapshots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
+        const audioPlayers = new Map();
+        const load = path => dictionaryPool.acquire(path);
+        const forms = Zotero.Prefs.get(pref + 'wordForms') !== false;
         let cooldownTimer;
         const stopCooldownTimer = () => { if (cooldownTimer !== undefined) { win.clearInterval(cooldownTimer); cooldownTimer = undefined; } };
         current.addCleanup(stopCooldownTimer);
         const refreshCooldowns = () => {
           if (!isCurrent()) { stopCooldownTimer(); return; }
+          const now = Date.now();
           let waiting = false;
           for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
-            slots.get(group.sourceId).state.textContent = querySourceStatus(group);
-            if (group.retryAt > Date.now()) waiting = true;
+            const slot = slots.get(group.sourceId);
+            slot.state.textContent = querySourceStatus(group, now);
+            slot.retry.hidden = !canRetrySource(group, now);
+            if (slot.retry.hidden) waiting = true;
           }
           if (!waiting) stopCooldownTimer();
         };
@@ -469,8 +484,29 @@ export function createApp(env, pluginID) {
           const section = element(doc, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
           const title = element(doc, 'h3', source.name), state = element(doc, 'p', '等待查询…'), content = element(doc, 'div'), diagnostic = element(doc, 'pre'), footer = element(doc, 'div');
           state.className = 'source-status'; diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true; footer.className = 'source-footer';
-          section.append(title, state, content, diagnostic, footer); current.body.append(section);
-          slots.set(source.id, { state, content, diagnostic, footer });
+          const retry = element(doc, 'button', '重试'); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
+          section.append(title, state, retry, content, diagnostic, footer); current.body.append(section);
+          slots.set(source.id, { state, content, diagnostic, footer, retry });
+          let activeRetry;
+          retry.addEventListener('click', async () => {
+            if (!isCurrent() || !canRetrySource(snapshots.get(source.id))) return;
+            activeRetry?.cancel();
+            retry.hidden = true;
+            const retryScope = createQueryScope();
+            activeRetry = retryScope;
+            current.addCleanup(retryScope.cancel);
+            const off = scope.onCancel(retryScope.cancel);
+            rendered.delete(source.id);
+            resourceDiagnostics.delete(source.id);
+            try {
+              await querySources(query, [source], { load, mode: 'single', forms, scope: retryScope, onUpdate: renderUpdate, translate });
+            } catch (error) {
+              if (isCurrent() && !retryScope.cancelled()) log(error);
+            } finally {
+              off();
+              if (activeRetry === retryScope) activeRetry = undefined;
+            }
+          });
         }
         const refreshDiagnostics = () => {
           const failures = sources.flatMap(source => {
@@ -491,8 +527,10 @@ export function createApp(env, pluginID) {
           if (!isCurrent()) return;
           const slot = slots.get(group.sourceId); if (!slot) return;
           snapshots.set(group.sourceId, group);
-          slot.state.textContent = querySourceStatus(group);
-          if (group.status === 'cooldown' && group.retryAt > Date.now() && cooldownTimer === undefined) {
+          const now = Date.now();
+          slot.state.textContent = querySourceStatus(group, now);
+          slot.retry.hidden = !canRetrySource(group, now);
+          if (group.status === 'cooldown' && slot.retry.hidden && cooldownTimer === undefined) {
             cooldownTimer = win.setInterval(refreshCooldowns, 1000);
           }
           renderSourceDiagnostics(group.sourceId, group);
@@ -525,7 +563,12 @@ export function createApp(env, pluginID) {
                 }, appearance,
                 onAudio: player => {
                   if (!isCurrent()) return;
-                  if (player.keys?.length && !current.playPreferred) { current.audioButton.disabled = false; current.playPreferred = () => player.play(preferredAudio(player.keys, Zotero.Prefs.get(pref + 'pronunciation') || 'first')); }
+                  if (player.keys?.length && !audioPlayers.has(group.sourceId)) {
+                    audioPlayers.set(group.sourceId, player);
+                    const preferred = selectPreferredAudioPlayer(sources, audioPlayers);
+                    current.audioButton.disabled = false;
+                    current.playPreferred = () => preferred.play(preferredAudio(preferred.keys, Zotero.Prefs.get(pref + 'pronunciation') || 'first'));
+                  }
                   if (player.played) { current.replayButton.disabled = false; current.replay = () => player.play(player.played); }
                 },
               }); displays.push(display); current.addCleanup(display.close);
@@ -534,7 +577,7 @@ export function createApp(env, pluginID) {
           current.position();
         };
         if (!sources.length) { current.setState('empty'); current.body.textContent = '没有启用的查询来源。请在设置中启用本地词典或实验性翻译服务。'; }
-        const found = await querySources(query, sources, { load: path => dictionaryPool.acquire(path), mode, forms: Zotero.Prefs.get(pref + 'wordForms') !== false, scope, onUpdate: renderUpdate, translate });
+        const found = await querySources(query, sources, { load, mode, forms, scope, onUpdate: renderUpdate, translate });
         if (!isCurrent()) return;
         for (const source of sources) if (snapshots.get(source.id)?.status === 'queued') slots.get(source.id).state.textContent = '未查询（前序来源已命中）';
         await Promise.all(displays.map(display => display.ready));
@@ -717,6 +760,8 @@ export function createApp(env, pluginID) {
     },
     mountPreferences(win) {
       preferenceWindows.add(win); updateUI();
+      if (!preferenceWindows.has(win)) return;
+      if (typeof win.addEventListener === 'function') win.addEventListener('unload', onPreferenceUnload, { once: true });
       win.document.getElementById('local-mdx-choose').onclick = () => chooseDictionary(win).catch(log);
       win.document.getElementById('local-mdx-choose-file').onclick = () => chooseFile(win).catch(log);
       win.document.getElementById('local-mdx-refresh').onclick = () => scanLibrary().catch(log);

@@ -3,6 +3,16 @@ import { element } from './render.js';
 export function shouldShowQueryDiagnostics(group) {
   return !!group && ['empty', 'error', 'cooldown'].includes(group.status);
 }
+export function canRetrySource(group, now = Date.now()) {
+  return group?.status === 'error' ||
+    (group?.status === 'cooldown' && (!Number.isFinite(group.retryAt) || group.retryAt <= now));
+}
+export function selectPreferredAudioPlayer(sources, audioPlayers) {
+  for (const { id } of sources) {
+    const player = audioPlayers.get(id);
+    if (player?.keys?.length > 0) return player;
+  }
+}
 export function querySourceStatus(group, now = Date.now()) {
   if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
     const seconds = Math.max(0, Math.ceil((group.retryAt - now) / 1000));
