@@ -640,6 +640,12 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
         else { let id = anchor.dataset.mdxAnchor; try { id = decodeURIComponent(id); } catch {} frameDoc.getElementById(id)?.scrollIntoView(); }
       };
       frameDoc.addEventListener('click', activate);
+      frameDoc.addEventListener('dblclick', event => {
+        const target = event.target?.closest ? event.target : event.target?.parentElement;
+        if (disposed || target?.closest?.('[data-mdx-audio],[data-mdx-entry],[data-mdx-anchor]')) return;
+        const word = frameDoc.defaultView?.getSelection?.()?.toString().trim();
+        if (word && word.length <= 80 && /\p{L}/u.test(word)) onEntry?.(word);
+      });
       frameDoc.addEventListener('keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); onClose?.(); }
         else if ((event.ctrlKey || event.metaKey) && event.altKey && event.key.toLowerCase() === 'd') { event.preventDefault(); onShortcut?.(); }

@@ -33,18 +33,18 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
   const actionRow = parent => { const row = element(doc, 'div'); row.className = 'settings-actions'; parent.append(row); return row; };
   const appearance = section('阅读外观与发音');
   const grid = element(doc, 'div'); grid.className = 'settings-grid'; appearance.append(grid);
-  const field = (label, key, input, fallback, helper) => {
+  const field = (label, key, input, fallback, helper, parent = grid) => {
     const row = element(doc, 'label'); row.className = 'settings-field';
     row.append(element(doc, 'span', label), input);
     if (helper) row.append(element(doc, 'small', helper));
-    input.dataset.setting = key; fields.set(key, { input, fallback }); grid.append(row);
+    input.dataset.setting = key; fields.set(key, { input, fallback }); parent.append(row);
   };
-  const select = (label, key, options) => {
+  const select = (label, key, options, { parent = grid, boolean = false, helper } = {}) => {
     const input = element(doc, 'select');
     for (const [value, text] of options) { const option = element(doc, 'option', text); option.value = value; input.append(option); }
     input.value = String(get(key) ?? options[0][0]);
-    input.addEventListener('change', () => set(key, key === 'recursive' ? input.value === 'true' : input.value));
-    field(label, key, input, options[0][0]);
+    input.addEventListener('change', () => set(key, boolean ? input.value === 'true' : input.value));
+    field(label, key, input, options[0][0], helper, parent);
   };
   const number = (label, key, fallback, min, max) => {
     const input = element(doc, 'input'); input.type = 'number'; input.min = min; input.max = max; input.value = get(key) || fallback;
@@ -59,7 +59,23 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
   number('弹窗宽度', 'popupWidth', 540, 320, 1000);
   number('弹窗最大高度', 'popupHeight', 580, 240, 1000);
   select('发音按钮优先使用', 'pronunciation', [['first', '词典首个发音'], ['uk', '英式（无法识别时用首个）'], ['us', '美式（无法识别时用首个）']]);
-  select('扫描子目录', 'recursive', [['false', '只扫描当前层'], ['true', '递归扫描（最多 8 层）']]);
+  select('查到词时自动朗读首选发音', 'autoPronounce', [['false', '关闭（手动点击发音）'], ['true', '开启（自动朗读首选发音）']], { boolean: true });
+  select('扫描子目录', 'recursive', [['false', '只扫描当前层'], ['true', '递归扫描（最多 8 层）']], { boolean: true });
+  const translation = section('查询与翻译');
+  const translationGrid = element(doc, 'div'); translationGrid.className = 'settings-grid'; translation.append(translationGrid);
+  select('在线翻译目标语言', 'targetLanguage', [
+    ['zh-CN', '简体中文 (zh-CN)'],
+    ['zh-TW', '繁體中文 (zh-TW)'],
+    ['en', 'English (en)'],
+    ['ja', '日本語 (ja)'],
+    ['ko', '한국어 (ko)'],
+    ['fr', 'Français (fr)'],
+    ['de', 'Deutsch (de)'],
+  ], { parent: translationGrid });
+  select('长句自动优先在线翻译', 'smartRouting', [
+    ['true', '开启（长句优先在线来源）'],
+    ['false', '关闭（按来源顺序查询）'],
+  ], { parent: translationGrid, boolean: true, helper: '仅使用已启用的在线来源' });
   const resourcesSection = section('当前词典的手动 MDD 顺序', true);
   const resources = element(doc, 'div'); resourcesSection.append(resources);
   const sourceSection = sources && onSources ? section('查询来源与顺序') : null;

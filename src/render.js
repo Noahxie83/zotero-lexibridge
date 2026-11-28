@@ -94,7 +94,7 @@ export function renderDefinition(doc, html) {
   return fragment;
 }
 
-export function createCard(doc, x, y, word, close, { positionState } = {}) {
+export function createCard(doc, x, y, word, close, { positionState, onResizeEnd } = {}) {
   const win = doc.defaultView;
   const host = element(doc, 'div');
   host.setAttribute('data-local-mdx-popup', 'true');
@@ -106,8 +106,8 @@ export function createCard(doc, x, y, word, close, { positionState } = {}) {
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', '词译桥：' + word);
   const header = element(doc, 'header');
   header.append(element(doc, 'h2', '词译桥'));
-  const button = element(doc, 'button', '×'); button.type = 'button';
-  button.setAttribute('aria-label', '关闭释义'); button.addEventListener('click', close);
+  const button = element(doc, 'button', '×'); button.type = 'button'; button.className = 'header-close';
+  button.setAttribute('aria-label', '关闭释义'); button.setAttribute('title', '关闭'); button.addEventListener('click', close);
   header.append(button);
   const body = element(doc, 'div', '正在查询来源…'); body.className = 'body';
   body.setAttribute('aria-live', 'polite');
@@ -121,8 +121,12 @@ export function createCard(doc, x, y, word, close, { positionState } = {}) {
   choice.append(choiceLabel, selector);
   const queries = element(doc, 'div'); queries.className = 'query-alternatives'; queries.hidden = true;
   const selectionTools = element(doc, 'div'); selectionTools.className = 'selection-tools'; selectionTools.hidden = true;
-  card.append(header, selectionTools, choice, queries, body, footer); root.append(style, card); doc.body.append(host);
-  const placement = createPopupPosition({ host, header, win, x, y, state: positionState });
+  const sourcePills = element(doc, 'div'); sourcePills.className = 'source-pills';
+  sourcePills.setAttribute('role', 'navigation'); sourcePills.setAttribute('aria-label', '查询来源跳转'); sourcePills.hidden = true;
+  const resizeHandle = element(doc, 'div'); resizeHandle.className = 'resize-handle';
+  resizeHandle.setAttribute('data-mdx-resize', 'true'); resizeHandle.setAttribute('aria-hidden', 'true');
+  card.append(header, selectionTools, choice, queries, sourcePills, body, footer, resizeHandle); root.append(style, card); doc.body.append(host);
+  const placement = createPopupPosition({ host, header, win, x, y, state: positionState, resizeHandle, resizeTarget: card, onResizeEnd });
   let cleaned = false;
   const cleanups = new Set();
   const runCleanup = fn => { try { fn(); } catch (_) { /* keep cleaning other owners */ } };
@@ -141,6 +145,6 @@ export function createCard(doc, x, y, word, close, { positionState } = {}) {
   addCleanup(() => button.removeEventListener('click', close));
   win.addEventListener('unload', cleanup);
   addCleanup(() => win.removeEventListener('unload', cleanup));
-  return { host, body, footer, selector, choice, queries, selectionTools,
+  return { host, header, closeButton: button, sourcePills, resizeHandle, body, footer, selector, choice, queries, selectionTools,
     position: placement.position, positionState: placement.snapshot, close, setState, addCleanup, cleanup };
 }

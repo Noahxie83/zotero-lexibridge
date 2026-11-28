@@ -240,7 +240,7 @@ test('A translation-only popup routes a long query and keeps it in history', asy
   assert.equal(descendants(root).find(node => node.dataset.sourceId).dataset.sourceId, 'online:google');
   await app.queryReader(reader, 'word');
   const latest = doc.body.children.at(-1).shadowRoot;
-  const back = descendants(latest).find(node => node.tagName === 'button' && node.textContent === '返回');
+  const back = descendants(latest).find(node => node.tagName === 'button' && (node.attributes['aria-label'] === '返回' || node.textContent === '返回'));
   assert.equal(back.disabled, false);
   back.click();
   await new Promise(resolve => setImmediate(resolve));

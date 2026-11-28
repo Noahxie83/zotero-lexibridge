@@ -43,7 +43,7 @@ async function runZoteroVerification(config) {
     const choose = () => view._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     const popup = () => pdfWin.document.querySelector('[data-local-mdx-popup]')?.shadowRoot;
     async function menu() {
-      popup()?.querySelector('header button')?.click(); choose();
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose();
       for (let i = 0; i < 100 && !popup()?.querySelector('.annotation-actions button'); i++) await pause(50);
       const root = popup(); require(root?.querySelectorAll('.annotation-actions button').length === 2, 'Missing annotation controls');
       return root;
@@ -107,7 +107,7 @@ async function runZoteroVerification(config) {
     require(popup()?.querySelector('.card').getAttribute('aria-label').includes('network'), 'Internal link failed');
     require(popup().querySelectorAll('.query-source').length === 1, 'Internal entry escaped its original dictionary');
     require(popup().querySelector('.source-diagnostic').hidden && popup().querySelector('.query-diagnostics').hidden, 'Successful history destination exposed diagnostics');
-    const action = (root, text) => [...root.querySelectorAll('button')].find(button => button.textContent === text);
+    const action = (root, text) => [...root.querySelectorAll('button')].find(button => button.textContent === text || button.getAttribute('aria-label') === text);
     action(popup(), '返回').click();
     for (let i = 0; i < 100 && !popup()?.querySelector('.card')?.getAttribute('aria-label').includes('research'); i++) await pause(50);
     require(popup()?.querySelector('.card').getAttribute('aria-label').includes('research') && popup().querySelector('.source-diagnostic').hidden && popup().querySelector('.query-diagnostics').hidden, 'Back navigation failed or restored stale diagnostics');
@@ -166,7 +166,7 @@ async function runZoteroVerification(config) {
     for (let i = 0; i < 100 && action(popup(), '重播').disabled; i++) await pause(50);
     require(!action(popup(), '重播').disabled, 'Audio did not play: ' + popup()?.querySelector('.source').textContent);
     await step('theme-size-and-audio', { fontSize: 20, replay: true });
-    popup()?.querySelector('header button')?.click(); choose();
+    popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose();
     for (let i = 0; i < 100 && (!popup() || action(popup(), '收藏').disabled); i++) await pause(50);
     action(popup(), '收藏').click(); require(app.vocabulary.list()[0].context.sentence.includes('research'), 'Selected text missing from vocabulary context');
     await step('selected-text-context', { sentence: app.vocabulary.list()[0].context.sentence });
@@ -199,16 +199,16 @@ async function runZoteroVerification(config) {
     const point = pageView.viewport.convertToViewportPoint((glyphRect[0] + glyphRect[2]) / 2, (glyphRect[1] + glyphRect[3]) / 2);
     const bounds = pdfWin.document.querySelector('.page .canvasWrapper').getBoundingClientRect();
     const clickX = bounds.left + point[0] * bounds.width / pageView.viewport.width, clickY = bounds.top + point[1] * bounds.height / pageView.viewport.height;
-    popup()?.querySelector('header button')?.click(); clearSelection();
+    popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); clearSelection();
     const clickTarget = pdfWin.document.elementFromPoint(clickX, clickY);
     require(clickTarget?.closest('.page'), 'Click test target outside PDF');
     for (const clickEnabled of [false, true]) for (const selectionEnabled of [false, true]) {
       Zotero.Prefs.set('localMDXClick.clickEnabled', clickEnabled); Zotero.Prefs.set('localMDXClick.selectionEnabled', selectionEnabled);
-      popup()?.querySelector('header button')?.click(); clearSelection(); await pause(20);
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); clearSelection(); await pause(20);
       eventTools.synthesizeMouseAtPoint(clickX, clickY, {}, Cu.unwaiveXrays(pdfWin)); await pause(100);
       await step('trigger-click-probe', { trace: Zotero.__localQueryTrace.splice(0), errors: Zotero.getErrors(true).slice(-3), clickEnabled, selectionEnabled, popup: !!popup(), collapsed: view._isSelectionCollapsed?.(), action: view.action?.type, tool: view._tool?.type, selection: String(pdfWin.getSelection()), ranges: JSON.parse(JSON.stringify(view._selectionRanges)), clickX, clickY, target: clickTarget.outerHTML?.slice(0, 240) });
       require(!!popup() === clickEnabled, 'Wrong click combination ' + clickEnabled + '/' + selectionEnabled);
-      popup()?.querySelector('header button')?.click(); choose(); await pause(80);
+      popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); choose(); await pause(80);
       require(!!popup()?.querySelector('.annotation-actions'), 'Selection-disabled lost annotation tools');
       require(!!popup()?.querySelector('.query-source') === selectionEnabled, 'Wrong selection combination');
       await app.queryReader(reader, 'research'); require(popup()?.querySelectorAll('.result-section').length === 4, 'Manual query blocked by switches');
@@ -253,7 +253,7 @@ async function runZoteroVerification(config) {
       delayedResolve(); await pause(30);
       action(popup(), '返回').click(); await pause(20); require(popup().host.style.left === dragged.left, 'History reset position'); delayedResolve(); await pause(30);
       require(mockQueries.length === 2, 'History sent another Google request instead of reusing the successful translation');
-      const closing = app.queryReader(reader, 'closing'); await pause(20); popup()?.querySelector('header button')?.click(); await closing;
+      const closing = app.queryReader(reader, 'closing'); await pause(20); popup()?.querySelector('header button[aria-label="关闭释义"]')?.click(); await closing;
       require(mockAborts > 0 && !popup(), 'Close failed to cancel online');
       await step('online-only-and-drag', { transport: 'offline mock in real Zotero', punctuation: true, slowResultPreserved: true, manualAndHistoryPreserved: true, localActionsDisabled: true, aborts: mockAborts });
       // This offline scenario mocks only Google. Keep other online providers off.
@@ -338,7 +338,7 @@ async function runZoteroVerification(config) {
     const readonly = await menu(); require([...readonly.querySelectorAll('.annotation-actions button')].every(button => button.disabled), 'Read-only annotation actions enabled');
     reader._internalReader._annotationManager._readOnly = false;
     await step('readonly-controls', { disabled: true });
-    readonly.querySelector('header button').click();
+    readonly.querySelector('header button[aria-label="关闭释义"]').click();
     reader._internalReader._updateState(Cu.cloneInto({ splitType: 'vertical' }, reader._iframeWindow));
     let secondary, secondaryWin;
     for (let i = 0; i < 150; i++) {
@@ -353,7 +353,7 @@ async function runZoteroVerification(config) {
     for (let i = 0; i < 100 && !secondaryPopup()?.querySelector('.annotation-actions button'); i++) await pause(50);
     require(secondaryPopup()?.querySelectorAll('.annotation-actions button').length === 2, 'Split view missing annotation controls');
     await step('split-view-controls', { available: true });
-    secondaryPopup().querySelector('header button').click();
+    secondaryPopup().querySelector('header button[aria-label="关闭释义"]').click();
     Zotero.Prefs.set('localMDXClick.selectionMenu', 'native'); choose(); await pause(100);
     secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     require(reader._internalReader._state.primaryViewSelectionPopup?.annotation && reader._internalReader._state.secondaryViewSelectionPopup?.annotation, 'Native selection menu not restored');

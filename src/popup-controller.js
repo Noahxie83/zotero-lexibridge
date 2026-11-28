@@ -6,7 +6,7 @@ import { querySources, createQueryScope, orderQuerySources } from './query-sourc
 import { TARGET_LANGUAGES } from './online-engine-catalog.js';
 import { displayResults } from './definition-view.js';
 import { QueryHistory } from './history.js';
-import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer } from './query-controls.js';
+import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer, sourceShortName } from './query-controls.js';
 import { readerContext } from './reader-adapter.js';
 import { saveVocabularyNote } from './vocabulary.js';
 import { appearanceSettings, applyAppearance, preferredAudio } from './appearance-settings.js';
@@ -64,6 +64,8 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           if (active()) { current.setState('error'); current.body.textContent = errorText(error); }
         };
         current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = '正在读取词目…';
+        if (current.sourcePills) { current.sourcePills.hidden = true; current.sourcePills.replaceChildren(); }
+        current.setDiagnostics?.([]);
         current.setState('loading');
         try {
           const browseSource = selectedSource()?.kind === 'local' ? selectedSource() : getSources().find(source => source.enabled && source.kind === 'local');
@@ -144,7 +146,11 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         : mode === 'single' ? allSources.filter(source => source.id === selectedSource()?.id) : allSources;
       const sources = orderQuerySources(query, selectableSources, { mode, smartRouting });
       const slots = new Map(), snapshots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
-      const audioPlayers = new Map();
+      const audioPlayers = new Map(), pills = new Map();
+      const pillsBar = current.sourcePills;
+      if (pillsBar) { pillsBar.replaceChildren(); pillsBar.hidden = sources.length < 2; }
+      let fallbackDetails = null, fallbackSummary = null;
+      const collapsedIds = new Set();
       let automaticPronunciationStarted = false;
       const load = path => dictionaryPool.acquire(path);
       const forms = getPref('wordForms') !== false;
@@ -158,10 +164,62 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
           const slot = slots.get(group.sourceId);
           slot.state.textContent = querySourceStatus(group, now);
+          const pill = pills.get(group.sourceId);
+          if (pill) pill.setAttribute('title', `${group.source.name} · ${slot.state.textContent}`);
           slot.retry.hidden = !canRetrySource(group, now);
           if (slot.retry.hidden) waiting = true;
         }
         if (!waiting) stopCooldownTimer();
+      };
+      const syncFallbackSkipped = () => {
+        if (mode !== 'fallback' || sources.length < 2) return;
+        let leadingEmpty = 0;
+        while (leadingEmpty < sources.length && snapshots.get(sources[leadingEmpty].id)?.status === 'empty') leadingEmpty++;
+        const shouldCollapse = leadingEmpty > 0 && sources.slice(leadingEmpty).some(source => {
+          const status = snapshots.get(source.id)?.status;
+          return status === 'running' || status === 'ready';
+        });
+        if (!shouldCollapse) {
+          if (fallbackDetails) {
+            for (const source of sources) {
+              if (!collapsedIds.has(source.id)) continue;
+              const section = slots.get(source.id)?.section;
+              if (section) current.body.insertBefore(section, fallbackDetails);
+            }
+            collapsedIds.clear();
+            fallbackDetails.remove();
+            if (Array.isArray(current.body.children)) {
+              const idx = current.body.children.indexOf(fallbackDetails);
+              if (idx >= 0) current.body.children.splice(idx, 1);
+            }
+            fallbackDetails = null;
+            fallbackSummary = null;
+          }
+          return;
+        }
+        if (!fallbackDetails) {
+          fallbackDetails = element(doc, 'details');
+          fallbackDetails.className = 'fallback-skipped';
+          fallbackSummary = element(doc, 'summary', '');
+          fallbackDetails.append(fallbackSummary);
+          const first = current.body.firstChild || current.body.children?.[0];
+          if (first) current.body.insertBefore(fallbackDetails, first);
+          else current.body.append(fallbackDetails);
+        }
+        fallbackSummary.textContent = `已跳过 ${leadingEmpty} 个未命中来源`;
+        for (let i = 0; i < leadingEmpty; i++) {
+          const source = sources[i];
+          if (collapsedIds.has(source.id)) continue;
+          const section = slots.get(source.id)?.section;
+          if (section) {
+            if (Array.isArray(current.body.children) && !section.parentNode) {
+              const idx = current.body.children.indexOf(section);
+              if (idx >= 0) current.body.children.splice(idx, 1);
+            }
+            fallbackDetails.append(section);
+            collapsedIds.add(source.id);
+          }
+        }
       };
       const resourceBudget = { bytes: 0, count: 0 };
       current.body.replaceChildren(); current.results = [];
@@ -171,7 +229,26 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         state.className = 'source-status'; diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true; footer.className = 'source-footer';
         const retry = element(doc, 'button', '重试'); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
         section.append(title, state, retry, content, diagnostic, footer); current.body.append(section);
-        slots.set(source.id, { state, content, diagnostic, footer, retry });
+        slots.set(source.id, { section, state, content, diagnostic, footer, retry });
+        if (pillsBar && sources.length >= 2) {
+          const pill = element(doc, 'button'); pill.type = 'button'; pill.className = 'source-pill';
+          pill.dataset.targetSource = source.id; pill.dataset.status = 'queued';
+          pill.setAttribute('title', source.name);
+          const dot = element(doc, 'span'); dot.className = 'source-pill-dot'; dot.setAttribute('aria-hidden', 'true');
+          const label = element(doc, 'span', sourceShortName(source)); label.className = 'source-pill-name';
+          pill.append(dot, label);
+          pill.addEventListener('click', () => {
+            if (!isCurrent()) return;
+            for (const other of pills.values()) {
+              if (other === pill) other.setAttribute('aria-current', 'true');
+              else other.removeAttribute?.('aria-current');
+            }
+            if (fallbackDetails && collapsedIds.has(source.id)) fallbackDetails.open = true;
+            section.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+          });
+          pillsBar.append(pill);
+          pills.set(source.id, pill);
+        }
         let activeRetry;
         retry.addEventListener('click', async () => {
           if (!isCurrent() || !canRetrySource(snapshots.get(source.id))) return;
@@ -214,11 +291,17 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         snapshots.set(group.sourceId, group);
         const now = Date.now();
         slot.state.textContent = querySourceStatus(group, now);
+        const pill = pills.get(group.sourceId);
+        if (pill) {
+          pill.dataset.status = group.status;
+          pill.setAttribute('title', `${group.source.name} · ${slot.state.textContent}`);
+        }
         slot.retry.hidden = !canRetrySource(group, now);
         if (group.status === 'cooldown' && slot.retry.hidden && cooldownTimer === undefined) {
           cooldownTimer = win.setInterval(refreshCooldowns, 1000);
         }
         renderSourceDiagnostics(group.sourceId, group);
+        syncFallbackSkipped();
         slot.footer.textContent = group.source.name + ' · ' + group.results.length + ' 条结果' + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
         if (mode === 'single' && group.kind === 'local' && group.status === 'empty' && !query.candidates.length) {
           slot.footer.textContent = '可切换到已启用的在线来源，或在设置中启用在线翻译。';

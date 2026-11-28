@@ -22,28 +22,55 @@ export function querySourceStatus(group, now = Date.now()) {
   return labels[group.status] || group.status;
 }
 
+export function sourceShortName(source) {
+  const raw = String(source?.name || source?.id || '').replace(/（[^）]*实验性[^）]*）/g, '').trim()
+    || String(source?.name || source?.id || '');
+  return raw.length > 16 ? raw.slice(0, 15) + '…' : raw;
+}
+
 export function queryControls(doc, current, { query, history, onQuery, onHistory, onPin, onCollect, onNote, onBrowse }) {
   const root = current.host.shadowRoot, card = root.querySelector('.card');
+  const header = current.header || card.children?.find?.(node => node.tagName?.toLowerCase() === 'header') || root.querySelector('header');
+  const closeButton = current.closeButton || header?.children?.find?.(node => node.tagName?.toLowerCase() === 'button');
   const form = element(doc, 'form'); form.className = 'query-form';
-  const input = element(doc, 'input'); input.type = 'search'; input.value = query.candidates.length ? (query.translationText ?? query.text) : '';
-  input.maxLength = 256; input.placeholder = '输入单词或词组'; input.setAttribute('aria-label', '查询单词或词组');
+  const input = element(doc, 'input'); input.type = 'search';
+  input.value = query.translationText || (query.candidates.length ? query.text : '');
+  input.maxLength = 1200; input.placeholder = '输入单词、词组或短句'; input.setAttribute('aria-label', '查询单词、词组或短句');
   input.spellcheck = false;
-  const field = element(doc, 'label'); field.className = 'query-field';
-  const label = element(doc, 'span', '查询单词或词组'); label.className = 'query-label'; field.append(label, input);
-  const submit = element(doc, 'button', '查询'); submit.type = 'submit'; form.append(field, submit);
+  const submit = element(doc, 'button', '查询'); submit.type = 'submit'; submit.className = 'query-submit';
+  form.append(input, submit);
   form.addEventListener('submit', event => { event.preventDefault(); if (input.value.trim()) onQuery(input.value); });
   const tools = element(doc, 'div'); tools.className = 'query-actions';
-  const navigation = element(doc, 'div'); navigation.className = 'query-navigation';
   const saved = element(doc, 'div'); saved.className = 'action-group';
   const audio = element(doc, 'div'); audio.className = 'action-group'; tools.append(saved, audio);
   const action = (parent, label, handler, disabled = false) => {
     const button = element(doc, 'button', label); button.type = 'button'; button.disabled = disabled; button.addEventListener('click', handler); parent.append(button); return button;
   };
-  action(navigation, '返回', () => onHistory(-1), !history.canBack); action(navigation, '前进', () => onHistory(1), !history.canForward);
-  if (onBrowse) action(navigation, '浏览词目', () => onBrowse(input.value));
-  const pin = action(navigation, current.pinned ? '取消固定' : '固定', () => {
-    current.pinned = !current.pinned; pin.textContent = current.pinned ? '取消固定' : '固定'; pin.setAttribute('aria-pressed', String(current.pinned)); onPin?.(current.pinned);
-  }); pin.className = 'pin-action'; pin.setAttribute('aria-pressed', String(current.pinned));
+  const headerButton = (label, accessibleName, handler, disabled = false) => {
+    const button = element(doc, 'button', label); button.type = 'button'; button.disabled = disabled;
+    button.className = 'header-action';
+    if (accessibleName) { button.setAttribute('aria-label', accessibleName); button.setAttribute('title', accessibleName); }
+    button.addEventListener('click', handler);
+    if (header && closeButton) header.insertBefore(button, closeButton);
+    else header?.append(button);
+    return button;
+  };
+  headerButton('←', '返回', () => onHistory(-1), !history.canBack);
+  headerButton('→', '前进', () => onHistory(1), !history.canForward);
+  const pin = headerButton(current.pinned ? '取消固定' : '固定', '', () => {
+    current.pinned = !current.pinned;
+    pin.textContent = current.pinned ? '取消固定' : '固定';
+    pin.setAttribute('aria-pressed', String(current.pinned));
+    pin.setAttribute('title', current.pinned ? '取消固定弹窗' : '固定弹窗');
+    onPin?.(current.pinned);
+  });
+  pin.className = 'header-pin';
+  pin.setAttribute('aria-pressed', String(current.pinned));
+  pin.setAttribute('title', current.pinned ? '取消固定弹窗' : '固定弹窗');
+  if (onBrowse) {
+    const browse = action(form, '浏览词目', () => onBrowse(input.value));
+    browse.className = 'browse-action';
+  }
   if (onCollect) current.collectButton = action(saved, '收藏', onCollect, true);
   if (onNote) current.noteButton = action(saved, '写入笔记', onNote, true);
   current.audioButton = action(audio, '发音', () => current.playPreferred?.(), true);
@@ -57,7 +84,7 @@ export function queryControls(doc, current, { query, history, onQuery, onHistory
     summary.textContent = `查询与资源诊断（${entries.length} 个失败来源）`;
     diagnosticText.textContent = entries.map(({ name, group, text }) => `${name} · ${group.status}\n${text || (group.status === 'empty' ? '未找到结果。' : '查询未能完成。')}`).join('\n\n');
   };
-  card.insertBefore(form, current.selectionTools); card.insertBefore(navigation, current.selectionTools);
+  card.insertBefore(form, current.selectionTools);
   card.insertBefore(tools, current.footer); card.insertBefore(details, current.footer);
   current.queryInput = input;
 }
