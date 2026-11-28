@@ -78,7 +78,7 @@ for (const [engineId, create, , body] of engines) {
       [{ ...response(body('译文')), status: undefined }, 'HTTP_ERROR'],
       [{ ...response(body('译文')), status: 0 }, 'HTTP_ERROR'],
       [{ ...response(body('译文')), status: 200.5 }, 'HTTP_ERROR'],
-      [response({ quotaFinished: false }), engineId === 'youdao' || engineId === 'mymemory' ? 'PROVIDER_ERROR' : 'MALFORMED_RESPONSE'],
+      [response({}), engineId === 'youdao' || engineId === 'mymemory' ? 'PROVIDER_ERROR' : 'MALFORMED_RESPONSE'],
       [response(body('译\0文')), 'MALFORMED_RESPONSE'],
     ]) {
       const before = calls;
@@ -170,5 +170,28 @@ test('Each provider has its own cache and cooldown even when sharing a Zotero ho
     assert.equal((await run(limited, 'same'))[0].text, limited + ' translation');
     await assert.rejects(run(limited, 'uncached'), { code: 'COOLDOWN', retryAt: 160000 });
     assert.equal(calls.length, 5);
+  }
+});
+
+test('MyMemory responses without quotaFinished do not start a cooldown', async () => {
+  const replies = [{}, { responseStatus: 403 }, { responseStatus: 200, responseData: { translatedText: '译文' } }];
+  let calls = 0;
+  const translate = createMyMemoryTranslator({ HTTP: { request: async () => response(replies[calls++]) } }, { now: () => 100000 });
+  const run = () => translate(query('phrase'), source('mymemory'), createQueryScope());
+  await assert.rejects(run(), { code: 'PROVIDER_ERROR' });
+  await assert.rejects(run(), { code: 'PROVIDER_ERROR' });
+  assert.equal((await run())[0].text, '译文');
+  assert.equal(calls, 3);
+});
+
+test('Youdao reports a bounded safe business code and omits other response fields', async () => {
+  for (const [errorCode, message] of [
+    [50, '有道翻译服务返回错误（50）。'],
+    ['<CODE-1234_abcdefghijk>', '有道翻译服务返回错误（CODE-1234_abcdef）。'],
+    ['<>!?', '有道翻译服务返回错误。'],
+    [{ code: 50 }, '有道翻译服务返回错误。'],
+  ]) {
+    const translate = createYoudaoTranslator({ HTTP: { request: async () => response({ errorCode, translation: ['private response'] }) } });
+    await assert.rejects(translate(query('phrase'), source('youdao'), createQueryScope()), { code: 'PROVIDER_ERROR', message });
   }
 });

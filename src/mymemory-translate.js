@@ -10,7 +10,7 @@ function parseResponse(xhr, source, cooldown) {
   let data;
   try { data = JSON.parse(body); } catch (_) { throw failure('MyMemory returned an invalid response.', 'MALFORMED_RESPONSE'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw failure('MyMemory returned an invalid response.', 'MALFORMED_RESPONSE');
-  if (data.quotaFinished !== false) throw cooldown('MyMemory translation quota is exhausted.');
+  if (data.quotaFinished !== undefined && data.quotaFinished !== false) throw cooldown('MyMemory translation quota is exhausted.');
   if (data.responseStatus !== 200) throw failure('MyMemory returned a service error.', 'PROVIDER_ERROR');
   const text = data.responseData?.translatedText;
   if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT || text.includes('\0')) throw failure('MyMemory returned invalid translation text.', 'MALFORMED_RESPONSE');

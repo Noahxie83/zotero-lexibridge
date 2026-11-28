@@ -11,7 +11,9 @@ function parseResponse(xhr, source) {
   try { data = JSON.parse(body); } catch (_) { throw failure('有道返回了无效响应。', 'MALFORMED_RESPONSE'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw failure('有道返回了无效响应。', 'MALFORMED_RESPONSE');
   if (data.errorCode !== '0' && data.errorCode !== 0) {
-    throw failure('有道翻译服务返回错误。', 'PROVIDER_ERROR');
+    const code = typeof data.errorCode === 'string' || typeof data.errorCode === 'number'
+      ? String(data.errorCode).replace(/[^\w-]/g, '').slice(0, 16) : '';
+    throw failure(code ? '有道翻译服务返回错误（' + code + '）。' : '有道翻译服务返回错误。', 'PROVIDER_ERROR');
   }
   if (!Array.isArray(data.translation) || !data.translation.length || data.translation.length > 16 ||
       data.translation.some(text => typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT || text.includes('\0'))) {
