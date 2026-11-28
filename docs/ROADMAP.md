@@ -80,5 +80,5 @@
 | **Phase 3** | `v1.4.0-a` | Phase 2 审阅微调（`expandStyleSheet` 单反引号边界），多分卷 MDD 两阶段查找 + 预计算块边界，CSS AST 模板缓存 + 同窗口有界静态 Blob URL 池，大 MDX 纯内存按需块索引 + DSL 字节偏移按需读取，扩展性能基准脚本 | `docs/tasks/PHASE3_EXECUTION_BRIEF.md`（**已审核通过 `6a8866a`**） |
 | **Phase 4** | `v1.4.0-b` | Phase 3 审阅微调（`StripKey` 懒索引快路径），拆分 `src/main.js`（`popup-controller` / `reader-session` / `preferences-controller`），紧凑弹窗 Chrome、来源胶囊栏与 `fallback` 折叠，放宽标题栏拖拽热区 + 边角缩放 + 双击链式查词 + 保色深色模式 + 自动朗读，在线翻译放宽至 1200 字符 + 词/句智能分流 + 多目标语言 | `docs/tasks/PHASE4_EXECUTION_BRIEF.md`（**已审核通过 `19bd825`**） |
 | **Phase 5** | `v1.4.0-c` | Phase 4 审阅微调（修复深色滤镜底色反相）+ 隔离 Zotero 10 宿主探针（待 Phase 7 实机复核）+ 高亮附释义/译文评论、按文献合并生词笔记、生词本迁出 `prefs.js` 至数据目录独立文件 + 搜索过滤 | `docs/tasks/PHASE5_EXECUTION_BRIEF.md`（**已审核通过 `dc1a3af`**） |
-| **Phase 6** | `v1.5.0` | 前置兼容放宽 `strict_max_version: "10.*"`；Track A：BYOK / 本地 Ollama 语境释义；Track B：EPUB / Snapshot 支持；Track C：Speex WASM 独立资产按需加载 + Fluent `.ftl` 中/英国际化 | `docs/tasks/PHASE6_EXECUTION_BRIEF.md`（**已签发，待执行**） |
-| **Phase 7** | 发布门禁 | 反模式静态巡检、`npm test`/`build`/`build:site`/`pack:source`/基准、隔离 Zotero 10 实机全量验收、先发 Release 再更新 `updates.json` | 每次发布前执行 |
+| **Phase 6** | `v1.5.0` | 前置兼容放宽 `strict_max_version: "10.*"`；Track A：BYOK / 本地 Ollama 语境释义；Track B：EPUB / Snapshot 支持；Track C：Speex WASM 独立资产按需加载 + Fluent `.ftl` 中/英国际化 | `docs/tasks/PHASE6_EXECUTION_BRIEF.md`（**已审核通过 `1f2fdba`**） |
+| **Phase 7** | `v1.5.0` 发布门禁 | Phase 6 审核微调（AI 密钥解绑提示、`uiLanguage` 全链路热同步）、全仓安全静态巡检、升版 `1.5.0` 与文档/站点/基准归档、隔离 Zotero 10 实机全量验收、先发 Release 再更新 `updates.json` | `docs/tasks/PHASE7_EXECUTION_BRIEF.md`（**已签发，待执行**） |
