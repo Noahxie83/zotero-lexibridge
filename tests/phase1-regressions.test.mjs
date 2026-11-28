@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { api } from './fixtures.mjs';
 import * as controls from '../src/query-controls.js';
 import { defaultOnlineSource } from '../src/online-engine-catalog.js';
+import { popupCSS } from '../src/appearance.js';
+import { mountEnhancements } from '../src/preferences-panel.js';
 
 test('A source can be retried only after an error or when its cooldown permits it', () => {
   const now = 100000;
@@ -216,4 +218,113 @@ test('Closing a popup aborts in-flight manual retry and ignores a late response'
   resolveRetry(googleResponse('迟到的译文'));
   await settle();
   assert.doesNotMatch(popup.textContent, /迟到的译文/);
+});
+
+test('Source retry button styles match popup tokens and prevent narrow-screen overflow', () => {
+  const retryRule = popupCSS.match(/\.source-retry\s*\{([^}]+)\}/)?.[1] || '';
+  assert.ok(retryRule, 'popupCSS should define a .source-retry rule');
+  assert.match(retryRule, /border-radius\s*:\s*8px\b/);
+  assert.match(retryRule, /var\(--control-border\)/);
+  assert.match(retryRule, /var\(--surface\)/);
+  assert.match(retryRule, /var\(--ink\)/);
+  assert.match(retryRule, /max-width\s*:\s*100%/);
+  assert.match(retryRule, /overflow-wrap\s*:\s*anywhere/);
+  assert.match(popupCSS, /\[hidden\]\s*\{\s*display\s*:\s*none\s*!important\s*;?\s*\}/);
+});
+
+function enhancementsHost(options) {
+  const host = new MockNode(null, 'div');
+  const doc = {
+    getElementById: id => id === 'local-mdx-enhancements' ? host : null,
+    createElementNS: (_, tag) => new MockNode(doc, tag),
+  };
+  host.ownerDocument = doc;
+  const refresh = mountEnhancements({ document: doc }, {
+    get: () => undefined,
+    set() {},
+    vocabulary: { list: () => [] },
+    dictionaries: () => [],
+    folders: () => [],
+    ...options,
+  });
+  return { host, refresh };
+}
+
+test('mountEnhancements hides duplicate legacy dictionary ordering when sources and onSources are provided', async () => {
+  const dictionaries = [
+    { name: 'A', path: '/dict/A.mdx' },
+    { name: 'B', path: '/dict/B.mdx' },
+  ];
+  let currentSources = [
+    { id: 'local:/dict/A.mdx', kind: 'local', path: '/dict/A.mdx', name: 'A', enabled: true },
+    { id: 'local:/dict/B.mdx', kind: 'local', path: '/dict/B.mdx', name: 'B', enabled: true },
+    defaultOnlineSource('google'),
+  ];
+  let orderCalls = 0;
+  const sourceUpdates = [];
+  const { host } = enhancementsHost({
+    dictionaries: () => dictionaries.slice(),
+    onOrder: () => { orderCalls++; },
+    sources: () => currentSources,
+    onSources: next => { sourceUpdates.push(next); currentSources = next; },
+  });
+
+  const headings = descendants(host)
+    .filter(node => node.tagName === 'h3' || node.tagName === 'summary')
+    .map(node => node.textContent);
+  assert.ok(headings.includes('查询来源与顺序'));
+  assert.equal(headings.includes('词典查询顺序'), false);
+  assert.equal(host.textContent.includes('词典查询顺序'), false);
+
+  const secondCheckbox = descendants(host).find(node => node.tagName === 'input' && node.dataset.sourceId === 'local:/dict/B.mdx');
+  assert.ok(secondCheckbox, 'second local dictionary checkbox should exist in unified source list');
+  const secondRow = descendants(host).find(node => node.className === 'settings-row' && descendants(node).includes(secondCheckbox));
+  assert.ok(secondRow, 'second local dictionary row should wrap its checkbox');
+  const moveUp = descendants(secondRow).find(node => node.tagName === 'button' && node.textContent === '↑');
+  assert.ok(moveUp, 'move-up button should exist in unified source row');
+
+  moveUp.click();
+  await settle();
+  assert.equal(orderCalls, 0);
+  assert.equal(sourceUpdates.length, 1);
+  assert.deepEqual(sourceUpdates[0].map(source => source.id), ['local:/dict/B.mdx', 'local:/dict/A.mdx', 'online:google']);
+  const renderedIds = descendants(host)
+    .filter(node => node.tagName === 'input' && node.dataset.sourceId)
+    .map(node => node.dataset.sourceId);
+  assert.deepEqual(renderedIds, ['local:/dict/B.mdx', 'local:/dict/A.mdx', 'online:google']);
+});
+
+test('mountEnhancements keeps legacy dictionary ordering fallback when sources or onSources is omitted', async () => {
+  const dictionaries = [
+    { name: 'A', path: '/dict/A.mdx' },
+    { name: 'B', path: '/dict/B.mdx' },
+  ];
+  const sampleSources = [
+    { id: 'local:/dict/A.mdx', kind: 'local', path: '/dict/A.mdx', name: 'A', enabled: true },
+  ];
+  const orderCalls = [];
+  const { host } = enhancementsHost({
+    dictionaries: () => dictionaries.slice(),
+    onOrder: (index, delta) => { orderCalls.push([index, delta]); },
+  });
+  const headings = descendants(host)
+    .filter(node => node.tagName === 'h3' || node.tagName === 'summary')
+    .map(node => node.textContent);
+  assert.equal(headings.includes('查询来源与顺序'), false);
+  assert.ok(headings.includes('词典查询顺序'));
+
+  const moveUp = descendants(host).find(node => node.tagName === 'button' && node.attributes['aria-label'] === '上移 B');
+  assert.ok(moveUp, 'legacy dictionary move-up button should exist');
+  moveUp.click();
+  await settle();
+  assert.deepEqual(orderCalls, [[1, -1]]);
+
+  for (const partial of [{ sources: () => sampleSources }, { onSources: () => {} }]) {
+    const fallback = enhancementsHost({ dictionaries: () => dictionaries.slice(), onOrder() {}, ...partial });
+    const fallbackHeadings = descendants(fallback.host)
+      .filter(node => node.tagName === 'h3' || node.tagName === 'summary')
+      .map(node => node.textContent);
+    assert.equal(fallbackHeadings.includes('查询来源与顺序'), false);
+    assert.ok(fallbackHeadings.includes('词典查询顺序'));
+  }
 });

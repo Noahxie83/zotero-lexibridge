@@ -68,8 +68,9 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
     const sourceHelp = element(doc, 'p', '勾选需要的查询来源，并用上下箭头调整回退与联合查询顺序。当前来源可在上方选择。');
     sourceHelp.className = 'settings-help'; sourceSection.append(sourceHelp, sourceList);
   }
-  const dictionarySection = section('词典查询顺序', true);
-  const dictionaryList = element(doc, 'div'); dictionarySection.append(dictionaryList);
+  const dictionarySection = sourceSection ? null : section('词典查询顺序', true);
+  const dictionaryList = dictionarySection ? element(doc, 'div') : null;
+  if (dictionarySection) dictionarySection.append(dictionaryList);
   const foldersSection = section('词典目录', true);
   const folderList = element(doc, 'div'); foldersSection.append(folderList);
   const folderActions = actionRow(foldersSection);
@@ -100,7 +101,7 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
   let signature = '', offset = 0;
   const refresh = () => {
     for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
-    const dicts = dictionaries(), directories = folders(), config = get('resources') || '{}';
+    const dicts = dictionaryList ? dictionaries() : [], directories = folders(), config = get('resources') || '{}';
     let sourceRows = [];
     if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
     let rows;
@@ -148,12 +149,14 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
       });
       if (!sourceRows.length) empty(sourceList, '还没有可用查询来源。请刷新词典列表。');
     }
-    dictionaryList.replaceChildren();
-    dicts.forEach((dictionary, index) => {
-      const { main, actions } = listRow(dictionaryList, dictionary.name); main.title = dictionary.path;
-      ordering(actions, dictionary.name, index, dicts.length, onOrder);
-    });
-    if (!dicts.length) empty(dictionaryList, '还没有词典。请先选择词典文件或文件夹。');
+    if (dictionaryList) {
+      dictionaryList.replaceChildren();
+      dicts.forEach((dictionary, index) => {
+        const { main, actions } = listRow(dictionaryList, dictionary.name); main.title = dictionary.path;
+        ordering(actions, dictionary.name, index, dicts.length, onOrder);
+      });
+      if (!dicts.length) empty(dictionaryList, '还没有词典。请先选择词典文件或文件夹。');
+    }
     folderList.replaceChildren();
     directories.forEach(path => { const { actions } = listRow(folderList, path); button(actions, '从列表移除', () => onRemoveFolder(path)); });
     if (!directories.length) empty(folderList, '还没有词典目录。添加目录后可统一刷新词典列表。');

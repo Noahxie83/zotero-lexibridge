@@ -136,8 +136,11 @@ async function runZoteroVerification(config) {
     const resourceRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements p')].find(row => row.textContent.startsWith('test-first.mdd'));
     action(resourceRow, '移除').click(); await pause(100);
     require(JSON.parse(Zotero.Prefs.get('localMDXClick.resources'))[app.getPath()].extraArchives.length === 1, 'MDD removal failed');
-    const dictionaryRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements p')].find(row => row.textContent.startsWith('B '));
-    action(dictionaryRow, '↑').click(); await pause(100); require(app.getDictionaries()[0].path === dictionaryPaths[1], 'Dictionary priority failed');
+    require(!preferencesDoc.querySelector('#local-mdx-enhancements').textContent.includes('词典查询顺序'), 'Duplicate legacy dictionary order section rendered');
+    const secondSource = app.getSources().find(source => source.kind === 'local' && source.path === dictionaryPaths[1]);
+    const dictionaryRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements input[data-source-id]')].find(input => input.dataset.sourceId === secondSource?.id)?.closest('.settings-row');
+    require(dictionaryRow, 'Unified source row for dictionary priority missing');
+    action(dictionaryRow, '↑').click(); await pause(100); require(app.getDictionaries()[0].path === dictionaryPaths[1] && JSON.parse(Zotero.Prefs.get('localMDXClick.dictionaryOrder'))[0] === dictionaryPaths[1], 'Dictionary priority failed');
     require(preferencesDoc.querySelector('#local-mdx-enhancements').textContent.includes('research'), 'Vocabulary record missing from settings');
     Zotero.Prefs.set('localMDXClick.resources', '{}'); app.resetResources(); preferencesFrame.remove();
     await step('preferences-controls', { recursive: true, resourceRemoval: true, ordering: true, vocabulary: true });

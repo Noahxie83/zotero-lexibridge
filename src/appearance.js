@@ -42,6 +42,8 @@ export const popupCSS = `
   .query-source { border-bottom:1px solid var(--border); padding-block:8px; }
   .query-source h3 { font-size:13px; margin:0; }
   .source-status, .source-footer { font-size:12px; color:var(--muted); }
+  .source-retry { display:inline-flex; align-items:center; justify-content:center; min-height:28px; max-width:100%; margin:4px 0 6px; padding:3px 10px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--ink); font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; white-space:normal; overflow-wrap:anywhere; }
+  .source-retry:hover:not(:disabled) { background:var(--hover); border-color:var(--muted); }
   .source-diagnostic { font:11px/1.5 monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   .query-form { display:flex; gap:8px; align-items:flex-end; padding:2px 20px 10px; flex:0 0 auto; }
   .query-field { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1; }
