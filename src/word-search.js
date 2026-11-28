@@ -47,19 +47,28 @@ function collectOneEditHits(dictionary, target, scores, cancelled) {
 export async function spellingSuggestions(dictionary, word, { cancelled = () => false, yieldControl, limit = 5 } = {}) {
   if (!/^[a-z]{3,40}$/i.test(word) || limit <= 0 || cancelled()) return [];
   const target = word.toLowerCase(), scores = new Map();
-  if (typeof dictionary.exactHeadword === 'function' && !collectOneEditHits(dictionary, target, scores, cancelled)) return [];
-  if (cancelled()) return [];
-  if (scores.size < limit) {
-    const nearby = dictionary.browseWords(target[0], 0, 8000).words;
-    const candidates = [...new Set([...nearby, ...dictionary.browseWords('', 0, 2000).words])];
+  const scan = async words => {
+    const candidates = [...new Set(words)];
     for (let i = 0; i < candidates.length; i++) {
-      if (cancelled()) return [];
+      if (cancelled()) return;
       const candidate = candidates[i];
       if (!scores.has(candidate)) {
         const score = editDistance(target, candidate.toLowerCase());
         if (score > 0 && score <= 2) scores.set(candidate, score);
       }
       if (yieldControl && i % 256 === 0) await yieldControl();
+    }
+  };
+  if (dictionary._lazy && typeof dictionary.browseWordsAsync === 'function') {
+    const browse = async prefix => (await dictionary.browseWordsAsync(prefix, 0, 2000, { maxBlocks: 16 })).words;
+    await scan(await browse(target.slice(0, 2)));
+    if (!cancelled() && scores.size < limit) await scan(await browse(target[0]));
+  } else {
+    if (typeof dictionary.exactHeadword === 'function' && !collectOneEditHits(dictionary, target, scores, cancelled)) return [];
+    if (cancelled()) return [];
+    if (scores.size < limit) {
+      const nearby = dictionary.browseWords(target[0], 0, 8000).words;
+      await scan([...nearby, ...dictionary.browseWords('', 0, 2000).words]);
     }
   }
   if (cancelled()) return [];

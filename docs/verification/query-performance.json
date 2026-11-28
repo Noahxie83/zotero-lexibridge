@@ -1,6 +1,8 @@
 {
-  "date": "2026-10-15",
-  "scope": "Node engine microbenchmark, five generated MDX dictionaries, 2000 entries each; no UI/real-library timing",
+  "date": "2026-11-28",
+  "node": "v22.23.5",
+  "synthetic": true,
+  "scope": "Node engine microbenchmarks with generated dictionaries and a mock window",
   "baseline": "764da04 sequential API, idle index capacity 3",
   "current": "bounded concurrency 2, idle index capacity 6",
   "runs": [
@@ -8,156 +10,156 @@
       "implementation": "baseline",
       "repetition": 0,
       "phase": "cold",
-      "firstMs": 52.69,
-      "totalMs": 52.69,
+      "firstMs": 124.26,
+      "totalMs": 124.26,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 2364752,
-      "arrayBufferDeltaBytes": 2658578
+      "retainedHeapDeltaBytes": 2350088,
+      "arrayBufferDeltaBytes": 2666294
     },
     {
       "implementation": "baseline",
       "repetition": 0,
       "phase": "hot",
-      "firstMs": 40.05,
-      "totalMs": 40.05,
+      "firstMs": 76.91,
+      "totalMs": 76.91,
       "indexBuilds": 4,
       "reads": 116,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 2394928,
-      "arrayBufferDeltaBytes": 1167248
+      "retainedHeapDeltaBytes": 2477800,
+      "arrayBufferDeltaBytes": -362293
     },
     {
       "implementation": "baseline",
       "repetition": 1,
       "phase": "cold",
-      "firstMs": 49.61,
-      "totalMs": 49.61,
+      "firstMs": 89.91,
+      "totalMs": 89.91,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 1993368,
-      "arrayBufferDeltaBytes": 3032251
+      "retainedHeapDeltaBytes": 1951048,
+      "arrayBufferDeltaBytes": 2872158
     },
     {
       "implementation": "baseline",
       "repetition": 1,
       "phase": "hot",
-      "firstMs": 37.96,
-      "totalMs": 37.96,
+      "firstMs": 95.09,
+      "totalMs": 95.09,
       "indexBuilds": 4,
       "reads": 116,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 1915496,
-      "arrayBufferDeltaBytes": 5999913
+      "retainedHeapDeltaBytes": 2105832,
+      "arrayBufferDeltaBytes": 24576
     },
     {
       "implementation": "baseline",
       "repetition": 2,
       "phase": "cold",
-      "firstMs": 48.57,
-      "totalMs": 48.57,
+      "firstMs": 75.51,
+      "totalMs": 75.51,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 2035272,
-      "arrayBufferDeltaBytes": 7563771
+      "retainedHeapDeltaBytes": 1856680,
+      "arrayBufferDeltaBytes": 921540
     },
     {
       "implementation": "baseline",
       "repetition": 2,
       "phase": "hot",
-      "firstMs": 36.65,
-      "totalMs": 36.65,
+      "firstMs": 55.15,
+      "totalMs": 55.15,
       "indexBuilds": 4,
       "reads": 116,
       "cachedIndexes": 3,
       "results": 5,
-      "retainedHeapDeltaBytes": 1950064,
-      "arrayBufferDeltaBytes": 5849507
+      "retainedHeapDeltaBytes": 1998368,
+      "arrayBufferDeltaBytes": 5094847
     },
     {
       "implementation": "current",
       "repetition": 0,
       "phase": "cold",
-      "firstMs": 16.07,
-      "totalMs": 37.57,
+      "firstMs": 39.03,
+      "totalMs": 94.28,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3340112,
-      "arrayBufferDeltaBytes": 7410082
+      "retainedHeapDeltaBytes": 3241856,
+      "arrayBufferDeltaBytes": 8311973
     },
     {
       "implementation": "current",
       "repetition": 0,
       "phase": "hot",
-      "firstMs": 0.32,
-      "totalMs": 0.72,
+      "firstMs": 1.1,
+      "totalMs": 1.94,
       "indexBuilds": 0,
       "reads": 0,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3348528,
+      "retainedHeapDeltaBytes": 3269744,
       "arrayBufferDeltaBytes": 40960
     },
     {
       "implementation": "current",
       "repetition": 1,
       "phase": "cold",
-      "firstMs": 14.57,
-      "totalMs": 34.19,
+      "firstMs": 40.42,
+      "totalMs": 108.75,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3126848,
-      "arrayBufferDeltaBytes": 189930
+      "retainedHeapDeltaBytes": 3410456,
+      "arrayBufferDeltaBytes": 16384
     },
     {
       "implementation": "current",
       "repetition": 1,
       "phase": "hot",
-      "firstMs": 2.47,
-      "totalMs": 2.57,
+      "firstMs": 0.81,
+      "totalMs": 1.27,
       "indexBuilds": 0,
       "reads": 0,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3053184,
-      "arrayBufferDeltaBytes": 40960
+      "retainedHeapDeltaBytes": 3413808,
+      "arrayBufferDeltaBytes": 16384
     },
     {
       "implementation": "current",
       "repetition": 2,
       "phase": "cold",
-      "firstMs": 13.41,
-      "totalMs": 32.69,
+      "firstMs": 58.76,
+      "totalMs": 134.05,
       "indexBuilds": 5,
       "reads": 145,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3064200,
-      "arrayBufferDeltaBytes": 7335546
+      "retainedHeapDeltaBytes": 3200712,
+      "arrayBufferDeltaBytes": 8311333
     },
     {
       "implementation": "current",
       "repetition": 2,
       "phase": "hot",
-      "firstMs": 0.3,
-      "totalMs": 0.41,
+      "firstMs": 5.03,
+      "totalMs": 5.55,
       "indexBuilds": 0,
       "reads": 0,
       "cachedIndexes": 5,
       "results": 5,
-      "retainedHeapDeltaBytes": 3042936,
+      "retainedHeapDeltaBytes": 3200288,
       "arrayBufferDeltaBytes": 40960
     }
   ],
@@ -165,42 +167,78 @@
     {
       "implementation": "baseline",
       "phase": "cold",
-      "firstMs": 49.61,
-      "totalMs": 49.61,
+      "firstMs": 89.91,
+      "totalMs": 89.91,
       "indexBuilds": 5,
       "cachedIndexes": 3,
-      "retainedHeapDeltaBytes": 2035272,
-      "arrayBufferDeltaBytes": 3032251
+      "retainedHeapDeltaBytes": 1951048,
+      "arrayBufferDeltaBytes": 2666294
     },
     {
       "implementation": "baseline",
       "phase": "hot",
-      "firstMs": 37.96,
-      "totalMs": 37.96,
+      "firstMs": 76.91,
+      "totalMs": 76.91,
       "indexBuilds": 4,
       "cachedIndexes": 3,
-      "retainedHeapDeltaBytes": 1950064,
-      "arrayBufferDeltaBytes": 5849507
+      "retainedHeapDeltaBytes": 2105832,
+      "arrayBufferDeltaBytes": 24576
     },
     {
       "implementation": "current",
       "phase": "cold",
-      "firstMs": 14.57,
-      "totalMs": 34.19,
+      "firstMs": 40.42,
+      "totalMs": 108.75,
       "indexBuilds": 5,
       "cachedIndexes": 5,
-      "retainedHeapDeltaBytes": 3126848,
-      "arrayBufferDeltaBytes": 7335546
+      "retainedHeapDeltaBytes": 3241856,
+      "arrayBufferDeltaBytes": 8311333
     },
     {
       "implementation": "current",
       "phase": "hot",
-      "firstMs": 0.32,
-      "totalMs": 0.72,
+      "firstMs": 1.1,
+      "totalMs": 1.94,
       "indexBuilds": 0,
       "cachedIndexes": 5,
-      "retainedHeapDeltaBytes": 3053184,
+      "retainedHeapDeltaBytes": 3269744,
       "arrayBufferDeltaBytes": 40960
     }
-  ]
+  ],
+  "multiVolumeMddMiss": {
+    "synthetic": true,
+    "scope": "In-memory MDD sources, 2,000 keys in volume 1 and a cold hit in volume 2",
+    "elapsedMs": 4.444,
+    "volume1KeyBlocksDecompressed": 0,
+    "volume2KeyBlocksDecompressed": 1
+  },
+  "nativeStyleAndPool": {
+    "synthetic": true,
+    "scope": "120 CSS rules, one font and one small image, 20 preparations with fresh scopes in one mock window",
+    "coldMs": 31.013,
+    "warmAvgMs": 0.887,
+    "cssReads": 1,
+    "createObjectURLCalls": 2,
+    "revokeObjectURLCalls": 2
+  },
+  "largeMdxLazy": {
+    "synthetic": true,
+    "scope": "60,000 sorted MDX words, 300 blocks, retained JS heap after open and forced GC",
+    "eager": {
+      "openMs": 214.035,
+      "retainedHeapDeltaBytes": 19861816,
+      "coldLookupMs": 0.179,
+      "hotLookupMs": 0.027,
+      "openKeyBlocksDecompressed": 300,
+      "keyBlocksDecompressed": 300
+    },
+    "lazy": {
+      "openMs": 7.579,
+      "retainedHeapDeltaBytes": -44568,
+      "coldLookupMs": 4.272,
+      "hotLookupMs": 0.04,
+      "openKeyBlocksDecompressed": 0,
+      "keyBlocksDecompressed": 1
+    }
+  }
 }

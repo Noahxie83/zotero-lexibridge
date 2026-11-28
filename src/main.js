@@ -9,6 +9,7 @@ import { querySources, createQueryScope } from './query-sources.js';
 import { createOnlineTranslator } from './online-translators.js';
 import { resolveSources } from './source-settings.js';
 import { displayResults } from './definition-view.js';
+import { StaticAssetPool } from './native-render.js';
 import { QueryHistory } from './history.js';
 import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer } from './query-controls.js';
 import { readerViews, readerContext, readerInput } from './reader-adapter.js';
@@ -356,6 +357,7 @@ export function createApp(env, pluginID) {
   function attach(view, win, internal, readerWindow, reader) {
     if (!win?.document?.body || sessions.has(win) || stopped) return;
     const doc = win.document;
+    const staticPool = new StaticAssetPool(win);
     let down, card, request = 0, moved = false, selectionTimer, menu, passthroughSelection = false, returnFocus;
     const history = new QueryHistory();
     const listeners = [];
@@ -386,6 +388,7 @@ export function createApp(env, pluginID) {
       const context = options.context || readerContext(Zotero, reader, view, annotation, options.anchor);
       if (options.record !== false && query.candidates.length) history.add({ query, annotation, preferredPath: options.preferredPath, context });
       const makeRecord = () => vocabulary.add({ word, results: (current.results || []).filter(result => result.type === 'local').map(result => ({ ...result })), context });
+      let browseRequest = 0;
       queryControls(doc, current, {
         query, history,
         onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = '请输入最多 256 字符、16 个词的查询。'; },
@@ -397,15 +400,33 @@ export function createApp(env, pluginID) {
           catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
         },
         onBrowse: getSources().some(source => source.enabled && source.kind === 'local') ? async prefix => {
+          const browse = ++browseRequest;
+          const active = () => browse === browseRequest && ticket === request && current.host.isConnected;
+          const onBrowseError = error => {
+            if (active()) { current.setState('error'); current.body.textContent = errorText(error); }
+          };
           current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = '正在读取词目…';
           current.setState('loading');
           try {
             const browseSource = selectedSource()?.kind === 'local' ? selectedSource() : getSources().find(source => source.enabled && source.kind === 'local');
-            const lease = await dictionaryPool.acquire(browseSource.path); current.addCleanup(lease.release);
+            const lease = await dictionaryPool.acquire(browseSource.path);
+            if (!active()) { lease.release(); return; }
+            current.addCleanup(lease.release);
             const dictionary = lease.dictionary; let offset = 0;
-            const renderPage = () => {
-              if (ticket !== request || !current.host.isConnected) return;
-              const page = dictionary.browseWords(prefix, offset, 30); current.body.replaceChildren();
+            let pageRequest = 0;
+            const renderPage = async () => {
+              if (!active()) return;
+              const turn = ++pageRequest;
+              let page;
+              try {
+                page = dictionary.browseWordsAsync ? await dictionary.browseWordsAsync(prefix, offset, 30) :
+                  dictionary.browseWords(prefix, offset, 30);
+              } catch (error) {
+                if (turn === pageRequest) onBrowseError(error);
+                return;
+              }
+              if (turn !== pageRequest || !active()) return;
+              current.body.replaceChildren();
               current.setState(page.words.length ? 'ready' : 'empty');
               for (const headword of page.words) {
                 const button = element(doc, 'button', headword); button.type = 'button'; button.className = 'load-more';
@@ -414,12 +435,12 @@ export function createApp(env, pluginID) {
               if (!page.words.length) current.body.textContent = '没有该前缀的词目。修改输入框后再次点击“浏览词目”。';
               for (const [label, delta, disabled] of [['上一页', -30, offset === 0], ['下一页', 30, !page.more]]) {
                 const button = element(doc, 'button', label); button.type = 'button'; button.className = 'load-more'; button.disabled = disabled;
-                button.addEventListener('click', () => { offset += delta; renderPage(); }); current.body.append(button);
+                button.addEventListener('click', () => { offset = Math.max(0, offset + delta); void renderPage().catch(onBrowseError); }); current.body.append(button);
               }
               current.footer.textContent = '当前词典词目 · 前缀：' + (prefix || '全部'); current.position();
             };
-            renderPage();
-          } catch (error) { if (ticket === request && current.host.isConnected) { current.setState('error'); current.body.textContent = errorText(error); } }
+            await renderPage();
+          } catch (error) { onBrowseError(error); }
         } : undefined,
       });
       if (options.focus) current.queryInput.focus();
@@ -552,7 +573,7 @@ export function createApp(env, pluginID) {
               }
             } else {
               const display = displayResults({
-                doc, current: { ...current, body: slot.content }, results: group.results, win, budget: resourceBudget, original: getMode() === 'original', acquireResources: path => resourcePool.acquire(path), isCurrent,
+                doc, current: { ...current, body: slot.content }, results: group.results, win, staticPool, budget: resourceBudget, original: getMode() === 'original', acquireResources: path => resourcePool.acquire(path), isCurrent,
                 onEntry: (entry, path) => { void show(queryFromText(entry, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: path, context }).catch(log); },
                 onStatus: message => { if (isCurrent()) slot.footer.textContent = message; },
                 onDiagnostics: (details, resources = []) => {
@@ -672,7 +693,7 @@ export function createApp(env, pluginID) {
     on(win, 'scroll', event => { if (!inside(event) && !card?.pinned) close(); }, true);
     on(win, 'resize', () => card?.position({ clampOnly: true }));
     const cleanup = () => {
-      close(); win.clearTimeout(selectionTimer);
+      close(); staticPool.close(); win.clearTimeout(selectionTimer);
       try { menu?.dispose(); } catch {}
       listeners.forEach(f => { try { f(); } catch {} }); sessions.delete(win);
     };

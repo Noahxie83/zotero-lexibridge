@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { fileSource, gzipSource, readWhole, check } from './compressed-source.js';
+import { fileSource, gzipSource, MAX_TEXT_FILE, check } from './compressed-source.js';
 import { IndexedDictionary } from './indexed-dictionary.js';
 import { escapeHTML } from './vocabulary.js';
 export function dslHeadwords(heading) {
@@ -57,45 +57,177 @@ export function dslMeaning(body, heading, warnings = new Set()) {
   }
   appendText(text.slice(at)); while (stack.length) html.push('</' + stack.pop().tag + '>'); return html.join('');
 }
-function decodeDSL(bytes) {
-  if (bytes[0] === 255 && bytes[1] === 254) return { text: new TextDecoder('utf-16le', { fatal: true }).decode(bytes), encoding: 'UTF-16LE' };
-  if (bytes[0] === 254 && bytes[1] === 255) return { text: new TextDecoder('utf-16be', { fatal: true }).decode(bytes), encoding: 'UTF-16BE' };
-  if (bytes[0] === 35 && bytes[1] === 0) return { text: new TextDecoder('utf-16le', { fatal: true }).decode(bytes), encoding: 'UTF-16LE' };
-  const probe = new TextDecoder().decode(bytes.subarray(0, 4096)), page = probe.match(/^#SOURCE_CODE_PAGE\s+"([^"]+)"/m)?.[1];
+const MAX_DEFINITION = 4 * 1024 * 1024;
+const SCAN_BYTES = 256 * 1024;
+const cleanDefinition = text => text.replace(/(?<!\\)\{\{[\s\S]*?\}\}/g, '').replace(/\r\n?/g, '\n');
+
+function dslEncoding(bytes) {
+  if (bytes[0] === 255 && bytes[1] === 254) return { encoding: 'UTF-16LE', bom: 2 };
+  if (bytes[0] === 254 && bytes[1] === 255) return { encoding: 'UTF-16BE', bom: 2 };
+  if (bytes[0] === 35 && bytes[1] === 0) return { encoding: 'UTF-16LE', bom: 0 };
+  const page = new TextDecoder().decode(bytes).match(/^#SOURCE_CODE_PAGE\s+"([^"]+)"/m)?.[1];
   const encoding = { Cyrillic: 'windows-1251', Latin: 'windows-1252', EasternEuropean: 'windows-1250' }[page] || 'utf-8';
   check(!page || ['Cyrillic', 'Latin', 'EasternEuropean', 'UTF-8', 'Unicode'].includes(page), '不支持此 DSL 代码页：' + page);
-  return { text: new TextDecoder(encoding, { fatal: true }).decode(bytes).replace(/^\uFEFF/, ''), encoding };
+  return { encoding, bom: bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 3 : 0 };
 }
+
+function characterBytes(character, encoding) {
+  if (encoding.startsWith('UTF-16')) return character.length * 2;
+  if (encoding !== 'utf-8') return 1;
+  const code = character.codePointAt(0);
+  return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+}
+
+// Decode in bounded chunks, carrying one character so delimiters and CRLF
+// can cross reads. Line positions refer to the uncompressed source bytes.
+async function* dslLines(source, format, guard, literalFrom) {
+  const decoder = new TextDecoder(format.encoding, { fatal: true, ignoreBOM: true });
+  let byte = format.bom, lineByte = byte, textPosition = 0;
+  let pending = '', previous = '', commentAt, crEnd, line = '';
+  const finishLine = (end, separator = 1) => {
+    const result = { line, byteStart: lineByte, byteEnd: end, position: textPosition };
+    textPosition += line.length + separator;
+    result.nextPosition = textPosition;
+    lineByte = end; line = '';
+    return result;
+  };
+  function emit(character, end) {
+    let row;
+    if (crEnd !== undefined) {
+      row = finishLine(character === '\n' ? end : crEnd);
+      crEnd = undefined;
+      if (character === '\n') return row;
+    }
+    if (character === '\r') crEnd = end;
+    else if (character === '\n') return finishLine(end);
+    else {
+      line += character;
+      check(line.length <= MAX_DEFINITION, 'DSL 词条过大或词目过多。');
+    }
+    return row;
+  }
+  function* consume(text) {
+    for (const character of text) {
+      const start = byte;
+      byte += characterBytes(character, format.encoding);
+      if (pending === '}' && character === '}' && commentAt !== undefined) {
+        commentAt = undefined;
+        pending = ''; previous = character;
+        continue;
+      }
+      if (pending === '{' && character === '{' && previous !== '\\' && commentAt === undefined &&
+          start - characterBytes(pending, format.encoding) < literalFrom) {
+        commentAt = start - characterBytes(pending, format.encoding);
+        pending = ''; previous = character;
+        continue;
+      }
+      if (pending && commentAt === undefined) {
+        const row = emit(pending, start);
+        if (row) yield row;
+      }
+      if (pending) previous = pending;
+      pending = character;
+    }
+  }
+  for (let offset = format.bom; offset < source.size; offset += SCAN_BYTES) {
+    const bytes = await source.read(offset, Math.min(SCAN_BYTES, source.size - offset));
+    guard();
+    yield* consume(decoder.decode(bytes, { stream: true }));
+  }
+  yield* consume(decoder.decode());
+  if (commentAt !== undefined) { yield { commentAt }; return; }
+  if (pending) {
+    const row = emit(pending, byte);
+    if (row) yield row;
+  }
+  if (crEnd !== undefined) yield finishLine(crEnd);
+  if (line) yield finishLine(byte, 0);
+}
+
+async function indexDSL(source, format, guard, literalFrom = Infinity) {
+  const dictionary = new DSLDictionary();
+  let heads = [], start, sub, textEnd = 0, includes = false, indexError;
+  const add = (names, begin, end, base) => {
+    if (!names.length || !begin) return;
+    check(end.position - begin.position <= MAX_DEFINITION && end.byteStart - begin.byteStart <= MAX_TEXT_FILE &&
+      dictionary.count < 2000000, 'DSL 词条过大或词目过多。');
+    for (const heading of names) {
+      const variants = dslHeadwords(expandTilde(heading, base || heading));
+      for (const headword of variants) dictionary.addKey(headword, {
+        headword, byteStart: begin.byteStart, byteEnd: end.byteStart, base: base || variants[0],
+      });
+    }
+    dictionary.count++;
+  };
+  const finishSub = end => {
+    if (sub) add([sub.headword], sub.start, end, dslHeadwords(heads[0] || '')[0]);
+    sub = undefined;
+  };
+  const finish = end => {
+    check(!heads.length || start, 'DSL 词目缺少释义。');
+    finishSub(end); add(heads, start, end); heads = []; start = undefined;
+  };
+  for await (const row of dslLines(source, format, guard, literalFrom)) {
+    if (row.commentAt !== undefined) {
+      // The previous parser treated an unclosed opener as literal text.
+      return indexDSL(source, format, guard, row.commentAt);
+    }
+    const { line } = row;
+    textEnd = row.nextPosition;
+    if (!line.trim()) continue;
+    if (/^#INCLUDE\b/.test(line)) includes = true;
+    if (!dictionary.bookname) dictionary.bookname = line.match(/^#NAME\s+"([^"]+)"/)?.[1];
+    if (indexError) continue;
+    try {
+      if (line.startsWith('#')) check(!heads.length && !start, 'DSL 文件头不能位于词条中。');
+      else if (/^[ \t]/.test(line)) {
+        check(heads.length, 'DSL 释义缺少词目。');
+        start ||= row;
+        const marker = line.trimStart();
+        if (marker.startsWith('@')) {
+          finishSub(row);
+          if (marker.slice(1).trim()) sub = { headword: marker.slice(1).trim(),
+            start: { byteStart: row.byteEnd, position: row.nextPosition } };
+        }
+      } else {
+        if (start) finish(row);
+        heads.push(line.trim());
+      }
+    } catch (error) { indexError = error; }
+  }
+  check(dictionary.bookname, 'DSL 缺少 #NAME 词典名称。');
+  check(!includes, 'DSL #INCLUDE 暂不支持，请先合并源文件。');
+  if (indexError) throw indexError;
+  finish({ byteStart: source.size, position: textEnd });
+  check(dictionary.count > 0, 'DSL 未找到有效词条。');
+  return dictionary;
+}
+
 export class DSLDictionary extends IndexedDictionary {
   static async open(fs, path, guard = () => {}) {
-    let source = await fileSource(fs, path, guard); if (/\.dz$/i.test(path)) source = await gzipSource(source);
-    const decoded = decodeDSL(await readWhole(source)), dictionary = new DSLDictionary(); dictionary.text = decoded.text.replace(/(?<!\\)\{\{[\s\S]*?\}\}/g, '').replace(/\r\n?/g, '\n');
-    dictionary.bookname = dictionary.text.match(/^#NAME\s+"([^"]+)"/m)?.[1]; check(dictionary.bookname, 'DSL 缺少 #NAME 词典名称。');
-    check(!/^#INCLUDE\b/m.test(dictionary.text), 'DSL #INCLUDE 暂不支持，请先合并源文件。');
-    let heads = [], start = -1, sub;
-    const add = (names, begin, end, base) => {
-      if (!names.length || begin < 0) return;
-      check(end - begin <= 4 * 1024 * 1024 && dictionary.count < 2000000, 'DSL 词条过大或词目过多。');
-      for (const heading of names) {
-        const variants = dslHeadwords(expandTilde(heading, base || heading));
-        for (const headword of variants) dictionary.addKey(headword, { headword, start: begin, end, base: base || variants[0] });
-      }
-      dictionary.count++;
-    };
-    const finishSub = end => { if (sub) add([sub.headword], sub.start, end, dslHeadwords(heads[0] || '')[0]); sub = undefined; };
-    const finish = end => { check(!heads.length || start >= 0, 'DSL 词目缺少释义。'); finishSub(end); add(heads, start, end); heads = []; start = -1; };
-    const lines = /([^\n]*)(?:\n|$)/g; let match;
-    while ((match = lines.exec(dictionary.text)) && match[0]) {
-      guard(); const line = match[1], position = match.index;
-      if (!line.trim()) continue;
-      if (line.startsWith('#')) { check(!heads.length && start < 0, 'DSL 文件头不能位于词条中。'); continue; }
-      if (/^[ \t]/.test(line)) {
-        check(heads.length, 'DSL 释义缺少词目。'); if (start < 0) start = position;
-        const marker = line.trimStart(); if (marker.startsWith('@')) { finishSub(position); if (marker.slice(1).trim()) sub = { headword: marker.slice(1).trim(), start: lines.lastIndex }; }
-      } else { if (start >= 0) finish(position); heads.push(line.trim()); }
-    }
-    finish(dictionary.text.length); check(dictionary.count > 0, 'DSL 未找到有效词条。');
-    dictionary.stats = { entries: dictionary.count, format: 'DSL', encoding: decoded.encoding }; guard(); return dictionary;
+    let source = await fileSource(fs, path, guard);
+    if (/\.(?:dz|gz)$/i.test(path)) source = await gzipSource(source);
+    const format = dslEncoding(await source.read(0, Math.min(4096, source.size)));
+    guard();
+    const dictionary = await indexDSL(source, format, guard);
+    dictionary._source = source;
+    dictionary._decoder = new TextDecoder(format.encoding, { fatal: true, ignoreBOM: true });
+    dictionary.stats = { entries: dictionary.count, format: 'DSL', encoding: format.encoding };
+    guard();
+    return dictionary;
   }
-  async lookup(word) { return this.entriesFor(word).map(entry => { const warnings = new Set(); return { headword: entry.headword, html: dslMeaning(this.text.slice(entry.start, entry.end), entry.base, warnings), warnings: [...warnings] }; }); }
+
+  async lookup(word) {
+    const results = [];
+    for (const entry of this.entriesFor(word)) {
+      const bytes = await this._source.read(entry.byteStart, entry.byteEnd - entry.byteStart);
+      const body = cleanDefinition(this._decoder.decode(bytes));
+      check(body.length <= MAX_DEFINITION, 'DSL 词条过大或词目过多。');
+      const warnings = new Set();
+      results.push({ headword: entry.headword, html: dslMeaning(body, entry.base, warnings), warnings: [...warnings] });
+    }
+    return results;
+  }
+
+  clearCache() { this._source?.clearCache?.(); super.clearCache(); }
 }

@@ -153,7 +153,7 @@ function expandStyleSheet(html, rules) {
       closing = rule.end;
       cursor = end + 1;
     }
-    marker = html.indexOf("`", end + 1);
+    marker = rule ? html.indexOf("`", end + 1) : end;
   }
   if (!cursor) return html;
   append(html.slice(cursor));
@@ -179,9 +179,9 @@ function decodeKeyInfo(bytes) {
 }
 
 class MDictContainer {
-  static async open(source) {
+  static async open(source, options) {
     ensure(source && typeof source.read === "function" && Number.isSafeInteger(source.size) && source.size >= 24, "无法读取词典文件");
-    const dict = new this(source);
+    const dict = new this(source, options);
     await dict._open();
     return dict;
   }
@@ -309,10 +309,19 @@ class MDictContainer {
     // Retain only block metadata until a resource in that block is requested.
     if (this._binary) return;
 
+    this._lazy = this.count > this._lazyThreshold;
+    this.stats.lazy = this._lazy;
+    if (this._lazy) {
+      this._initKeyCache();
+      this._headBounds = blockBounds(keyBlocks, value => this._normalize(value));
+      if (this._stripKey) this._rawBounds = blockBounds(keyBlocks, rawHeadword);
+      return;
+    }
     const entries = [];
     let previous = -1;
     for (const block of keyBlocks) {
       const cur = new Cursor(unpack(await this._read(block.at, block.packed), block.unpacked));
+      this.lookupStats.keyBlocksDecompressed++; this.lookupStats.keyBytesUnpacked += block.unpacked;
       for (let i = 0; i < block.entries; i++) {
         const offset = cur.num(width);
         const headword = this._decoder.decode(cur.zeroTerminated(this._unit));
@@ -333,6 +342,78 @@ class MDictContainer {
     }
   }
 
+  _initKeyCache() {
+    this._keyCache = new Map();
+    this._keyPending = new Map();
+    this._keyCacheBytes = 0;
+    this._lookupCache = new Map(); this._lookupCacheBytes = 0;
+    this._filters = new Map(); this._filterBytes = 0;
+  }
+
+  async _readKeyBlock(index, epoch = this._cacheEpoch) {
+    const active = epoch === this._cacheEpoch;
+    if (active && this._keyCache.has(index)) {
+      const cached = this._keyCache.get(index);
+      this._keyCache.delete(index); this._keyCache.set(index, cached);
+      return cached;
+    }
+    if (active && this._keyPending.has(index)) return this._keyPending.get(index);
+    const pending = (async () => {
+      const block = this._keyBlocks[index];
+      const cur = new Cursor(unpack(await this._read(block.at, block.packed), block.unpacked));
+      this.lookupStats.keyBlocksDecompressed++; this.lookupStats.keyBytesUnpacked += block.unpacked;
+      const entries = [], indexByKey = this._binary ? undefined : new Map();
+      let previous = -1;
+      for (let i = 0; i < block.entries; i++) {
+        const start = cur.num(this._width);
+        const headword = this._decoder.decode(cur.zeroTerminated(this._unit));
+        ensure(start >= previous && start < this._rawTotal, this._binary ? "MDD 资源偏移无效" : "释义偏移无效或未按顺序排列");
+        previous = start;
+        const key = this._binary ? resourceKey(headword) : this._normalize(headword);
+        const entry = { headword, key, start, end: 0 };
+        entries.push(entry);
+        if (indexByKey) {
+          if (!indexByKey.has(key)) indexByKey.set(key, []);
+          indexByKey.get(key).push(entry);
+        }
+      }
+      ensure(cur.at === cur.bytes.length, this._binary ? "MDD 资源索引含未识别数据" : "关键词块包含未识别数据");
+      if (epoch === this._cacheEpoch && !this._filters.has(index)) {
+        const filter = createBlockFilter(entries);
+        this._filters.set(index, filter); this._filterBytes += filter.byteLength;
+        while (this._filterBytes > 4 * 1024 * 1024) {
+          const oldest = this._filters.keys().next().value;
+          this._filterBytes -= this._filters.get(oldest).byteLength; this._filters.delete(oldest);
+        }
+      }
+      const decoded = { entries, indexByKey };
+      // Bound decoded strings, entry objects, and the per-block word index.
+      const cost = block.unpacked * 4 + (indexByKey ? entries.length * 160 : 0);
+      if (cost <= MAX_CACHE_BYTES && epoch === this._cacheEpoch) {
+        this._keyCache.set(index, { ...decoded, cost }); this._keyCacheBytes += cost;
+        while (this._keyCacheBytes > MAX_CACHE_BYTES) {
+          const oldest = this._keyCache.keys().next().value;
+          this._keyCacheBytes -= this._keyCache.get(oldest).cost;
+          this._keyCache.delete(oldest);
+        }
+      }
+      return decoded;
+    })();
+    if (active) this._keyPending.set(index, pending);
+    try { return await pending; } finally { if (this._keyPending.get(index) === pending) this._keyPending.delete(index); }
+  }
+
+  _rememberLookup(key, entry) {
+    const entries = Array.isArray(entry) ? entry : entry ? [entry] : [];
+    const cost = key.length * 2 + entries.reduce((bytes, row) => bytes + row.headword.length * 2 + 128, 128);
+    if (cost > 1024 * 1024) return;
+    if (this._lookupCache.has(key)) this._lookupCacheBytes -= this._lookupCache.get(key).cost;
+    this._lookupCache.delete(key); this._lookupCache.set(key, { entry, cost }); this._lookupCacheBytes += cost;
+    while (this._lookupCache.size > 2048 || this._lookupCacheBytes > 1024 * 1024) {
+      const oldest = this._lookupCache.keys().next().value;
+      this._lookupCacheBytes -= this._lookupCache.get(oldest).cost; this._lookupCache.delete(oldest);
+    }
+  }
   async _recordBlock(index) {
     if (this._cache.has(index)) {
       const bytes = this._cache.get(index);
@@ -387,10 +468,13 @@ class MDictContainer {
   }
 
   async lookup(word) {
-    return this._lookup(String(word).trim(), new Set(), 0);
+    const started = Date.now();
+    this.lookupStats.lookups++;
+    try { return await this._lookup(String(word).trim(), new Set(), 0); }
+    finally { this.lookupStats.totalLookupMs += Math.max(0, Date.now() - started); }
   }
   browseWords(prefix = '', offset = 0, limit = 30) {
-    if (this._binary) return { words: [], more: false };
+    if (this._binary || this._lazy) return { words: [], more: false };
     if (!this._sortedKeys) this._sortedKeys = [...this._keys.keys()].sort();
     const keys = this._sortedKeys, normalized = this._normalize(String(prefix).slice(0, 256));
     let lo = 0, hi = keys.length;
@@ -404,7 +488,7 @@ class MDictContainer {
     if (!word) return [];
     const key = this._normalize(word);
     ensure(depth < 20, "词典内部跳转形成循环或跳转过多");
-    let entries = this._keys.get(key) || [];
+    let entries = this._lazy ? await this._lazyEntries(word, key) : this._keys.get(key) || [];
     // Prefer the word as written: "be" should not also show "Be" or "be-".
     // Duplicate exact headwords remain available because MDX uses them for senses.
     const exact = entries.filter(entry => entry.headword.normalize("NFC") === word.normalize("NFC"));
@@ -437,13 +521,98 @@ class MDictContainer {
     this._cacheEpoch++; this._pending.clear();
     this._cache.clear();
     this._cacheBytes = 0;
+    this._sortedKeys = undefined;
+    this._keyCache?.clear(); this._keyPending?.clear(); this._keyCacheBytes = 0;
+    this._lookupCache?.clear(); this._lookupCacheBytes = 0;
+    this._filters?.clear(); this._filterBytes = 0;
   }
 }
 
 export class MDXDictionary extends MDictContainer {
+  constructor(source, { lazyThreshold = 50_000 } = {}) {
+    super(source);
+    this._lazyThreshold = lazyThreshold;
+    this.lookupStats = { lookups: 0, cacheHits: 0, blocksInspected: 0, keyBlocksDecompressed: 0, keyBytesUnpacked: 0, sourceReads: 0, bytesRead: 0, totalLookupMs: 0 };
+  }
+
   exactHeadword(word) {
     const key = /^[a-z]+$/.test(word) ? word : this._normalize(word);
     return this._keys.get(key)?.[0]?.headword;
+  }
+
+  _headwordBlocks(word, key, prefix = false) {
+    const select = (bounds, value) => matchingBlocks(bounds, value, prefix ? prefixEnd(value) ?? null : value);
+    const blocks = select(this._headBounds, key);
+    if (!this._rawBounds) return blocks;
+    const raw = select(this._rawBounds, rawHeadword(word));
+    return [...new Set([...blocks, ...raw])].sort((a, b) => a - b);
+  }
+
+  async _lazyEntries(word, key) {
+    const epoch = this._cacheEpoch;
+    const cached = this._lookupCache.get(key);
+    if (cached) {
+      this._lookupCache.delete(key); this._lookupCache.set(key, cached);
+      this.lookupStats.cacheHits++;
+      return cached.entry || [];
+    }
+    const candidates = this._headwordBlocks(word, key), found = [], ends = new Map();
+    const inspect = async indices => {
+      for (const index of indices) {
+        if (this._filters.has(index) && !blockMayContain(this._filters.get(index), key)) continue;
+        this.lookupStats.blocksInspected++;
+        const block = await this._readKeyBlock(index, epoch);
+        for (const entry of block.indexByKey.get(key) || []) {
+          if (!ends.has(entry.start)) ends.set(entry.start, await this._recordEnd(index, entry.start, block.entries, epoch));
+          found.push({ index, entry: { ...entry, end: ends.get(entry.start) } });
+        }
+      }
+    };
+    await inspect(candidates);
+    // Nonstandard ordering can scatter equal normalized headwords.
+    if (!found.length || !this._headBounds.monotonic) {
+      await inspect(remainingBlocks(this._keyBlocks.length, candidates));
+      found.sort((a, b) => a.index - b.index);
+    }
+    const locations = found.map(item => item.entry);
+    if (epoch === this._cacheEpoch) this._rememberLookup(key, locations.length ? locations : null);
+    return locations;
+  }
+
+  async _recordEnd(index, start, entries, epoch) {
+    let end = nextRecordOffset(entries, start);
+    for (let next = index + 1; end === undefined && next < this._keyBlocks.length; next++) {
+      const block = await this._readKeyBlock(next, epoch);
+      ensure(!block.entries.length || block.entries[0].start >= start, "释义偏移无效或未按顺序排列");
+      end = nextRecordOffset(block.entries, start);
+    }
+    return end ?? this._rawTotal;
+  }
+
+  async browseWordsAsync(prefix = '', offset = 0, limit = 30, { maxBlocks = 64 } = {}) {
+    if (!this._lazy) return this.browseWords(prefix, offset, limit);
+    const text = String(prefix).slice(0, 256), key = this._normalize(text);
+    const start = Math.max(0, Math.floor(Number(offset)) || 0);
+    const size = Math.min(8000, Math.max(1, Math.floor(Number(limit)) || 30));
+    const budget = Math.max(0, Math.floor(Number(maxBlocks)) || 0);
+    const candidates = this._headwordBlocks(text, key, true), matches = new Map();
+    const monotonic = this._headBounds.monotonic;
+    function* indices(count) {
+      yield* candidates;
+      if (!monotonic) yield* remainingBlocks(count, candidates);
+    }
+    let inspected = 0, truncated = false;
+    for (const index of indices(this._keyBlocks.length)) {
+      if (inspected >= budget || (monotonic && matches.size > start + size)) { truncated = true; break; }
+      inspected++;
+      const { entries } = await this._readKeyBlock(index);
+      for (const entry of entries) {
+        if (entry.key.startsWith(key) && !matches.has(entry.key)) matches.set(entry.key, entry.headword);
+      }
+    }
+    const ordered = [...matches.keys()].sort();
+    const words = ordered.slice(start, start + size).map(word => matches.get(word));
+    return { words, more: ordered.length > start + size || (words.length === size && truncated) };
   }
 }
 
@@ -454,72 +623,82 @@ export function resourceKey(path) {
   return String(path).normalize('NFC').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
 }
 
+const rawHeadword = word => word.normalize("NFC").trim().toLowerCase();
+
+function prefixEnd(prefix) {
+  for (let i = prefix.length - 1; i >= 0; i--) {
+    const last = prefix.charCodeAt(i);
+    if (last < 0xffff) return prefix.slice(0, i) + String.fromCharCode(last + 1);
+  }
+}
+
+function blockBounds(blocks, normalize) {
+  const ranges = blocks.map(({ first, last }) => ({ firstKey: normalize(first), lastKey: normalize(last) }));
+  return { ranges, monotonic: ranges.every(({ firstKey, lastKey }, i) =>
+    firstKey <= lastKey && (!i || ranges[i - 1].lastKey <= firstKey)) };
+}
+
+function matchingBlocks({ ranges, monotonic }, lower, upper = lower) {
+  const matches = [];
+  if (!monotonic) {
+    for (let i = 0; i < ranges.length; i++) {
+      if (lower <= ranges[i].lastKey && (upper === null || ranges[i].firstKey <= upper)) matches.push(i);
+    }
+    return matches;
+  }
+  let lo = 0, hi = ranges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ranges[mid].lastKey < lower) lo = mid + 1;
+    else hi = mid;
+  }
+  for (; lo < ranges.length && (upper === null || ranges[lo].firstKey <= upper); lo++) matches.push(lo);
+  return matches;
+}
+
+function* remainingBlocks(count, candidates) {
+  const excluded = new Set(candidates);
+  for (let i = 0; i < count; i++) if (!excluded.has(i)) yield i;
+}
+
+function nextRecordOffset(entries, start) {
+  let lo = 0, hi = entries.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (entries[mid].start <= start) lo = mid + 1;
+    else hi = mid;
+  }
+  return entries[lo]?.start;
+}
+
 export class MDDArchive extends MDictContainer {
   constructor(source) {
     super(source);
     this._binary = true;
-    this._keyCache = new Map();
-    this._keyPending = new Map();
-    this._keyCacheBytes = 0;
-    this._lookupCache = new Map(); this._lookupCacheBytes = 0;
-    this._filters = new Map(); this._filterBytes = 0;
+    this._initKeyCache();
     this.lookupStats = { lookups: 0, cacheHits: 0, blocksInspected: 0, keyBlocksDecompressed: 0, keyBytesUnpacked: 0, sourceReads: 0, bytesRead: 0, totalLookupMs: 0 };
   }
 
-  async _resourceKeys(index) {
-    if (this._keyCache.has(index)) {
-      const cached = this._keyCache.get(index);
-      this._keyCache.delete(index); this._keyCache.set(index, cached);
-      return cached.entries;
-    }
-    if (this._keyPending.has(index)) return this._keyPending.get(index);
-    const epoch = this._cacheEpoch;
-    const pending = (async () => {
-      const block = this._keyBlocks[index];
-      const cur = new Cursor(unpack(await this._read(block.at, block.packed), block.unpacked));
-      this.lookupStats.keyBlocksDecompressed++; this.lookupStats.keyBytesUnpacked += block.unpacked;
-      const entries = [];
-      let previous = -1;
-      for (let i = 0; i < block.entries; i++) {
-        const start = cur.num(this._width);
-        const headword = this._decoder.decode(cur.zeroTerminated(2));
-        ensure(start >= previous && start < this._rawTotal, 'MDD 资源偏移无效');
-        previous = start;
-        entries.push({ headword, key: resourceKey(headword), start, end: 0 });
-      }
-      ensure(cur.at === cur.bytes.length, 'MDD 资源索引含未识别数据');
-      if (epoch === this._cacheEpoch && !this._filters.has(index)) {
-        const filter = createBlockFilter(entries);
-        this._filters.set(index, filter); this._filterBytes += filter.byteLength;
-        while (this._filterBytes > 4 * 1024 * 1024) {
-          const oldest = this._filters.keys().next().value;
-          this._filterBytes -= this._filters.get(oldest).byteLength; this._filters.delete(oldest);
-        }
-      }
-      const cost = block.unpacked * 4; // Account for decoded strings and objects.
-      if (cost <= MAX_CACHE_BYTES && epoch === this._cacheEpoch) {
-        this._keyCache.set(index, { entries, cost }); this._keyCacheBytes += cost;
-        while (this._keyCacheBytes > MAX_CACHE_BYTES) {
-          const oldest = this._keyCache.keys().next().value;
-          this._keyCacheBytes -= this._keyCache.get(oldest).cost;
-          this._keyCache.delete(oldest);
-        }
-      }
-      return entries;
-    })();
-    this._keyPending.set(index, pending);
-    try { return await pending; } finally { if (this._keyPending.get(index) === pending) this._keyPending.delete(index); }
+  async _resourceKeys(index, epoch) {
+    return (await this._readKeyBlock(index, epoch)).entries;
   }
 
-  async lookupBytes(path) {
+  _prepareBlockBounds() {
+    if (this._boundsSource === this._keyBlocks) return;
+    this._blockBounds = blockBounds(this._keyBlocks, resourceKey);
+    this._boundsSource = this._keyBlocks;
+    this._blocksMonotonic = this._blockBounds.monotonic;
+  }
+
+  async lookupBytes(path, { phase = 'all' } = {}) {
     const key = resourceKey(path);
     const started = Date.now(), epoch = this._cacheEpoch;
-    this.lookupStats.lookups++;
-    try { return await this._lookupBytesKey(key, epoch); }
+    if (phase !== 'fallback') this.lookupStats.lookups++;
+    try { return await this._lookupBytesKey(key, epoch, phase); }
     finally { this.lookupStats.totalLookupMs += Math.max(0, Date.now() - started); }
   }
 
-  async _lookupBytesKey(key, epoch) {
+  async _lookupBytesKey(key, epoch, phase = 'all') {
     if (this._lookupCache.has(key)) {
       const cached = this._lookupCache.get(key);
       this._lookupCache.delete(key); this._lookupCache.set(key, cached);
@@ -528,46 +707,31 @@ export class MDDArchive extends MDictContainer {
     }
     // Bounds prioritize likely blocks. A second pass also supports archives
     // whose producer uses a different collation from JavaScript string order.
-    const candidates = [], remaining = [];
-    for (let i = 0; i < this._keyBlocks.length; i++) {
-      const block = this._keyBlocks[i];
-      (key >= resourceKey(block.first) && key <= resourceKey(block.last) ? candidates : remaining).push(i);
+    this._prepareBlockBounds();
+    const candidates = matchingBlocks(this._blockBounds, key);
+    const count = this._keyBlocks.length;
+    function* indices() {
+      if (phase !== 'fallback') yield* candidates;
+      if (phase !== 'candidates') yield* remainingBlocks(count, candidates);
     }
-    for (const index of [...candidates, ...remaining]) {
+    for (const index of indices()) {
       if (this._filters.has(index) && !blockMayContain(this._filters.get(index), key)) {
         this.lookupStats.filterSkips = (this.lookupStats.filterSkips || 0) + 1; continue;
       }
       this.lookupStats.blocksInspected++;
-      const entries = await this._resourceKeys(index);
+      const entries = await this._resourceKeys(index, epoch);
       const entry = entries.find(item => item.key === key);
       if (!entry) continue;
-      let end = entries.find(item => item.start > entry.start)?.start;
+      let end = nextRecordOffset(entries, entry.start);
       for (let next = index + 1; end == null && next < this._keyBlocks.length; next++) {
-        end = (await this._resourceKeys(next)).find(item => item.start > entry.start)?.start;
+        end = nextRecordOffset(await this._resourceKeys(next, epoch), entry.start);
       }
       const location = { ...entry, end: end ?? this._rawTotal };
       const bytes = await this._entryBytes(location, 64 * 1024 * 1024);
       if (epoch === this._cacheEpoch) this._rememberLookup(key, location);
       return bytes;
     }
-    if (epoch === this._cacheEpoch) this._rememberLookup(key, null);
+    if (epoch === this._cacheEpoch && (phase !== 'candidates' || candidates.length === count)) this._rememberLookup(key, null);
     return null;
-  }
-
-  _rememberLookup(key, entry) {
-    const cost = key.length * 2 + (entry?.headword?.length || 0) * 2 + 128;
-    if (cost > 1024 * 1024) return;
-    if (this._lookupCache.has(key)) this._lookupCacheBytes -= this._lookupCache.get(key).cost;
-    this._lookupCache.delete(key); this._lookupCache.set(key, { entry, cost }); this._lookupCacheBytes += cost;
-    while (this._lookupCache.size > 2048 || this._lookupCacheBytes > 1024 * 1024) {
-      const oldest = this._lookupCache.keys().next().value;
-      this._lookupCacheBytes -= this._lookupCache.get(oldest).cost; this._lookupCache.delete(oldest);
-    }
-  }
-
-  clearCache() {
-    super.clearCache(); this._keyCache.clear(); this._keyPending.clear(); this._keyCacheBytes = 0;
-    this._lookupCache.clear(); this._lookupCacheBytes = 0;
-    this._filters.clear(); this._filterBytes = 0;
   }
 }

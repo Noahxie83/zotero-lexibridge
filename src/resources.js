@@ -69,6 +69,7 @@ export class LocalResources {
     this.errors = new Set();
     this._errorCount = 0;
     this.closed = false;
+    this.closeCallbacks = new Set();
   }
 
   _checkActive() {
@@ -183,9 +184,16 @@ export class LocalResources {
       const location = { file: path }, resource = await this._readLocation(location, key);
       if (resource) { this._remember(normalized, location); return resource; }
     }
-    for (const path of this.archives) {
-      if (tried.has('archive:' + path)) continue;
-      const location = { archive: path }, resource = await this._readLocation(location, key);
+    const volumes = this.archives.filter(path => !tried.has('archive:' + path));
+    const fallback = [];
+    for (const path of volumes) {
+      const location = { archive: path };
+      const resource = volumes.length === 1 ? await this._readLocation(location, key) :
+        await this._readLocation(location, key, 'candidates', fallback);
+      if (resource) { this._remember(normalized, location); return resource; }
+    }
+    for (const location of fallback) {
+      const resource = await this._readLocation(location, key, 'fallback');
       if (resource) { this._remember(normalized, location); return resource; }
     }
     this._checkActive();
@@ -194,13 +202,19 @@ export class LocalResources {
     return null;
   }
 
-  async _readLocation(location, key) {
+  async _readLocation(location, key, phase, fallback) {
     const path = location.file || location.archive;
     try {
       this._checkActive();
-      const bytes = location.file ? await this.fs.readFile(path) : await (await this._archive(path))?.lookupBytes(key);
+      const archive = location.file ? undefined : await this._archive(path);
+      const staged = phase && archive instanceof MDDArchive;
+      const bytes = location.file ? await this.fs.readFile(path) :
+        staged ? await archive.lookupBytes(key, { phase }) : await archive?.lookupBytes(key);
       this._checkActive();
-      if (!bytes) return null;
+      if (!bytes) {
+        if (staged && fallback) fallback.push(location);
+        return null;
+      }
       if (bytes.byteLength > MAX_RESOURCE) throw new Error('资源文件超过读取大小限制。');
       return { key, bytes, mime: mimeType(key) };
     } catch (e) { this._failure(path, e); return null; }
@@ -211,8 +225,17 @@ export class LocalResources {
     if (this.locations.size > 2048) this.locations.delete(this.locations.keys().next().value);
   }
 
+  onClose(callback) {
+    if (this.closed) callback();
+    else this.closeCallbacks.add(callback);
+    return () => this.closeCallbacks.delete(callback);
+  }
+
   close() {
+    if (this.closed) return;
     this.closed = true;
+    for (const callback of this.closeCallbacks) { try { callback(); } catch {} }
+    this.closeCallbacks.clear();
     for (const pending of this.archivePromises.values()) pending.then(archive => archive?.clearCache()).catch(() => {});
     this.archivePromises.clear(); this.locations.clear(); this.directoryMaps.clear();
   }

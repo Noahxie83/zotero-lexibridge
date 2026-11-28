@@ -19,5 +19,5 @@ export class IndexedDictionary {
     for (; at < this.sorted.length && this.sorted[at].startsWith(key) && words.length < size; at++) words.push(this.displayKeys.get(this.sorted[at]));
     return { words, more: at < this.sorted.length && this.sorted[at].startsWith(key) };
   }
-  clearCache() { this.data?.clearCache?.(); }
+  clearCache() { this.sorted = undefined; this.data?.clearCache?.(); }
 }
