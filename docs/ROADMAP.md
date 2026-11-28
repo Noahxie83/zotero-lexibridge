@@ -78,7 +78,7 @@
 | **Phase 1** | `v1.3.2-a` | 承接 `google-cooldown-fix`，抽离 `src/online-http.js` 统一 4 引擎缓存/指数退避，新增单来源手动重试按钮，修复 `preferencePanels` 泄漏与联合查询发音竞态，清理设置页重复排序区 | `docs/tasks/PHASE1_EXECUTION_BRIEF.md`（**已审核通过 `dceda42`**） |
 | **Phase 2** | `v1.3.2-b` | Phase 1 审阅微调（MyMemory/Youdao），补强学术英语词形还原（所有格/复合词/比较级/副词/学术复数/不规则动词），单击 PDF 跨行连字符拼接，MDX `<StyleSheet>` 反引号宏展开，Damerau-Levenshtein + Edit-1 拼写建议 | `docs/tasks/PHASE2_EXECUTION_BRIEF.md`（**已审核通过 `55821c2`**） |
 | **Phase 3** | `v1.4.0-a` | Phase 2 审阅微调（`expandStyleSheet` 单反引号边界），多分卷 MDD 两阶段查找 + 预计算块边界，CSS AST 模板缓存 + 同窗口有界静态 Blob URL 池，大 MDX 纯内存按需块索引 + DSL 字节偏移按需读取，扩展性能基准脚本 | `docs/tasks/PHASE3_EXECUTION_BRIEF.md`（**已审核通过 `6a8866a`**） |
-| **Phase 4** | `v1.4.0-b` | Phase 3 审阅微调（`StripKey` 懒索引快路径），拆分 `src/main.js`（`popup-controller` / `reader-session` / `preferences-controller`），紧凑弹窗 Chrome、来源胶囊栏与 `fallback` 折叠，放宽标题栏拖拽热区 + 边角缩放 + 双击链式查词 + 保色深色模式 + 自动朗读，在线翻译放宽至 1200 字符 + 词/句智能分流 + 多目标语言 | `docs/tasks/PHASE4_EXECUTION_BRIEF.md`（**已签发，待执行**） |
-| **Phase 5** | `v1.4.0-c` | **前置隔离 Zotero 10 宿主 API 实测门禁** → 高亮附释义/译文评论、按文献合并生词笔记、生词本迁出 `prefs.js` 至数据目录独立文件 + 搜索过滤 | 待 Phase 4 审核通过后签发 |
+| **Phase 4** | `v1.4.0-b` | Phase 3 审阅微调（`StripKey` 懒索引快路径），拆分 `src/main.js`（`popup-controller` / `reader-session` / `preferences-controller`），紧凑弹窗 Chrome、来源胶囊栏与 `fallback` 折叠，放宽标题栏拖拽热区 + 边角缩放 + 双击链式查词 + 保色深色模式 + 自动朗读，在线翻译放宽至 1200 字符 + 词/句智能分流 + 多目标语言 | `docs/tasks/PHASE4_EXECUTION_BRIEF.md`（**已审核通过 `19bd825`**） |
+| **Phase 5** | `v1.4.0-c` | Phase 4 审阅微调（修复深色滤镜底色反相）+ **前置隔离 Zotero 10 宿主 API 实测门禁** → 高亮附释义/译文评论、按文献合并生词笔记、生词本迁出 `prefs.js` 至数据目录独立文件 + 搜索过滤 | `docs/tasks/PHASE5_EXECUTION_BRIEF.md`（**已签发，待执行**） |
 | **Phase 6** | `v1.5.0` | 前置兼容放宽 `strict_max_version: "10.*"`；Track A：BYOK / 本地 Ollama 语境释义；Track B：EPUB / Snapshot 支持（含门禁）；Track C：Speex WASM 懒加载 + Fluent 国际化 | 待 Phase 5 审核通过后签发 |
 | **Phase 7** | 发布门禁 | 反模式静态巡检、`npm test`/`build`/`build:site`/`pack:source`/基准、隔离 Zotero 10 实机全量验收、先发 Release 再更新 `updates.json` | 每次发布前执行 |
