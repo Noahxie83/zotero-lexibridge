@@ -4,6 +4,7 @@
  * The optional view argument is Zotero's _primaryView or _secondaryView.
  * No selection, annotation, page state, or DOM style is changed.
  */
+import { isReaderBodyContent } from './selection-query.js';
 
 const WORD = /[\p{L}\p{M}\p{N}\u00ad\u200b]+(?:['’\u2010\u2011-][\p{L}\p{M}\p{N}\u00ad\u200b]+)*/gu;
 const TOKEN_CHARACTER = /^[\p{L}\p{M}\p{N}'’\u2010\u2011\u00ad\u200b-]+$/u;
@@ -36,20 +37,20 @@ function pageAtPoint(doc, x, y) {
   return null;
 }
 
-function fromCaret(doc, page, x, y) {
-  let node;
-  let offset;
+function caretAtPoint(doc, x, y) {
   if (typeof doc.caretPositionFromPoint === "function") {
     const caret = doc.caretPositionFromPoint(x, y);
-    node = caret?.offsetNode;
-    offset = caret?.offset;
+    return { node: caret?.offsetNode, offset: caret?.offset };
   } else if (typeof doc.caretRangeFromPoint === "function") {
     const caret = doc.caretRangeFromPoint(x, y);
-    node = caret?.startContainer;
-    offset = caret?.startOffset;
+    return { node: caret?.startContainer, offset: caret?.startOffset };
   }
-  if (node?.nodeType !== 3 || !page.contains(node)
-      || !node.parentElement?.closest(".textLayer")) return "";
+  return {};
+}
+
+function fromCaret(doc, x, y, acceptsNode, onContext) {
+  const { node, offset } = caretAtPoint(doc, x, y);
+  if (node?.nodeType !== 3 || !acceptsNode(node)) return "";
 
   // A caret may land beside the glyph, so offset alone is insufficient.
   // The Range rectangle check rejects margins, line gaps, and punctuation.
@@ -60,7 +61,16 @@ function fromCaret(doc, page, x, y) {
     range.setStart(node, match.index);
     range.setEnd(node, end);
     if (Array.from(range.getClientRects()).some(rect => contains(rect, x, y))) {
-      return normalizeWord(match[0]);
+      const word = normalizeWord(match[0]);
+      if (word && onContext) {
+        const boundary = /(?:[.!?](?=\s|$)|[。！？])/u;
+        const before = node.data.slice(Math.max(0, match.index - 300), match.index).split(boundary).at(-1);
+        const after = node.data.slice(end, end + 300);
+        const last = boundary.exec(after);
+        const sentence = before + match[0] + (last ? after.slice(0, last.index + last[0].length) : after);
+        onContext({ sentence: sentence.trim() });
+      }
+      return word;
     }
   }
   return "";
@@ -240,17 +250,22 @@ function fromCharacterGeometry(win, page, view, x, y, onContext) {
 }
 
 /**
- * Get a word at a single PDF click, without changing Zotero's selection.
+ * Get a word at a single reader click, without changing Zotero's selection.
  *
- * @param {Window} win PDF view iframe window (not the outer reader window).
+ * @param {Window} win Content iframe window (not the outer reader window).
  * @param {number} x MouseEvent.clientX in that same window.
  * @param {number} y MouseEvent.clientY in that same window.
  * @param {object} [view] The corresponding Zotero PDF view, if accessible.
  * @returns {string} A normalized word, or an empty string for a non-word hit.
  */
-export function wordAtPoint(win, x, y, view, onContext) {
+export function wordAtPoint(win, x, y, view, onContext, { readerType = 'pdf' } = {}) {
   if (!win || !Number.isFinite(x) || !Number.isFinite(y)) return "";
   try {
+    if (readerType !== 'pdf') {
+      const { document: doc } = win;
+      if (!isReaderBodyContent(doc.elementFromPoint(x, y), doc)) return "";
+      return fromCaret(doc, x, y, node => isReaderBodyContent(node, doc), onContext);
+    }
     const page = pageAtPoint(win.document, x, y);
     if (!page) return "";
     // Cached character geometry can join a word fragmented across font spans
@@ -261,7 +276,7 @@ export function wordAtPoint(win, x, y, view, onContext) {
     } catch {
       // Internal reader fields can disappear while a tab is being closed.
     }
-    return fromCaret(win.document, page, x, y);
+    return fromCaret(win.document, x, y, node => page.contains(node) && node.parentElement?.closest(".textLayer"));
   } catch {
     return "";
   }

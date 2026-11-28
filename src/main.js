@@ -13,12 +13,34 @@ import { SETTING_KEYS } from './settings-backup.js';
 import { createReaderSessions } from './reader-session.js';
 import { createPopupController } from './popup-controller.js';
 import { createPreferencesController } from './preferences-controller.js';
+import { setSpeexLoader } from './speex.js';
 
 export function createApp(env, pluginID) {
   const { Zotero, IOUtils, Cu, PathUtils } = env;
+  if (typeof env.loadAsset === 'function') setSpeexLoader(() => env.loadAsset('content/speex-decoder.wasm'));
   const pref = 'localMDXClick.';
-  const getPref = key => Zotero.Prefs.get(pref + key);
-  const setPref = (key, value) => Zotero.Prefs.set(pref + key, value);
+  const secretKey = 'aiApiKey';
+  const secretEndpointKey = 'aiApiKeyEndpoint';
+  const isPrivate = key => key === secretKey || key === secretEndpointKey;
+  const getPref = key => !isPrivate(key) ? Zotero.Prefs.get(pref + key) : undefined;
+  const setPref = (key, value) => { if (!isPrivate(key)) Zotero.Prefs.set(pref + key, value); };
+  const getSecret = key => key === secretKey ? Zotero.Prefs.get(pref + key) : undefined;
+  const bindSecretEndpoint = () => {
+    // Restoring an endpoint from a backup must not send the existing key to that endpoint.
+    const key = getSecret(secretKey);
+    const endpoint = typeof key === 'string' && key.trim() ? getPref('aiEndpoint') || '' : '';
+    if (Zotero.Prefs.get(pref + secretEndpointKey) !== endpoint) Zotero.Prefs.set(pref + secretEndpointKey, endpoint);
+  };
+  const setSecret = (key, value) => {
+    if (key !== secretKey || typeof value !== 'string') return;
+    Zotero.Prefs.set(pref + key, value);
+    bindSecretEndpoint();
+  };
+  const getAiConfig = () => {
+    const endpoint = getPref('aiEndpoint');
+    const apiKey = Zotero.Prefs.get(pref + secretEndpointKey) === endpoint ? getSecret(secretKey) : '';
+    return { endpoint, model: getPref('aiModel'), apiKey };
+  };
   let stopped = false, timer, dictionaryPromise, dictionaryPath, generation = 0, resourceGeneration = 0, folderEpoch = 0;
   let dictionaries = [], loadedDictionary, loadedResources, resourcesPromise;
   let status = '尚未选择词典。';
@@ -39,7 +61,7 @@ export function createApp(env, pluginID) {
   const clickEnabled = () => getPref('clickEnabled') !== false;
   const getSources = () => resolveSources(getPref('sources'), dictionaries);
   const selectedSource = () => getSources().find(source => source.id === getPref('selectedSource') && source.enabled) || getSources().find(source => source.kind === 'local' && source.path === getPath() && source.enabled) || getSources().find(source => source.enabled);
-  const translate = createOnlineTranslator(Zotero);
+  const translate = createOnlineTranslator(Zotero, { getAiConfig });
   const selectionEnabled = () => getPref('selectionEnabled') !== false;
   const integratedMenu = () => getPref('selectionMenu') !== 'native';
   const errorText = e => String(e?.message || e);
@@ -60,7 +82,7 @@ export function createApp(env, pluginID) {
     }),
   });
   const preferences = createPreferencesController(env, {
-    isStopped, getPref, setPref, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
+    isStopped, getPref, setPref, getSecret, setSecret, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
     fillSelect, getStatus: () => status, getResources: () => loadedResources, configurations, resourceOptions,
     currentDictionaries: () => dictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
     loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus: readers.refreshMenus,
@@ -256,8 +278,10 @@ export function createApp(env, pluginID) {
     async start() {
       if (fileVocabulary) await vocabulary.init().catch(log);
       if (stopped) return;
-      if (Zotero.Prefs.registerObserver) for (const key of SETTING_KEYS) if (!['vocabulary', 'annotationColor', 'annotationIncludeComment', 'noteMergeMode'].includes(key)) {
+      if (getSecret(secretKey) && !Zotero.Prefs.get(pref + secretEndpointKey)) bindSecretEndpoint();
+      if (Zotero.Prefs.registerObserver) for (const key of [...SETTING_KEYS, secretKey]) if (!['vocabulary', 'annotationColor', 'annotationIncludeComment', 'noteMergeMode'].includes(key)) {
         preferenceObservers.push(Zotero.Prefs.registerObserver(pref + key, () => {
+          if (key === secretKey) bindSecretEndpoint();
           if (writingPopupSize && (key === 'popupWidth' || key === 'popupHeight')) return;
           readers.cancelQueries();
           if (!enabled()) dismissAll();

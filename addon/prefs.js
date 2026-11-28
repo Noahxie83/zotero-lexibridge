@@ -25,3 +25,8 @@ pref("extensions.zotero.localMDXClick.dictionaryOrder", "[]");
 pref("extensions.zotero.localMDXClick.sources", "[]");
 pref("extensions.zotero.localMDXClick.selectedSource", "online:google");
 pref("extensions.zotero.localMDXClick.recursive", false);
+pref("extensions.zotero.localMDXClick.aiEndpoint", "http://127.0.0.1:11434/v1/chat/completions");
+pref("extensions.zotero.localMDXClick.aiModel", "");
+pref("extensions.zotero.localMDXClick.aiApiKey", "");
+pref("extensions.zotero.localMDXClick.aiApiKeyEndpoint", "");
+pref("extensions.zotero.localMDXClick.uiLanguage", "auto");

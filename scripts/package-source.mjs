@@ -7,7 +7,7 @@ import path from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const omit = new Set(['.git', 'node_modules', 'dist', 'preview', '.preview', '.artifacts']);
-const generated = new Set(['addon/content/plugin.js', 'addon/LICENSE', 'addon/THIRD_PARTY.md']);
+const generated = new Set(['addon/content/plugin.js', 'addon/content/speex-decoder.wasm', 'addon/LICENSE', 'addon/THIRD_PARTY.md']);
 const files = {};
 // A fixed timestamp keeps the archive byte-reproducible for checksum records.
 const FIXED_MTIME = Date.UTC(2026, 0, 1);

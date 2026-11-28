@@ -42,6 +42,9 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     card = createCard(doc, x, y, word, close, { positionState, onResizeEnd });
     const current = card;
     current.pinned = pinned;
+    if ((reader?.type === 'epub' || reader?.type === 'snapshot') && query.source === 'selection') {
+      current.selectionSignature = selectionSignature(win, view, { readerType: reader.type });
+    }
     const appearance = appearanceSettings(getPref); applyAppearance(current, appearance);
     const context = options.context || readerContext(Zotero, reader, view, annotation, options.anchor);
     if (options.record !== false && hasQuery) history.add({ query, annotation, preferredPath: options.preferredPath, context });
@@ -280,7 +283,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           rendered.delete(source.id);
           resourceDiagnostics.delete(source.id);
           try {
-            await querySources(query, [source], { load, mode: 'single', forms, targetLanguage, scope: retryScope, onUpdate: renderUpdate, translate });
+            await querySources(query, [source], { load, mode: 'single', forms, targetLanguage, context, scope: retryScope, onUpdate: renderUpdate, translate });
           } catch (error) {
             if (isCurrent() && !retryScope.cancelled()) log(error);
           } finally {
@@ -400,7 +403,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         current.position();
       };
       if (!sources.length) { current.setState('empty'); current.body.textContent = '没有启用的查询来源。请在设置中启用本地词典或实验性翻译服务。'; }
-      const found = await querySources(query, sources, { load, mode, forms, smartRouting, targetLanguage, scope, onUpdate: renderUpdate, translate });
+      const found = await querySources(query, sources, { load, mode, forms, smartRouting, targetLanguage, context, scope, onUpdate: renderUpdate, translate });
       if (!isCurrent()) return;
       for (const source of sources) if (snapshots.get(source.id)?.status === 'queued') slots.get(source.id).state.textContent = '未查询（前序来源已命中）';
       await Promise.all(displays.map(display => display.ready));

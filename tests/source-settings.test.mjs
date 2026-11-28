@@ -9,6 +9,7 @@ const google = { id: 'online:google', kind: 'online', engineId: 'google', name: 
 const bing = { id: 'online:bing', kind: 'online', engineId: 'bing', name: 'Microsoft 翻译（Edge，实验性）', enabled: false };
 const youdao = { id: 'online:youdao', kind: 'online', engineId: 'youdao', name: '有道翻译（网页体验，实验性）', enabled: false };
 const mymemory = { id: 'online:mymemory', kind: 'online', engineId: 'mymemory', name: 'MyMemory 翻译（英→简中，实验性）', enabled: false };
+const ai = { id: 'online:ai', kind: 'online', engineId: 'ai', name: 'AI 语境释义（BYOK / Ollama）', enabled: false };
 const backup = settings => ({ format: 'local-dictionary-settings', version: 1, settings });
 
 test('Source configuration validates and copies each source without mutating caller data', () => {
@@ -27,23 +28,23 @@ test('Source configuration rejects malformed shapes, duplicate identities, paths
   for (const value of invalid) assert.throws(() => validateSources(value), undefined, JSON.stringify(value)?.slice(0, 200));
 });
 
-test('Source configuration accepts the expanded limit for all local entries plus four engines', () => {
-  const maximum = Array.from({ length: MAX_QUERY_SOURCES }, (_, index) => ({ ...local, id: 'source-' + index, path: '/dict-' + index }));
-  assert.equal(validateSources(maximum).length, 5004);
+test('Source configuration accepts the expanded limit for all local entries plus five engines', () => {
+  const locals = Array.from({ length: 5000 }, (_, index) => ({ ...local, id: 'source-' + index, path: '/dict-' + index }));
+  assert.equal(validateSources([...locals, google, bing, youdao, mymemory, ai]).length, 5005);
 });
 
 test('Reconciliation retains configured order, IDs and flags, discards absent locals, and appends discoveries', () => {
   const configured = [{ ...google, enabled: true }, local, { ...local, id: 'gone', path: '/gone' }];
   const result = resolveSources(JSON.stringify(configured), [{ path: '/new/B.ifo', name: 'B' }, { path: '/old/A.mdx', name: 'A refreshed' }]);
   assert.deepEqual(result, [{ ...google, enabled: true }, { ...local, name: 'A refreshed' },
-    { id: 'local:/new/B.ifo', kind: 'local', path: '/new/B.ifo', name: 'B', enabled: true }, bing, youdao, mymemory]);
+    { id: 'local:/new/B.ifo', kind: 'local', path: '/new/B.ifo', name: 'B', enabled: true }, bing, youdao, mymemory, ai]);
   assert.equal(configured[1].name, 'A');
 });
 
 test('An empty or legacy source setting discovers locals then each independent disabled online source', () => {
   const result = resolveSources('', [{ path: '/A.mdx', name: 'A' }, { path: '/A.mdx', name: 'duplicate' }]);
-  assert.deepEqual(result, [{ id: 'local:/A.mdx', kind: 'local', path: '/A.mdx', name: 'A', enabled: true }, google, bing, youdao, mymemory]);
-  assert.deepEqual(resolveSources(undefined, []), [google, bing, youdao, mymemory]);
+  assert.deepEqual(result, [{ id: 'local:/A.mdx', kind: 'local', path: '/A.mdx', name: 'A', enabled: true }, google, bing, youdao, mymemory, ai]);
+  assert.deepEqual(resolveSources(undefined, []), [google, bing, youdao, mymemory, ai]);
   assert.throws(() => resolveSources('{bad', []));
   assert.throws(() => resolveSources('[{"kind":"unsupported"}]', []));
 });
@@ -60,7 +61,7 @@ test('Reconciliation keeps generated IDs unique when imported IDs collide with d
 test('Adding Microsoft does not transfer Google enabled state, identity or selection', () => {
   const configured = [{ ...google, enabled: true }, { ...local, enabled: false }];
   const resolved = resolveSources(configured, [{ path: local.path, name: 'A' }]);
-  assert.deepEqual(resolved, [{ ...google, enabled: true }, { ...local, enabled: false }, bing, youdao, mymemory]);
+  assert.deepEqual(resolved, [{ ...google, enabled: true }, { ...local, enabled: false }, bing, youdao, mymemory, ai]);
   assert.equal(resolved.find(source => source.engineId === 'bing').id, 'online:bing');
 });
 

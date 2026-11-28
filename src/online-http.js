@@ -94,12 +94,13 @@ async function requestOnce(Zotero, scope, makeRequest, timeout, messages) {
   }
 }
 
-export function createOnlineAdapter({ provider, request, parseResponse, messages, validateQuery }) {
+export function createOnlineAdapter({ provider, request, parseResponse, messages, validateQuery,
+  cacheKeyFor = (text, language) => language + '\0' + text, defaultTimeout = 10000, maxTimeout = 30000 }) {
   // Each provider creates its own factory, and each Zotero host has its own state.
   const states = new WeakMap();
   const httpFailure = status => onlineFailure(provider + ' HTTP ' + (Number.isInteger(status) ? status : 'unknown'), 'HTTP_ERROR');
-  return (Zotero, { now = Date.now, timeout = 10000 } = {}) => {
-    const boundedTimeout = Number.isFinite(timeout) && timeout > 0 ? Math.min(30000, Math.max(1, timeout)) : 10000;
+  return (Zotero, { now = Date.now, timeout = defaultTimeout } = {}) => {
+    const boundedTimeout = Number.isFinite(timeout) && timeout > 0 ? Math.min(maxTimeout, Math.max(1, timeout)) : defaultTimeout;
     if (!states.has(Zotero)) states.set(Zotero, { cooldown: { retryAt: 0 }, strikes: 0, cache: new Map(), cacheChars: 0 });
     const state = states.get(Zotero);
     const rateLimit = xhr => {
@@ -114,7 +115,7 @@ export function createOnlineAdapter({ provider, request, parseResponse, messages
       return cooldownFailure(state, messages);
     };
 
-    return async (query, source, scope, { targetLanguage = 'zh-CN' } = {}) => {
+    return async (query, source, scope, { targetLanguage = 'zh-CN', context } = {}) => {
       if (scope.cancelled()) throw onlineFailure(messages.cancelled, 'CANCELLED');
       const text = query?.translationText;
       if (typeof text !== 'string' || text.length > MAX_TRANSLATION_TEXT || !text.trim() || text.includes('\0')) {
@@ -122,17 +123,21 @@ export function createOnlineAdapter({ provider, request, parseResponse, messages
       }
       if (!TARGET_LANGUAGES.includes(targetLanguage)) throw onlineFailure('不支持此翻译目标语言。', 'UNSUPPORTED_LANGUAGE');
       validateQuery?.(text, targetLanguage);
-      const cacheKey = targetLanguage + '\0' + text;
+      const cacheKey = cacheKeyFor(text, targetLanguage, context);
       const current = now();
       pruneCache(state, current);
       // Cached successes stay available during a cooldown and leave its state intact.
       const cached = state.cache.get(cacheKey);
-      if (cached) return cached.results.map(result => ({ ...result, sourceId: source.id }));
+      if (cached) {
+        state.cache.delete(cacheKey);
+        state.cache.set(cacheKey, cached);
+        return cached.results.map(result => ({ ...result, sourceId: source.id }));
+      }
       if (state.cooldown.retryAt > current) throw cooldownFailure(state, messages);
 
       let result;
       try {
-        result = await requestOnce(Zotero, scope, () => request(text, targetLanguage), boundedTimeout, messages);
+        result = await requestOnce(Zotero, scope, () => request(text, targetLanguage, context), boundedTimeout, messages);
       } catch (error) {
         if (scope.cancelled()) throw onlineFailure(messages.cancelled, 'CANCELLED');
         const status = error?.status ?? error?.xmlhttp?.status;

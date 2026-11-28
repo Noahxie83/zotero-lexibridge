@@ -1,6 +1,4 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import codecBytes from './vendor/speex/decoder.wasm';
-
 const MAX_INPUT = 8 * 1024 * 1024, MAX_PCM = 16 * 1024 * 1024;
 const crcTable = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -10,7 +8,29 @@ for (let i = 0; i < 256; i++) {
 }
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
 const magic = (bytes, offset, text) => [...text].every((letter, i) => bytes[offset + i] === letter.charCodeAt(0));
-let compiled;
+let registeredLoader;
+let compiledModules = new WeakMap();
+
+export function setSpeexLoader(loader) {
+  registeredLoader = loader;
+}
+
+export function resetSpeexCache() {
+  compiledModules = new WeakMap();
+}
+
+function compileDecoder(loader) {
+  requireValue(typeof loader === 'function', 'Speex 解码器资源未就绪。');
+  const cache = compiledModules;
+  if (!cache.has(loader)) {
+    const compiled = Promise.resolve().then(() => loader()).then(bytes => WebAssembly.compile(bytes)).catch(error => {
+      cache.delete(loader);
+      throw error;
+    });
+    cache.set(loader, compiled);
+  }
+  return cache.get(loader);
+}
 
 export function isOggSpeex(bytes) {
   return bytes.length >= 35 && magic(bytes, 0, 'OggS') && magic(bytes, 27 + bytes[26], 'Speex   ');
@@ -93,8 +113,7 @@ function header(stream) {
   return { rate, mode, bitstream, channels, frameSize, frames, extra };
 }
 
-async function instance(randomFill) {
-  if (!compiled) compiled = WebAssembly.compile(codecBytes).catch(error => { compiled = undefined; throw error; });
+async function instance(compiled, randomFill) {
   let memory;
   const wasi = {
     fd_write(fd, iovs, count, output) {
@@ -113,9 +132,9 @@ async function instance(randomFill) {
       return 0;
     },
   };
-  const module = await WebAssembly.instantiate(await compiled, { wasi_snapshot_preview1: wasi });
-  memory = module.exports.memory; module.exports._initialize?.();
-  return module.exports;
+  const decoder = await WebAssembly.instantiate(compiled, { wasi_snapshot_preview1: wasi });
+  memory = decoder.exports.memory; decoder.exports._initialize?.();
+  return decoder.exports;
 }
 
 function trimChunks(chunks, skip, length) {
@@ -129,7 +148,8 @@ function trimChunks(chunks, skip, length) {
   return result;
 }
 
-export async function decodeSpeex(bytes, { cancelled = () => false, yieldControl, randomFill = buffer => globalThis.crypto.getRandomValues(buffer) } = {}) {
+export async function decodeSpeex(bytes, { cancelled = () => false, yieldControl, loadWasm = registeredLoader,
+  randomFill = buffer => globalThis.crypto.getRandomValues(buffer) } = {}) {
   // IOUtils may return a typed array from another privileged JS compartment.
   requireValue(bytes?.byteLength > 0 && bytes.byteLength <= MAX_INPUT, 'SPX 文件为空或超过 8 MB 解码限额。');
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
@@ -140,7 +160,9 @@ export async function decodeSpeex(bytes, { cancelled = () => false, yieldControl
     if (format) requireValue(format.rate === info.rate && format.channels === info.channels, '连续 Speex 音轨的采样率或声道不一致。');
     format = info;
     requireValue(stream.granule < 0 || totalFrames + stream.granule <= info.rate * 30, 'SPX 整个文件的累计发音超过 30 秒解码限额。');
-    const api = await instance(randomFill);
+    const compiled = await compileDecoder(loadWasm);
+    requireValue(!cancelled(), '发音查询已关闭。');
+    const api = await instance(compiled, randomFill);
     requireValue(api.spx_version(info.mode) === info.bitstream, 'Speex 位流版本与附带解码器不兼容。');
     let decoder = 0, input = 0, pcm = 0;
     const chunks = []; let samples = 0;

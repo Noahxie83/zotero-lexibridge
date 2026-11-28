@@ -66,9 +66,10 @@ export function exportVocabulary(rows, format = 'csv') {
   return '\ufeff' + [['单词', '命中词', '释义', '上下文', '文献', '页码', '原文链接', '词典'], ...rows.map(cells)].map(row => row.map(spreadsheetCell).join(',')).join('\r\n') + '\r\n';
 }
 export const escapeHTML = value => String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const notePage = context => context?.pageIndex === null ? '' : ` · 第 ${(context?.pageIndex ?? 0) + 1} 页`;
 export function vocabularyNote(row) {
   const url = row.context?.sourceURL || '';
-  return `<h2>${escapeHTML(row.word)}</h2><p>${escapeHTML(row.headwords.join(' / '))}</p><p>${escapeHTML(row.definition).replace(/\n/g, '<br>')}</p><blockquote>${escapeHTML(row.context?.sentence)}</blockquote><p>${escapeHTML(row.context?.title)} · 第 ${(row.context?.pageIndex ?? 0) + 1} 页</p>`
+  return `<h2>${escapeHTML(row.word)}</h2><p>${escapeHTML(row.headwords.join(' / '))}</p><p>${escapeHTML(row.definition).replace(/\n/g, '<br>')}</p><blockquote>${escapeHTML(row.context?.sentence)}</blockquote><p>${escapeHTML(row.context?.title)}${notePage(row.context)}</p>`
     + (url.startsWith('zotero://open-pdf/') ? `<p><a href="${escapeHTML(url)}">返回原文</a></p>` : '');
 }
 const noteTitle = '词译桥生词本';
@@ -118,8 +119,7 @@ function findEntryBody(children, start) {
 
 export function mergeVocabularyNoteHTML(existingHTML, row) {
   const html = existingHTML || '';
-  const page = (row.context?.pageIndex ?? 0) + 1;
-  const headingText = `${row.word.trim()} · 第 ${page} 页`;
+  const headingText = row.word.trim() + notePage(row.context);
   const heading = `<h2>${escapeHTML(headingText)}</h2>`;
   const url = row.context?.sourceURL || '';
   const link = url.startsWith('zotero://open-pdf/') ? `<br><a href="${escapeHTML(url)}">返回原文</a>` : '';

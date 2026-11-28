@@ -7,7 +7,7 @@ import { folderList, scanDirectories, orderedDictionaries } from './directory-li
 import { SETTING_KEYS, settingsBackup, validateSettings, relocateSettings } from './settings-backup.js';
 import { dictionaryFormat } from './dictionary-formats.js';
 
-export function createPreferencesController(env, { isStopped, getPref, setPref, getPath, getFolder, getFolders, getMode,
+export function createPreferencesController(env, { isStopped, getPref, setPref, getSecret, setSecret, getPath, getFolder, getFolders, getMode,
   enabled, clickEnabled, selectionEnabled, integratedMenu, fillSelect, getStatus, getResources, configurations, resourceOptions,
   currentDictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
   loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus }) {
@@ -182,7 +182,7 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     win.document.getElementById('local-mdx-reset-resources').onclick = resetResources;
     if (getPath()) loadDictionary().catch(log);
     preferencePanels.set(win, mountEnhancements(win, {
-      get: getPref, set: (key, value) => { setPref(key, value); dismissAll(); },
+      get: getPref, getSecret, setSecret, set: (key, value) => { setPref(key, value); dismissAll(); },
       sources: getSources, onSources: sources => {
         setPref('sources', JSON.stringify(sources));
         const dictionaries = currentDictionaries();

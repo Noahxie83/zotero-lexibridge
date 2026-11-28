@@ -2,9 +2,11 @@
 import { parseVocabularyPayload } from './vocabulary-file-store.js';
 import { relocatePath } from './local-path.js';
 import { validateSources } from './source-settings.js';
+import { validateAiEndpoint, validateAiModel } from './ai-translate.js';
+import { UI_LANGUAGES } from './i18n.js';
 import { TARGET_LANGUAGES } from './online-engine-catalog.js';
-export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting', 'annotationIncludeComment', 'noteMergeMode'];
-const enumValues = { selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES, noteMergeMode: ['merge', 'separate'] };
+export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting', 'annotationIncludeComment', 'noteMergeMode', 'aiEndpoint', 'aiModel', 'uiLanguage'];
+const enumValues = { uiLanguage: UI_LANGUAGES, selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES, noteMergeMode: ['merge', 'separate'] };
 export function validateSettings(backup) {
   if (!backup || !['local-dictionary-settings', 'local-mdx-settings'].includes(backup.format) || backup.version !== 1 || !backup.settings || typeof backup.settings !== 'object' || Array.isArray(backup.settings)) throw new Error('这不是支持的词译桥备份。');
   const result = Object.create(null);
@@ -17,6 +19,8 @@ export function validateSettings(backup) {
       if (!Number.isInteger(value) || value < min || value > max) throw new Error('设置范围无效：' + key);
     } else if (typeof value !== 'string' || (key !== 'vocabulary' && value.length > 2_000_000)) throw new Error('设置类型无效：' + key);
     if (enumValues[key] && !enumValues[key].includes(value)) throw new Error('未知选项：' + key);
+    if (key === 'aiEndpoint' && !validateAiEndpoint(value)) throw new Error('AI 接口地址无效。');
+    if (key === 'aiModel' && !validateAiModel(value)) throw new Error('AI 模型名称无效。');
     if (key === 'sources') validateSources(JSON.parse(value));
     if (key === 'selectedSource' && (!value.trim() || value.length > 2200)) throw new Error('当前查询来源标识无效。');
     if (['path', 'folder'].includes(key) && (value.length > 2048 || /[\0\r\n]/.test(value))) throw new Error('目录或文件路径无效。');

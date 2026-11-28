@@ -90,7 +90,7 @@ export function orderQuerySources(query, sources, { mode = 'single', smartRoutin
 }
 
 export async function querySources(query, sources, { load, mode = 'single', forms = true, smartRouting = true,
-  targetLanguage = 'zh-CN', scope = createQueryScope(), onUpdate, translate } = {}) {
+  targetLanguage = 'zh-CN', context, scope = createQueryScope(), onUpdate, translate } = {}) {
   const selected = orderQuerySources(query, sources, { mode, smartRouting });
   const groups = selected.map(source => ({ queryId: scope.id, sourceId: source.id, source: { ...source }, kind: source.kind,
     capabilities: source.kind === 'local' ? LOCAL_CAPABILITIES : ONLINE_CAPABILITIES,
@@ -106,7 +106,8 @@ export async function querySources(query, sources, { load, mode = 'single', form
       if (scope.cancelled()) throw cancellation();
       if (source.kind === 'online') {
         if (!ONLINE_ENGINE_IDS.includes(source.engineId) || typeof translate !== 'function') throw new Error('Unsupported online engine');
-        group.results = onlineResults(await translate(query, source, scope, { targetLanguage }), source);
+        const options = context === undefined ? { targetLanguage } : { targetLanguage, context };
+        group.results = onlineResults(await translate(query, source, scope, options), source);
         return;
       }
       if (source.kind !== 'local') throw new Error('Unsupported source kind');

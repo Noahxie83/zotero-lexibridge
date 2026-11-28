@@ -18,6 +18,10 @@ const definitions = {
     engineId: 'mymemory', sourceId: 'online:mymemory', name: 'MyMemory 翻译（英→简中，实验性）', recipient: 'MyMemory',
     disclosure: '开启后，最多 1200 字符的查询文本会发送给 MyMemory。默认从英语翻译到目标语言，目标为英语时按简体中文到英语查询。不发送邮箱。',
   },
+  ai: {
+    engineId: 'ai', sourceId: 'online:ai', name: 'AI 语境释义（BYOK / Ollama）', recipient: '自定义 AI 接口 / 本地 Ollama',
+    disclosure: '开启后，查询词、当前上下文句与文献标题会发送至您配置的自定义接口或本地 Ollama；API 密钥仅保存在本机，不会写入设置备份。查询文本最多 1200 字符。',
+  },
 };
 
 export const ONLINE_ENGINE_CATALOG = Object.freeze(Object.fromEntries(

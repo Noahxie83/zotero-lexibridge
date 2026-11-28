@@ -8,6 +8,9 @@ import { deflateSync } from 'node:zlib';
 export const api = await (async () => {
   const compiled = await build({
     stdin: { contents: [
+      "import { readFile } from 'node:fs/promises';",
+      "import { setSpeexLoader } from './src/speex.js';",
+      `setSpeexLoader(() => readFile(new URL(${JSON.stringify(new URL('../src/vendor/speex/decoder.wasm', import.meta.url).href)})));`,
       "export { MDXDictionary, MDDArchive } from './src/mdx.js';",
       "export { createApp } from './src/main.js';",
       "export { DictionaryPool } from './src/dictionary-pool.js';",
@@ -18,7 +21,7 @@ export const api = await (async () => {
       "export { decodeSpeex } from './src/speex.js';",
       "export { default as lzo } from './src/vendor/lzo1x.ts';",
     ].join('\n'), resolveDir: fileURLToPath(new URL('../', import.meta.url)) },
-    bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.wasm': 'binary' },
+    bundle: true, platform: 'node', format: 'esm', write: false,
   });
   const directory = await mkdtemp(path.join(tmpdir(), 'local-mdx-tests-'));
   const file = path.join(directory, 'core.mjs');

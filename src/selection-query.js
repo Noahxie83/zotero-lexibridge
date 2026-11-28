@@ -92,7 +92,14 @@ function activeRanges(view) {
     && range.anchorOffset !== range.headOffset) : [];
 }
 
-export function selectionSignature(win, view) {
+export function isReaderBodyContent(node, doc) {
+  const element = node?.nodeType === 1 ? node : node?.parentElement;
+  return !!element && !!doc.body?.contains(node)
+    && !element.closest?.('[data-local-mdx-popup],input,textarea,button,a,select,[contenteditable="true"]');
+}
+
+export function selectionSignature(win, view, { readerType = 'pdf' } = {}) {
+  if (readerType !== 'pdf') return readSelection(win, view, { readerType }).query?.translationText || '';
   const ranges = activeRanges(view);
   if (ranges.length) return ranges.slice(0, 9).map(range => [
     range.position?.pageIndex ?? range.pageIndex, range.anchorOffset, range.headOffset,
@@ -102,7 +109,15 @@ export function selectionSignature(win, view) {
   return selection && !selection.isCollapsed ? String(selection).slice(0, MAX_TRANSLATION_TEXT) : '';
 }
 
-export function readSelection(win, view) {
+export function readSelection(win, view, { readerType = 'pdf' } = {}) {
+  if (readerType !== 'pdf') {
+    const selection = win.getSelection?.();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return { selected: false, query: null };
+    if (!isReaderBodyContent(selection.anchorNode, win.document) || !isReaderBodyContent(selection.focusNode, win.document)) {
+      return { selected: true, query: null };
+    }
+    return { selected: true, query: queryFromText(String(selection), 'selection') };
+  }
   const ranges = activeRanges(view);
   if (ranges.length) {
     if (ranges.length > 8) return { selected: true, query: null };

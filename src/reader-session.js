@@ -1,17 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { wordAtPoint } from './word-at-point.js';
-import { readSelection, selectionSignature } from './selection-query.js';
+import { isReaderBodyContent, readSelection, selectionSignature } from './selection-query.js';
 import { replaceSelectionMenu } from './selection-menu.js';
 import { element } from './render.js';
 import { StaticAssetPool } from './native-render.js';
-import { readerViews, readerInput } from './reader-adapter.js';
+import { readerViews, readerInput, SUPPORTED_READER_TYPES } from './reader-adapter.js';
 
 export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnabled, selectionEnabled,
   integratedMenu, getSources, fillSelect, chooseDictionary, setEnabled, selectSource, createPopup, log }) {
   const sessions = new Map(), toolbarButtons = new Set(), selectors = new Set(), extraToolbar = new Set();
 
-  function attach(view, win, internal, readerWindow, reader) {
+  function attach(view, win, internal, readerWindow, reader, readerType = 'pdf') {
     if (!win?.document?.body || sessions.has(win) || isStopped()) return;
+    const pdf = readerType === 'pdf';
+    const selectionOptions = { readerType };
+    const readCurrentSelection = () => readSelection(win, view, selectionOptions);
+    const currentSelectionSignature = () => selectionSignature(win, view, selectionOptions);
     const staticPool = new StaticAssetPool(win);
     let down, request = 0, moved = false, selectionTimer, menu, passthroughSelection = false, stopped = false;
     const { show, close, currentCard, cancelQuery } = createPopup({ view, win, internal, readerWindow, reader, staticPool,
@@ -28,23 +32,23 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       return card && event.composedPath().includes(card.host);
     };
     const showSelection = (selected, x, y) => {
-      // Leave the native menu usable if a future reader lacks the callback.
-      if (!integratedMenu() || !menu) return;
+      if (!integratedMenu() || (pdf && !menu)) return;
       const annotation = menu?.popup?.annotation;
       const query = selectionEnabled() && getSources().some(source => source.enabled) ? selected.query : null;
       if (!query && !annotation) return;
       const input = query || { text: annotation.text?.slice(0, 80) || '已选文字', candidates: [], source: 'selection' };
-      if (currentCard()?.selectionSignature === selectionSignature(win, view)) return;
-      void show(input, x, y, annotation).catch(log);
+      if (currentCard()?.selectionSignature === currentSelectionSignature()) return;
+      const options = pdf ? undefined : { anchor: { sentence: input.translationText } };
+      void show(input, x, y, annotation, options).catch(log);
     };
-    menu = replaceSelectionMenu(view, {
+    if (pdf) menu = replaceSelectionMenu(view, {
       enabled: () => enabled() && integratedMenu() && !stopped && !passthroughSelection && view._tool?.type === 'pointer',
       onError: log,
       onPopup: popup => {
         win.clearTimeout(selectionTimer);
         selectionTimer = win.setTimeout(() => {
           if (down || stopped || passthroughSelection || !enabled() || !integratedMenu() || view._tool?.type !== 'pointer') return;
-          const selected = readSelection(win, view);
+          const selected = readCurrentSelection();
           if (!selected.selected) return;
           const rect = popup.rect || [30, 30, 30, 30];
           showSelection(selected, rect[2], rect[3]);
@@ -55,14 +59,13 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       down = undefined; moved = false;
       if (inside(event)) return;
       if (!currentCard()?.pinned) close();
-      passthroughSelection = event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-        || !event.target.closest?.('.page')
-        || !!event.target.closest?.('input,textarea,button,a,select,[contenteditable="true"],.annotationLayer,.textAnnotation');
-      if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !enabled()) return;
+      const inContent = pdf ? event.target.closest?.('.page')
+        && !event.target.closest?.('input,textarea,button,a,select,[contenteditable="true"],.annotationLayer,.textAnnotation')
+        : isReaderBodyContent(event.target, win.document);
+      passthroughSelection = event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !inContent;
+      if (passthroughSelection || !enabled()) return;
       if (view._tool?.type && view._tool.type !== 'pointer') return;
-      if (event.target.closest?.('input,textarea,button,a,select,[contenteditable="true"],.annotationLayer,.textAnnotation')) return;
-      if (!event.target.closest?.('.page')) return;
-      down = { x: event.clientX, y: event.clientY, id: event.pointerId, time: Date.now(), selection: selectionSignature(win, view) };
+      down = { x: event.clientX, y: event.clientY, id: event.pointerId, time: Date.now(), selection: currentSelectionSignature() };
     }, true);
     on(win, 'pointermove', event => {
       if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) moved = true;
@@ -77,14 +80,14 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       // then wait a task so all reader handlers finish updating the selection.
       await new Promise(resolve => win.setTimeout(resolve, 0));
       if (stopped || ticket !== request || !enabled()) return;
-      const selected = readSelection(win, view);
+      const selected = readCurrentSelection();
       if (selected.selected) {
-        if (wasMoved || selectionSignature(win, view) !== origin.selection) showSelection(selected, event.clientX, event.clientY);
+        if (wasMoved || currentSelectionSignature() !== origin.selection) showSelection(selected, event.clientX, event.clientY);
         return;
       }
-      if (view.action?.type === 'drag' || !clickEnabled() || !getSources().some(source => source.enabled) || wasMoved || Date.now() - origin.time > 650 || view._isSelectionCollapsed?.() === false) return;
+      if (view.action?.type === 'drag' || !clickEnabled() || !getSources().some(source => source.enabled) || wasMoved || Date.now() - origin.time > 650 || (pdf && view._isSelectionCollapsed?.() === false)) return;
       const anchor = {};
-      const word = wordAtPoint(win, event.clientX, event.clientY, view, info => Object.assign(anchor, info));
+      const word = wordAtPoint(win, event.clientX, event.clientY, view, info => Object.assign(anchor, info), selectionOptions);
       if (word) void show(word, event.clientX, event.clientY, undefined, { anchor }).catch(log);
     }, true);
     on(win, 'pointercancel', () => { down = undefined; win.clearTimeout(selectionTimer); });
@@ -117,20 +120,21 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     }
     for (const reader of Zotero.Reader._readers || []) {
       try {
-        for (const entry of readerViews(reader, Cu)) attach(entry.view, entry.win, entry.internal, entry.readerWindow, reader);
+        for (const entry of readerViews(reader, Cu)) attach(entry.view, entry.win, entry.internal, entry.readerWindow, reader, entry.readerType);
       } catch { /* A reader may be destroyed during the scan. */ }
     }
   }
   async function queryReader(reader, text = '') {
     if (!enabled()) throw new Error('本地查词已暂停。');
     scanReaders(); const views = readerViews(reader, Cu);
-    const primary = (!text && views.find(entry => readSelection(entry.win, entry.view).query)) || views[0];
-    const session = primary && sessions.get(primary.win); if (!session) throw new Error('阅读器尚未准备好，请重新打开 PDF。');
+    const primary = (!text && views.find(entry => readSelection(entry.win, entry.view, { readerType: entry.readerType }).query)) || views[0];
+    const session = primary && sessions.get(primary.win);
+    if (!session) throw new Error(reader?.type === 'pdf' ? '阅读器尚未准备好，请重新打开 PDF。' : '阅读器尚未准备好，请重新打开文献。');
     const input = readerInput(Zotero, reader, primary.view, primary.win, text);
     return session.show(input.query, 30, 30, undefined, { focus: !text, context: input.context });
   }
   function toolbar(event) {
-    if (event.reader.type !== 'pdf' || isStopped()) return;
+    if (!SUPPORTED_READER_TYPES.includes(event.reader?.type) || isStopped()) return;
     const button = element(event.doc, 'button');
     button.type = 'button'; button.className = 'toolbar-button';
     button.style.cssText = 'width:auto;padding:0 8px;font-size:12px;white-space:nowrap;';
