@@ -6,7 +6,8 @@ import { createOnlineTranslator } from './online-translators.js';
 import { resolveSources } from './source-settings.js';
 import { basename, dirname } from './local-path.js';
 import { ResourcePool } from './resource-pool.js';
-import { VocabularyStore } from './vocabulary.js';
+import { mergeVocabularyRows, VocabularyStore } from './vocabulary.js';
+import { FileVocabularyStore, parseVocabularyPayload } from './vocabulary-file-store.js';
 import { folderList, scanDirectories, orderedDictionaries } from './directory-library.js';
 import { SETTING_KEYS } from './settings-backup.js';
 import { createReaderSessions } from './reader-session.js';
@@ -14,7 +15,7 @@ import { createPopupController } from './popup-controller.js';
 import { createPreferencesController } from './preferences-controller.js';
 
 export function createApp(env, pluginID) {
-  const { Zotero, IOUtils, Cu } = env;
+  const { Zotero, IOUtils, Cu, PathUtils } = env;
   const pref = 'localMDXClick.';
   const getPref = key => Zotero.Prefs.get(pref + key);
   const setPref = (key, value) => Zotero.Prefs.set(pref + key, value);
@@ -25,7 +26,12 @@ export function createApp(env, pluginID) {
   const dictionaryPool = new DictionaryPool(IOUtils, 6);
   const resourcePool = new ResourcePool(openResources);
   const preferenceObservers = [];
-  const vocabulary = new VocabularyStore({ read: () => getPref('vocabulary'), write: value => setPref('vocabulary', value) });
+  const dataDir = Zotero.DataDirectory?.dir;
+  const fileVocabulary = !!dataDir && ['writeUTF8', 'readUTF8', 'makeDirectory'].every(key => typeof IOUtils?.[key] === 'function');
+  const readVocabularyPref = () => getPref('vocabulary');
+  const vocabulary = fileVocabulary
+    ? new FileVocabularyStore({ dataDir, IOUtils, PathUtils, legacyRead: readVocabularyPref, legacyClear: () => setPref('vocabulary', '[]') })
+    : new VocabularyStore({ read: readVocabularyPref, write: value => setPref('vocabulary', value) });
   const getPath = () => getPref('path') || '';
   const getFolder = () => getPref('folder') || '';
   const getFolders = () => folderList(getPref('directories'), getFolder());
@@ -57,7 +63,7 @@ export function createApp(env, pluginID) {
     isStopped, getPref, setPref, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
     fillSelect, getStatus: () => status, getResources: () => loadedResources, configurations, resourceOptions,
     currentDictionaries: () => dictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
-    loadDictionary, scanLibrary, beginLibraryImport, refreshResources, dismissAll, refreshMenus: readers.refreshMenus,
+    loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus: readers.refreshMenus,
   });
 
   function updateUI() {
@@ -69,6 +75,14 @@ export function createApp(env, pluginID) {
     const selection = ++selectionEpoch, folder = ++folderEpoch;
     return { selectionEpoch: selection, folderEpoch: folder,
       cancelled: () => stopped || selection !== selectionEpoch || folder !== folderEpoch };
+  }
+
+  async function importVocabulary(payload, cancelled = isStopped) {
+    if (fileVocabulary) await vocabulary.ready();
+    if (cancelled()) return;
+    const rows = parseVocabularyPayload(payload);
+    if (fileVocabulary) await vocabulary.importRows(rows);
+    else vocabulary.save(mergeVocabularyRows(rows, vocabulary.list()));
   }
 
   function savePopupSize(width, height) {
@@ -180,10 +194,13 @@ export function createApp(env, pluginID) {
       if (!stopped && epoch === selectionEpoch) { status = '切换失败，保留原词典：' + errorText(error); updateUI(); }
       throw error;
     }
-    if (stopped || epoch !== selectionEpoch || (options.folderEpoch != null && options.folderEpoch !== folderEpoch)) return false;
+    const cancelled = () => stopped || epoch !== selectionEpoch || (options.folderEpoch != null && options.folderEpoch !== folderEpoch);
+    if (cancelled()) return false;
+    if (options.settings?.vocabulary != null) await importVocabulary(options.settings.vocabulary, cancelled);
+    if (cancelled()) return false;
     generation++;
     dictionaryPool.activePath = path;
-    if (options.settings) for (const [key, value] of Object.entries(options.settings)) setPref(key, value);
+    if (options.settings) for (const [key, value] of Object.entries(options.settings)) if (key !== 'vocabulary') setPref(key, value);
     loadedDictionary = prepared;
     invalidateResources();
     dictionaryPromise = prepared ? Promise.resolve(prepared) : undefined; dictionaryPath = path || undefined;
@@ -237,7 +254,9 @@ export function createApp(env, pluginID) {
 
   return {
     async start() {
-      if (Zotero.Prefs.registerObserver) for (const key of SETTING_KEYS) if (key !== 'vocabulary' && key !== 'annotationColor') {
+      if (fileVocabulary) await vocabulary.init().catch(log);
+      if (stopped) return;
+      if (Zotero.Prefs.registerObserver) for (const key of SETTING_KEYS) if (!['vocabulary', 'annotationColor', 'annotationIncludeComment', 'noteMergeMode'].includes(key)) {
         preferenceObservers.push(Zotero.Prefs.registerObserver(pref + key, () => {
           if (writingPopupSize && (key === 'popupWidth' || key === 'popupHeight')) return;
           readers.cancelQueries();
@@ -264,6 +283,7 @@ export function createApp(env, pluginID) {
       readers.clear(); preferences.clear();
       loadedDictionary?.clearCache(); loadedDictionary = undefined;
       invalidateResources(); dictionaryPromise = undefined;
+      if (fileVocabulary) return vocabulary.flush().catch(log);
     },
     mountPreferences: preferences.mountPreferences,
     loadDictionary, loadResources, chooseDictionary: preferences.chooseDictionary, chooseFile: preferences.chooseFile,

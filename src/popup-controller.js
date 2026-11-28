@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { queryFromText, selectionSignature } from './selection-query.js';
-import { renderSelectionTools, saveSelectionAnnotation } from './selection-menu.js';
+import { annotationCommentFromPopup, renderSelectionTools, saveSelectionAnnotation } from './selection-menu.js';
 import { createCard, element } from './render.js';
 import { querySources, createQueryScope, orderQuerySources } from './query-sources.js';
 import { TARGET_LANGUAGES } from './online-engine-catalog.js';
@@ -51,10 +51,24 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       query, history,
       onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = '请输入最多 1200 字符的查询。'; },
       onHistory: delta => { const entry = history.move(delta); if (entry) void show(entry.query, x, y, entry.annotation, { preservePosition: true, record: false, preferredPath: entry.preferredPath, context: entry.context }).catch(log); },
-      onCollect: () => { try { makeRecord(); current.collectButton.textContent = '已收藏'; current.footer.textContent = '已保存生词与文献上下文；可在设置中导出。'; } catch (error) { current.footer.textContent = errorText(error); } },
+      onCollect: async () => {
+        try {
+          makeRecord();
+          if (vocabulary.flush) await vocabulary.flush();
+          if (current.host.isConnected) {
+            current.collectButton.textContent = '已收藏';
+            current.footer.textContent = '已保存生词与文献上下文；可在设置中导出。';
+          }
+        } catch (error) { if (current.host.isConnected) current.footer.textContent = errorText(error); }
+      },
       onNote: async () => {
         current.noteButton.disabled = true;
-        try { await saveVocabularyNote(Zotero, makeRecord()); current.noteButton.textContent = '已写入笔记'; current.footer.textContent = '已保存至当前文献库。'; }
+        try {
+          const row = makeRecord();
+          if (vocabulary.flush) await vocabulary.flush();
+          await saveVocabularyNote(Zotero, row, { merge: getPref('noteMergeMode') !== 'separate' });
+          current.noteButton.textContent = '已写入笔记'; current.footer.textContent = '已保存至当前文献库。';
+        }
         catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
       },
       onBrowse: getSources().some(source => source.enabled && source.kind === 'local') ? async prefix => {
@@ -105,6 +119,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     });
     if (query.translationText) current.queryInput.value = query.translationText;
     if (options.focus) current.queryInput.focus();
+    const snapshots = new Map();
     if (annotation) {
       current.selectionSignature = selectionSignature(win, view);
       const snapshot = JSON.parse(JSON.stringify(annotation));
@@ -112,8 +127,12 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         color: getPref('annotationColor') || '#ffd400',
         setColor: color => setPref('annotationColor', color),
         readOnly: !!internal?._annotationManager?._readOnly,
-        add: (type, color) => saveSelectionAnnotation({
+        attachComment: getPref('annotationIncludeComment') === true,
+        setAttachComment: value => setPref('annotationIncludeComment', !!value),
+        add: (type, color, options) => saveSelectionAnnotation({
           view, readerWindow, Cu, annotation: snapshot, type, color,
+          comment: (options?.attachComment ?? (getPref('annotationIncludeComment') === true))
+            ? annotationCommentFromPopup(query, snapshots) : '',
           readOnly: !!internal?._annotationManager?._readOnly,
         }),
         onStatus: message => { if (current.host.isConnected) current.footer.textContent = message; },
@@ -145,7 +164,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         ? allSources.filter(source => source.kind === 'local' && source.path === options.preferredPath)
         : mode === 'single' ? allSources.filter(source => source.id === selectedSource()?.id) : allSources;
       const sources = orderQuerySources(query, selectableSources, { mode, smartRouting });
-      const slots = new Map(), snapshots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
+      const slots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
       const audioPlayers = new Map(), pills = new Map();
       const pillsBar = current.sourcePills;
       if (pillsBar) { pillsBar.replaceChildren(); pillsBar.hidden = sources.length < 2; }

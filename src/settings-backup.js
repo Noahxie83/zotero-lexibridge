@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { validVocabulary } from './vocabulary.js';
+import { parseVocabularyPayload } from './vocabulary-file-store.js';
 import { relocatePath } from './local-path.js';
 import { validateSources } from './source-settings.js';
 import { TARGET_LANGUAGES } from './online-engine-catalog.js';
-export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting'];
-const enumValues = { selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES };
+export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting', 'annotationIncludeComment', 'noteMergeMode'];
+const enumValues = { selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES, noteMergeMode: ['merge', 'separate'] };
 export function validateSettings(backup) {
   if (!backup || !['local-dictionary-settings', 'local-mdx-settings'].includes(backup.format) || backup.version !== 1 || !backup.settings || typeof backup.settings !== 'object' || Array.isArray(backup.settings)) throw new Error('这不是支持的词译桥备份。');
   const result = Object.create(null);
   for (const key of SETTING_KEYS) {
     if (!Object.hasOwn(backup.settings, key)) continue;
     const value = backup.settings[key];
-    if (['enabled', 'clickEnabled', 'selectionEnabled', 'wordForms', 'recursive', 'autoPronounce', 'smartRouting'].includes(key)) { if (typeof value !== 'boolean') throw new Error('设置类型无效：' + key); }
+    if (['enabled', 'clickEnabled', 'selectionEnabled', 'wordForms', 'recursive', 'autoPronounce', 'smartRouting', 'annotationIncludeComment'].includes(key)) { if (typeof value !== 'boolean') throw new Error('设置类型无效：' + key); }
     else if (['fontSize', 'popupWidth', 'popupHeight'].includes(key)) {
       const [min, max] = key === 'fontSize' ? [12, 28] : key === 'popupWidth' ? [320, 1000] : [240, 1000];
       if (!Number.isInteger(value) || value < min || value > max) throw new Error('设置范围无效：' + key);
-    } else if (typeof value !== 'string' || value.length > 2_000_000) throw new Error('设置类型无效：' + key);
+    } else if (typeof value !== 'string' || (key !== 'vocabulary' && value.length > 2_000_000)) throw new Error('设置类型无效：' + key);
     if (enumValues[key] && !enumValues[key].includes(value)) throw new Error('未知选项：' + key);
     if (key === 'sources') validateSources(JSON.parse(value));
     if (key === 'selectedSource' && (!value.trim() || value.length > 2200)) throw new Error('当前查询来源标识无效。');
@@ -31,9 +31,7 @@ export function validateSettings(backup) {
         if (path === '__proto__' || !config || typeof config !== 'object' || (config.folder != null && typeof config.folder !== 'string') || (config.extraArchives != null && (!Array.isArray(config.extraArchives) || config.extraArchives.length > 128 || config.extraArchives.some(file => typeof file !== 'string' || file.length > 2048 || /\0/.test(file))))) throw new Error('资源关联无效。');
       }
     }
-    if (key === 'vocabulary') {
-      if (!validVocabulary(JSON.parse(value))) throw new Error('生词记录无效。');
-    }
+    if (key === 'vocabulary') parseVocabularyPayload(value);
     result[key] = value;
   }
   return result;

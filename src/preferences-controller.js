@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { basename, dirname } from './local-path.js';
 import { exportVocabulary } from './vocabulary.js';
+import { VOCABULARY_MAX_BYTES } from './vocabulary-file-store.js';
 import { mountEnhancements } from './preferences-panel.js';
 import { folderList, scanDirectories, orderedDictionaries } from './directory-library.js';
 import { SETTING_KEYS, settingsBackup, validateSettings, relocateSettings } from './settings-backup.js';
@@ -9,7 +10,7 @@ import { dictionaryFormat } from './dictionary-formats.js';
 export function createPreferencesController(env, { isStopped, getPref, setPref, getPath, getFolder, getFolders, getMode,
   enabled, clickEnabled, selectionEnabled, integratedMenu, fillSelect, getStatus, getResources, configurations, resourceOptions,
   currentDictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
-  loadDictionary, scanLibrary, beginLibraryImport, refreshResources, dismissAll, refreshMenus }) {
+  loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus }) {
   const { Zotero, IOUtils, ChromeUtils } = env;
   const preferenceWindows = new Set(), preferencePanels = new Map();
   const errorText = error => String(error?.message || error);
@@ -101,23 +102,32 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     const response = await picker.show(); if (response !== picker.returnOK && response !== picker.returnReplace) return null; return picker.file;
   }
   async function exportWords(parent, format) {
+    await vocabulary.flush?.();
     const rows = vocabulary.list(); if (!rows.length) throw new Error('还没有生词记录。');
     const path = await pick(parent, '导出生词', format === 'anki' ? 'tsv' : 'csv'); if (path && !isStopped()) await IOUtils.writeUTF8(path, exportVocabulary(rows, format));
   }
   async function backupSettings(parent) {
-    const path = await pick(parent, '备份设置与生词', 'json'); if (path && !isStopped()) await IOUtils.writeUTF8(path, settingsBackup(getPref));
+    const path = await pick(parent, '备份设置与生词', 'json'); if (!path || isStopped()) return;
+    await vocabulary.flush?.();
+    if (!isStopped()) await IOUtils.writeUTF8(path, settingsBackup(key => key === 'vocabulary' ? JSON.stringify(vocabulary.list()) : getPref(key)));
   }
   async function importSettings(parent) {
     const path = await pick(parent, '导入词译桥备份', 'json', false); if (!path || isStopped()) return;
-    if ((await IOUtils.stat(path)).size > 4 * 1024 * 1024) throw new Error('备份文件超过 4 MB。');
+    // Vocabulary is a JSON string inside the Backup v1 JSON, so its content
+    // can grow when it is escaped again.
+    const maxBackupBytes = 4 * 1024 * 1024 + 2 * VOCABULARY_MAX_BYTES;
+    if ((await IOUtils.stat(path)).size > maxBackupBytes) throw new Error('备份文件超过 36 MiB。');
     let settings = validateSettings(JSON.parse(await IOUtils.readUTF8(path)));
+    if (isStopped()) return;
     const libraryKeys = ['path', 'folder', 'directories', 'dictionaryOrder', 'recursive'];
     if (!libraryKeys.some(key => Object.hasOwn(settings, key))) {
-      for (const [key, value] of Object.entries(settings)) setPref(key, value);
+      if (settings.vocabulary != null) await importVocabulary(settings.vocabulary);
+      if (isStopped()) return;
+      for (const [key, value] of Object.entries(settings)) if (key !== 'vocabulary') setPref(key, value);
       refreshMenus();
       refreshResources(); updateUI(); return;
     }
-    settings = { ...Object.fromEntries(SETTING_KEYS.map(key => [key, getPref(key)]).filter(([, value]) => value != null)), ...settings };
+    settings = { ...Object.fromEntries(SETTING_KEYS.filter(key => key !== 'vocabulary').map(key => [key, getPref(key)]).filter(([, value]) => value != null)), ...settings };
     const { selectionEpoch, folderEpoch, cancelled } = beginLibraryImport();
     const replacements = [];
     for (const folder of folderList(settings.directories, settings.folder || '')) {

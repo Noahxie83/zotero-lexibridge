@@ -581,7 +581,8 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
   iframe.setAttribute('title', '词典原有排版');
   iframe.setAttribute('sandbox', 'allow-same-origin');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
-  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:white;';
+  const background = appearance?.theme === 'dark' ? '#1c2128' : 'white';
+  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:' + background + ';';
   let disposed = false, observer, audio, audioRequest = 0;
   const dispose = () => {
     disposed = true; audioRequest++; observer?.disconnect();

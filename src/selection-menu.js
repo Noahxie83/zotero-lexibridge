@@ -1,12 +1,44 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { element } from './render.js';
+import { plainDefinition } from './vocabulary.js';
 
 export const ANNOTATION_COLORS = [
   ['黄色', '#ffd400'], ['红色', '#ff6666'], ['绿色', '#5fb236'], ['蓝色', '#2ea8e5'],
   ['紫色', '#a28ae5'], ['洋红', '#e56eee'], ['橙色', '#f19837'], ['灰色', '#aaaaaa'],
 ];
 
-export async function saveSelectionAnnotation({ view, readerWindow, Cu, annotation, type, color, readOnly = false }) {
+function plainComment(value, limit) {
+  if (typeof value !== 'string' || !value) return '';
+  return plainDefinition(value.replace(/\0/g, ''), limit * 2)
+    .replace(/\0|<\/?[a-z][^<>]*>/gi, '').replace(/\s+/g, ' ').trim().slice(0, limit);
+}
+
+export function annotationCommentFromPopup(query, snapshots) {
+  const limit = 600;
+  let translation = '';
+  for (const group of snapshots.values()) {
+    if (group.status !== 'ready') continue;
+    if (group.kind === 'local') {
+      for (const result of group.results) {
+        const definition = plainComment(result.html, limit);
+        if (!definition) continue;
+        const headword = plainComment(result.headword, limit / 2) || plainComment(query?.text, limit / 2);
+        return (headword ? `${headword}：${definition}` : definition).slice(0, limit);
+      }
+    } else if (group.kind === 'online' && !translation) {
+      for (const result of group.results) {
+        const text = plainComment(result.text, limit);
+        if (!text) continue;
+        const source = plainComment(group.source?.name, limit / 2);
+        translation = (source ? `${source}：${text}` : text).slice(0, limit);
+        break;
+      }
+    }
+  }
+  return translation;
+}
+
+export async function saveSelectionAnnotation({ view, readerWindow, Cu, annotation, type, color, comment = '', readOnly = false }) {
   if (readOnly) throw new Error('此文献只读，不能保存批注。');
   if (!['highlight', 'underline'].includes(type)) throw new Error('不支持此批注类型。');
   if (typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) throw new Error('批注颜色无效，请重新选择颜色。');
@@ -18,6 +50,8 @@ export async function saveSelectionAnnotation({ view, readerWindow, Cu, annotati
   // Zotero's host bridge: clone the complete data into the reader window.
   const data = JSON.parse(JSON.stringify(annotation));
   data.type = type; data.color = color;
+  const normalizedComment = plainComment(comment, 2000);
+  if (normalizedComment) data.comment = normalizedComment;
   if (!data.sortIndex || !data.position || !Number.isInteger(data.position.pageIndex)
       || !Array.isArray(data.position.rects) || !data.position.rects.length) {
     throw new Error('选区位置或排序信息不完整，请重新选择文字。');

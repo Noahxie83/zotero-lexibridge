@@ -39,6 +39,8 @@ if (packageArgument) {
   testPackage.pluginSha256 = createHash('sha256').update(packaged['content/plugin.js']).digest('hex');
   packagedFiles = packaged;
 }
+const legacyVocabulary = { id: 'phase5-legacy-vocabulary', word: 'migration', headwords: ['migration'],
+  dictionaries: ['Verification fixture'], definition: 'Legacy preference record', createdAt: '2026-01-01T00:00:00.000Z' };
 const config = {
   version: manifest.version, liveEdgeProbe: process.argv.includes('--network'),
   livePublicOnlineProbes: process.argv.includes('--public-online-probes'), testPackage,
@@ -46,6 +48,7 @@ const config = {
   googleQuery: process.argv.find(arg => arg.startsWith('--google-query='))?.slice('--google-query='.length) || 'hello',
   liveGoogleDiagnostic: process.argv.includes('--google-diagnostic'),
   dictFolder, formatsFolder, dataPath: data, pdfPath: path.join(base, 'sample.pdf'),
+  legacyVocabularyId: legacyVocabulary.id,
   reportPath: path.join(base, 'report.json'), preferencesXML: await readFile(path.join(root, 'addon/content/preferences.xhtml'), 'utf8'),
 };
 const files = {};
@@ -73,6 +76,7 @@ files['integration.js'] = new Uint8Array(await readFile(path.join(root, 'tests/z
 await writeFile(path.join(profile, 'extensions', manifest.applications.zotero.id + '.xpi'), zipSync(files));
 const prefs = {
   'extensions.zotero.dataDir': data, 'extensions.zotero.useDataDir': true,
+  'extensions.zotero.localMDXClick.vocabulary': JSON.stringify([legacyVocabulary]),
   'extensions.zotero.firstRun2': false, 'extensions.zotero.firstRunGuidance': false,
   'extensions.zotero.automaticScraperUpdates': false,
   'extensions.zoteroWinWordIntegration.skipInstallation': true, 'extensions.zoteroOpenOfficeIntegration.skipInstallation': true,

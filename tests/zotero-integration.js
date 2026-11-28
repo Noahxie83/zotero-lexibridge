@@ -19,6 +19,20 @@ async function runZoteroVerification(config) {
     const app = Zotero.LocalMDXClick;
     require(Zotero.LocalDictionary === app, 'Renamed API lost compatibility alias');
     require(!app.getPath(), 'Fresh profile should have no preset dictionary');
+    // Probe C: the legacy fixture is installed before plugin startup.
+    require(typeof PathUtils?.join === 'function' && ['makeDirectory', 'exists', 'writeUTF8', 'readUTF8']
+      .every(key => typeof IOUtils[key] === 'function'), 'Missing Zotero vocabulary file capabilities');
+    const vocabFile = PathUtils.join(config.dataPath, 'lexibridge', 'vocabulary.json');
+    require(await IOUtils.exists(vocabFile), 'Migration did not create the vocabulary file');
+    const migrated = JSON.parse(await IOUtils.readUTF8(vocabFile));
+    require(migrated.some(row => row.id === config.legacyVocabularyId && row.definition === 'Legacy preference record'),
+      'Vocabulary file did not receive the legacy record');
+    require(Zotero.Prefs.get('localMDXClick.vocabulary') === '[]', 'Successful migration did not clear the legacy preference');
+    await app.vocabulary.remove(config.legacyVocabularyId);
+    await app.vocabulary.flush();
+    require(JSON.parse(await IOUtils.readUTF8(vocabFile)).length === 0, 'File-backed removal did not persist');
+    require(!await IOUtils.exists(vocabFile + '.tmp'), 'Atomic write left a temporary file');
+    await step('phase5-probe-c-file-vocabulary', { file: vocabFile, migrated: migrated.length, prefCleared: true, atomicWrite: true });
     const item = await Zotero.Attachments.importFromFile({ file: config.pdfPath });
     await step('imported-test-pdf', { id: item.id });
     let reader = await Zotero.Reader.open(item.id); await reader._initPromise;
@@ -48,8 +62,18 @@ async function runZoteroVerification(config) {
       const root = popup(); require(root?.querySelectorAll('.annotation-actions button').length === 2, 'Missing annotation controls');
       return root;
     }
+    // Probe A: use the real selection toolbar and keep the annotated item key
+    // for the persisted reader-state assertion after reopening.
+    await app.scanFolder(config.dictFolder);
+    const expectedComment = 'research：research Research definition A network UK US';
+    let commentedAnnotationKey;
     for (const [type, color, index] of [['highlight', '#ff6666', 0], ['underline', '#2ea8e5', 1]]) {
+      Zotero.Prefs.set('localMDXClick.annotationIncludeComment', type === 'highlight');
       const root = await menu(); root.querySelector(`[data-color="${color}"]`).click();
+      if (type === 'highlight') {
+        for (let i = 0; i < 100 && !root.querySelector('.result-section'); i++) await pause(50);
+        require(root.querySelector('.result-section'), 'No local definition for annotation comment');
+      }
       await step('selected-color-' + type, { color });
       root.querySelectorAll('.annotation-actions button')[index].click();
       await step('clicked-' + type, { status: root.querySelector('.source').textContent });
@@ -68,9 +92,12 @@ async function runZoteroVerification(config) {
       });
       require(saved?.annotationColor === color && saved.annotationText === 'research', 'Incorrect stored annotation');
       require(JSON.parse(saved.annotationPosition).rects.length > 0, 'Missing stored annotation position');
+      if (type === 'highlight') {
+        require(saved.annotationComment === expectedComment, 'The host did not store the complete annotation comment');
+        commentedAnnotationKey = saved.key;
+      } else require(!saved.annotationComment, 'Opt-out annotation received a comment');
       await step('stored-' + type, { type: saved.annotationType, color: saved.annotationColor, text: saved.annotationText, key: saved.key });
     }
-    await app.scanFolder(config.dictFolder);
     Zotero.Prefs.set('localMDXClick.queryMode', 'all');
     await app.queryReader(reader, 'research');
     require(popup()?.querySelectorAll('.result-section').length === 2, 'Combined query did not show both dictionaries');
@@ -328,6 +355,9 @@ async function runZoteroVerification(config) {
     const annotations = reader._internalReader._state.annotations;
     require(annotations.some(annotation => annotation.type === 'highlight' && annotation.color === '#ff6666' && annotation.text === 'research'), 'Highlight missing after reopening');
     require(annotations.some(annotation => annotation.type === 'underline' && annotation.color === '#2ea8e5' && annotation.text === 'research'), 'Underline missing after reopening');
+    const reopenedComment = annotations.find(annotation => annotation.id === commentedAnnotationKey)?.comment;
+    require(reopenedComment === expectedComment, 'Annotation comment did not survive reopening the reader');
+    await step('phase5-probe-a-annotation-comment', { key: commentedAnnotationKey, comment: reopenedComment });
     await step('reopened-reader', { annotations: annotations.length });
     view = reader._internalReader._primaryView;
     for (let i = 0; i < 150 && (!view._iframeWindow || !view._pdfPages?.[0]?.chars?.length); i++) await pause(50);
@@ -561,7 +591,49 @@ async function runZoteroVerification(config) {
         Zotero.Prefs.set('localMDXClick.queryMode', 'all');
       }
     } else await step('google-real-network-diagnostic', { skipped: true, reason: 'Explicit --google-diagnostic required; sends at most one real request after an environment/configuration change.' });
-    app.stop(); choose(); secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
+    // Probe B: a child PDF writes both terms to one child note, then updates
+    // research from the other MDX so the assertion detects stale content.
+    const parent = new Zotero.Item('journalArticle');
+    parent.setField('title', 'Isolated vocabulary note probe');
+    await parent.saveTx();
+    const child = await Zotero.Attachments.importFromFile({ file: config.pdfPath, parentItemID: parent.id });
+    const beforeNotes = parent.getNotes().length;
+    const childReader = await Zotero.Reader.open(child.id);
+    try {
+      await childReader._initPromise;
+      let childWindow;
+      for (let i = 0; i < 150 && !childWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber; i++) {
+        const frame = childReader._internalReader?._primaryView?._iframeWindow;
+        childWindow = frame?.wrappedJSObject || frame;
+        await pause(50);
+      }
+      require(childWindow?.PDFViewerApplication?.pdfViewer?.currentPageNumber === 1, 'Child PDF not ready for note probe');
+      await app.scanFolder(config.dictFolder);
+      Zotero.Prefs.set('localMDXClick.queryMode', 'single');
+      Zotero.Prefs.set('localMDXClick.noteMergeMode', 'merge');
+      const [first, second] = app.getSources().filter(source => source.kind === 'local' && source.enabled);
+      require(first && second, 'Child note fixtures are missing');
+      for (const [word, source] of [['research', first], ['network', first], ['research', second]]) {
+        await app.selectSource(source.id);
+        await app.queryReader(childReader, word);
+        const root = childWindow.document.querySelector('[data-local-mdx-popup]')?.shadowRoot;
+        const saveNote = root && action(root, '写入笔记');
+        require(saveNote && !saveNote.disabled, 'Missing child note action for ' + word);
+        saveNote.click();
+        for (let i = 0; i < 100 && !root.querySelector('.source').textContent.includes('已保存至'); i++) await pause(50);
+        require(root.querySelector('.source').textContent.includes('已保存至'), 'Child note save failed: ' + root.querySelector('.source').textContent);
+        require(parent.getNotes().length === beforeNotes + 1, 'Merged workflow must reuse one child note');
+      }
+      const mergedNote = Zotero.Items.get(parent.getNotes()[0]);
+      const noteHTML = mergedNote.getNote();
+      const parsed = new win.DOMParser().parseFromString(noteHTML, 'text/html');
+      const headings = [...parsed.querySelectorAll('h2')].map(heading => heading.textContent);
+      require(headings.filter(text => text === 'research · 第 1 页').length === 1 &&
+        headings.filter(text => text === 'network · 第 1 页').length === 1 &&
+        noteHTML.includes('Research definition B') && !noteHTML.includes('Research definition A'), 'Merged note lost an entry or kept a stale duplicate');
+      await step('phase5-probe-b-merged-note', { key: mergedNote.key, newChildNotes: 1, headings, updated: true });
+    } finally { childReader.close(); }
+    await app.stop(); choose(); secondary._setSelectionRanges(Cu.cloneInto(ranges, reader._iframeWindow));
     require(!detachedWin.document.querySelector('[data-local-mdx-popup]'), 'Detached popup survived stop');
     detached.close();
     require(!popup() && !secondaryPopup() && reader._internalReader._state.primaryViewSelectionPopup?.annotation && reader._internalReader._state.secondaryViewSelectionPopup?.annotation, 'Plugin cleanup did not restore native callback');

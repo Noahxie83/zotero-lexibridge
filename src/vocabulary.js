@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { parseFragment } from 'parse5';
-export function validVocabulary(rows) {
+export function validVocabulary(rows, { maxRows = 1000 } = {}) {
   const string = (value, limit) => typeof value === 'string' && value.length <= limit;
   const strings = (values, limit) => Array.isArray(values) && values.length <= 5000 && values.every(value => string(value, limit));
   const contextValid = context => context == null || (typeof context === 'object' && !Array.isArray(context)
     && ['title', 'sentence', 'sourceURL', 'itemKey'].every(key => context[key] == null || string(context[key], key === 'sentence' ? 2000 : 4096))
     && ['itemID', 'libraryID', 'parentID', 'pageIndex'].every(key => context[key] == null || (Number.isSafeInteger(context[key]) && context[key] >= (key === 'pageIndex' ? 0 : 1))));
-  return Array.isArray(rows) && rows.length <= 1000 && rows.every(row => row && typeof row === 'object'
+  return Array.isArray(rows) && rows.length <= maxRows && rows.every(row => row && typeof row === 'object'
     && string(row.id, 4096) && string(row.word, 256) && string(row.definition, 4000)
     && strings(row.headwords, 256) && strings(row.dictionaries, 2048) && contextValid(row.context)
     && (row.createdAt == null || string(row.createdAt, 64)));
@@ -16,7 +16,7 @@ export function plainDefinition(html, limit = 4000) {
   while (stack.length && text.length < limit) {
     const node = stack.pop(); if (['script', 'style', 'template'].includes(node.tagName)) continue;
     if (node.nodeName === '#text') text += node.value + ' ';
-    else stack.push(...(node.childNodes || []).slice().reverse());
+    else for (let i = (node.childNodes?.length || 0) - 1; i >= 0; i--) stack.push(node.childNodes[i]);
   }
   return text.replace(/\s+/g, ' ').trim().slice(0, limit);
 }
@@ -40,10 +40,21 @@ export class VocabularyStore {
       dictionaries: [...new Set(results.map(result => result.dictionaryName))],
       definition: results.slice(0, 3).map(result => `${result.dictionaryName} · ${result.headword}: ${plainDefinition(result.html, 1200)}`).join('\n').slice(0, 4000),
       context: JSON.parse(JSON.stringify(context)), createdAt: old?.createdAt || new Date().toISOString() };
-    if (!old && rows.length >= this.limit) throw new Error('生词记录已达 1000 条，请先导出或删除部分记录。');
+    if (!old && rows.length >= this.limit) throw new Error(`生词记录已达 ${Math.max(1000, this.limit)} 条，请先导出或删除部分记录。`);
     this.save([row, ...rows.filter(record => record.id !== id)]); return row;
   }
-  remove(id) { this.save(this.list().filter(row => row.id !== id)); }
+  remove(id) { return this.save(this.list().filter(row => row.id !== id)); }
+}
+export function mergeVocabularyRows(preferred, other) {
+  const merged = new Map();
+  for (const rows of [preferred, other]) for (const row of rows) {
+    const current = merged.get(row.id);
+    if (!current) { merged.set(row.id, row); continue; }
+    const date = Date.parse(row.createdAt), currentDate = Date.parse(current.createdAt);
+    const earlier = Number.isFinite(date) && (!Number.isFinite(currentDate) || date < currentDate);
+    merged.set(row.id, { ...row, ...current, ...(earlier ? { createdAt: row.createdAt } : {}) });
+  }
+  return [...merged.values()];
 }
 const spreadsheetCell = value => {
   let text = String(value ?? ''); if (/^[\s]*[=+\-@]/.test(text) || /^[\t\r]/.test(text)) text = "'" + text;
@@ -60,13 +71,122 @@ export function vocabularyNote(row) {
   return `<h2>${escapeHTML(row.word)}</h2><p>${escapeHTML(row.headwords.join(' / '))}</p><p>${escapeHTML(row.definition).replace(/\n/g, '<br>')}</p><blockquote>${escapeHTML(row.context?.sentence)}</blockquote><p>${escapeHTML(row.context?.title)} · 第 ${(row.context?.pageIndex ?? 0) + 1} 页</p>`
     + (url.startsWith('zotero://open-pdf/') ? `<p><a href="${escapeHTML(url)}">返回原文</a></p>` : '');
 }
-export async function saveVocabularyNote(Zotero, row) {
+const noteTitle = '词译桥生词本';
+const definitionLabel = '释义：';
+const visibleNodes = node => (node.childNodes || []).filter(child => child.tagName || (child.nodeName === '#text' && child.value.trim()));
+
+function findVocabularyNote(tree) {
+  const stack = visibleNodes(tree).reverse();
+  let headingSeen = false, titleContainer;
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.attrs?.some(attr => attr.name === 'data-lexibridge-vocab-note' && attr.value === '1')) return node;
+    if (!headingSeen && /^h[1-6]$/.test(node.tagName || '')) {
+      headingSeen = true;
+      if (node.tagName === 'h1' && plainNodeText(node).trim() === noteTitle) titleContainer = node.parentNode;
+    }
+    for (const child of visibleNodes(node).reverse()) stack.push(child);
+  }
+  return titleContainer;
+}
+
+function plainNodeText(node) {
+  const stack = [node], parts = [];
+  while (stack.length) {
+    const next = stack.pop();
+    if (next.nodeName === '#text') parts.push(next.value);
+    const children = next.childNodes || [];
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+  }
+  return parts.join('');
+}
+
+function findEntryBody(children, start) {
+  for (let i = start; i < children.length; i++) {
+    const block = children[i];
+    if (block.tagName === 'h1' || block.tagName === 'h2') break;
+    if (block.tagName !== 'blockquote') continue;
+    for (const paragraph of visibleNodes(block)) {
+      if (paragraph.tagName !== 'p' || !paragraph.sourceCodeLocation) continue;
+      const text = plainNodeText(paragraph);
+      if (text.startsWith(definitionLabel) && ['命中词：', '上下文：', '文献：'].every(label => text.includes(label))) {
+        return { block, paragraph };
+      }
+    }
+  }
+}
+
+export function mergeVocabularyNoteHTML(existingHTML, row) {
+  const html = existingHTML || '';
+  const page = (row.context?.pageIndex ?? 0) + 1;
+  const headingText = `${row.word.trim()} · 第 ${page} 页`;
+  const heading = `<h2>${escapeHTML(headingText)}</h2>`;
+  const url = row.context?.sourceURL || '';
+  const link = url.startsWith('zotero://open-pdf/') ? `<br><a href="${escapeHTML(url)}">返回原文</a>` : '';
+  const paragraph = `<p>${definitionLabel}${escapeHTML(row.definition).replace(/\n/g, '<br>')}<br>命中词：${escapeHTML(row.headwords.join(' / '))}<br>上下文：${escapeHTML(row.context?.sentence)}<br>文献：${escapeHTML(row.context?.title)}${link}</p>`;
+  const entryBody = `<blockquote>${paragraph}</blockquote>`;
+  const tree = parseFragment(html, { sourceCodeLocationInfo: true });
+  const container = findVocabularyNote(tree);
+  if (!container) return html + `<div data-lexibridge-vocab-note="1"><h1>${noteTitle}</h1>${heading}${entryBody}</div>`;
+  const key = headingText.normalize('NFC').toLowerCase();
+  const changes = [], children = visibleNodes(container);
+  for (let i = 0; i < children.length; i++) {
+    const node = children[i], location = node.sourceCodeLocation;
+    if (node.tagName !== 'h2' || !location || plainNodeText(node).trim().normalize('NFC').toLowerCase() !== key) continue;
+    const body = findEntryBody(children, i + 1);
+    const first = changes.length === 0;
+    changes.push({ location, value: first ? heading + (body ? '' : entryBody) : '' });
+    if (body) {
+      // Preserve additional paragraphs written by the user inside the entry.
+      const removeBlock = !first && body.block.childNodes.length === 1 && body.block.sourceCodeLocation;
+      changes.push({ location: removeBlock || body.paragraph.sourceCodeLocation, value: first ? paragraph : '' });
+    }
+  }
+  if (!changes.length) {
+    const end = container.sourceCodeLocation?.endTag?.startOffset ?? html.length;
+    return html.slice(0, end) + heading + entryBody + html.slice(end);
+  }
+  let index = 0, updated = '';
+  for (const { location, value } of changes) {
+    updated += html.slice(index, location.startOffset) + value;
+    index = location.endOffset;
+  }
+  return updated + html.slice(index);
+}
+
+const pendingNoteSaves = new WeakMap();
+export async function saveVocabularyNote(Zotero, row, { merge = true } = {}) {
   const attachment = row.context?.itemID && Zotero.Items.get(row.context.itemID);
   if (!attachment || attachment.key !== row.context.itemKey || attachment.libraryID !== row.context.libraryID) throw new Error('找不到对应文献，请重新从阅读器查询。');
   const library = Zotero.Libraries.get(attachment.libraryID);
   if (!library?.editable || attachment.isEditable?.() === false) throw new Error('此文献库只读，不能写入笔记。');
-  const note = new Zotero.Item('note'); note.libraryID = attachment.libraryID;
-  // Standalone attachments cannot parent a note. Create a standalone note then.
-  if (attachment.parentItemID) note.parentID = attachment.parentItemID;
-  note.setNote(vocabularyNote(row)); return note.saveTx();
+  const parentID = attachment.parentItemID;
+  const create = () => {
+    const note = new Zotero.Item('note'); note.libraryID = attachment.libraryID;
+    if (parentID) note.parentID = parentID;
+    note.setNote(merge ? mergeVocabularyNoteHTML('', row) : vocabularyNote(row));
+    return note.saveTx();
+  };
+  const parent = merge && parentID ? Zotero.Items.get(parentID) : undefined;
+  if (typeof parent?.getNotes !== 'function') return create();
+
+  let pending = pendingNoteSaves.get(Zotero);
+  if (!pending) { pending = new Map(); pendingNoteSaves.set(Zotero, pending); }
+  const update = async () => {
+    const notes = await parent.getNotes();
+    for (const id of Array.isArray(notes) ? notes : []) {
+      const note = Zotero.Items.get(id);
+      if (!note || note.deleted || typeof note.getNote !== 'function' || typeof note.setNote !== 'function'
+          || typeof note.saveTx !== 'function' || note.isEditable?.() === false) continue;
+      const html = note.getNote() || '';
+      if (!findVocabularyNote(parseFragment(html))) continue;
+      note.setNote(mergeVocabularyNoteHTML(html, row));
+      return note.saveTx();
+    }
+    return create();
+  };
+  const save = (pending.get(parentID) || Promise.resolve()).then(update, update);
+  pending.set(parentID, save);
+  try { return await save; }
+  finally { if (pending.get(parentID) === save) pending.delete(parentID); }
 }

@@ -423,12 +423,29 @@ test('Task 4.4: nativeAppearanceCSS uses color-preserving dark invert filter wit
   const dark = nativeAppearanceCSS({ theme: 'dark', fontSize: 18 });
   assert.ok(dark.includes('color-scheme:dark'), 'must preserve color-scheme:dark');
   assert.ok(dark.includes('font-size:18px!important'), 'preserves fontSize');
+  assert.match(dark, /html\{[^}]*min-height:100%;background:#eef1f5!important;filter:invert/);
+  assert.doesNotMatch(dark, /html\{[^}]*background:#1c2128/);
   assert.match(dark, /invert\(\.?92\)/);
   assert.match(dark, /hue-rotate\(180deg\)/);
   assert.match(dark, /img,video,canvas,picture\{filter:invert\(1\) hue-rotate\(180deg\)\}/);
   assert.ok(!dark.includes('color:inherit!important'), 'must not flatten dictionary colors to monochrome');
   assert.match(popupCSS, /header\s*\{[^}]*cursor\s*:\s*grab/);
   assert.match(popupCSS, /\.resize-handle\s*\{[^}]*cursor\s*:\s*nwse-resize/);
+});
+
+test('Native iframe starts with the correct background before the definition loads', async t => {
+  const { app, reader, doc, prefs } = makePopupApp({
+    files: { '/dict/A.mdx': makeDictionary([['research', '<p>A</p>']]) },
+    settings: { displayMode: 'original', theme: 'dark' },
+  });
+  t.after(() => app.stop());
+  await app.scanFolder('/dict');
+  for (const [theme, background] of [['dark', '#1c2128'], ['original', 'white'], ['light', 'white']]) {
+    prefs.set('localMDXClick.theme', theme);
+    await app.queryReader(reader, 'research');
+    const frame = doc.body.children.at(-1).shadowRoot.querySelector('iframe');
+    assert.match(frame.style.cssText, new RegExp('background:' + background + ';'));
+  }
 });
 
 test('Task 4.4: corner resize in popup controller persists popupWidth and popupHeight preferences', async t => {
