@@ -103,7 +103,7 @@ for (const [engineId, create, , body] of engines) {
     await translate('cached');
     await assert.rejects(translate('uncached'), { code: 'COOLDOWN', retryAt: 160000, httpStatus: 429 });
     assert.equal((await translate('cached'))[0].text, 'cached');
-    await assert.rejects(translate('x'.repeat(257)), { code: 'INVALID_QUERY' });
+    await assert.rejects(translate('x'.repeat(1201)), { code: 'INVALID_QUERY' });
     await assert.rejects(translate('another uncached query'), { code: 'COOLDOWN', retryAt: 160000, httpStatus: 429 });
     assert.equal(calls, 2);
   });

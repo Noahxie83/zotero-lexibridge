@@ -4,7 +4,7 @@ import { createOnlineAdapter, onlineFailure as failure } from './online-http.js'
 const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const MAX_RESPONSE = 262144, MAX_TEXT = 32768;
 
-function parseResponse(xhr, source) {
+function parseResponse(xhr, source, _cooldown, targetLanguage) {
   const body = xhr.responseText;
   if (typeof body !== 'string' || body.length > MAX_RESPONSE) throw failure('Invalid Google response', 'MALFORMED_RESPONSE');
   let data;
@@ -20,12 +20,12 @@ function parseResponse(xhr, source) {
   if (text.includes('\0')) throw failure('Invalid Google translation text', 'MALFORMED_RESPONSE');
   if (!text.trim()) return [];
   return [{ type: 'online', sourceId: source.id, text, engineId: 'google',
-    ...(typeof data[2] === 'string' ? { sourceLanguage: data[2] } : {}), targetLanguage: 'zh-CN' }];
+    ...(typeof data[2] === 'string' ? { sourceLanguage: data[2] } : {}), targetLanguage }];
 }
 
 export const createGoogleTranslator = createOnlineAdapter({
   provider: 'Google',
-  request: text => ['GET', ENDPOINT + '?client=gtx&sl=auto&tl=zh-CN&dt=t&q=' + encodeURIComponent(text)],
+  request: (text, targetLanguage) => ['GET', ENDPOINT + '?client=gtx&sl=auto&tl=' + targetLanguage + '&dt=t&q=' + encodeURIComponent(text)],
   parseResponse,
   messages: {
     cancelled: 'Query cancelled',

@@ -1,0 +1,325 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+import { queryFromText, selectionSignature } from './selection-query.js';
+import { renderSelectionTools, saveSelectionAnnotation } from './selection-menu.js';
+import { createCard, element } from './render.js';
+import { querySources, createQueryScope, orderQuerySources } from './query-sources.js';
+import { TARGET_LANGUAGES } from './online-engine-catalog.js';
+import { displayResults } from './definition-view.js';
+import { QueryHistory } from './history.js';
+import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer } from './query-controls.js';
+import { readerContext } from './reader-adapter.js';
+import { saveVocabularyNote } from './vocabulary.js';
+import { appearanceSettings, applyAppearance, preferredAudio } from './appearance-settings.js';
+import { spellingSuggestions } from './word-search.js';
+
+export function createPopupController({ Zotero, Cu, view, win, internal, readerWindow, reader, staticPool,
+  advanceRequest, getRequest, getSession, isStopped, getPref, setPref, savePopupSize, getSources, selectedSource, selectSource,
+  fillSelect, dictionaryPool, resourcePool, translate, vocabulary, getMode, log }) {
+  const doc = win.document;
+  const history = new QueryHistory();
+  const errorText = error => String(error?.message || error);
+  let card, returnFocus;
+  const close = (restoreFocus = true) => {
+    advanceRequest();
+    try { card?.cleanup?.(); } catch {}
+    try { card?.host.remove(); } catch {}
+    card = undefined;
+    if (restoreFocus !== false) { try { if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true }); } catch {} returnFocus = undefined; }
+  };
+  const show = async (input, x, y, annotation, options = {}) => {
+    const query = typeof input === 'string' ? queryFromText(input) : input;
+    if (!query || isStopped()) return;
+    const word = query.text;
+    const hasQuery = !!query.translationText || query.candidates.length > 0;
+    const pinned = card?.pinned || false;
+    const positionState = options.preservePosition ? card?.positionState?.() : undefined;
+    if (!card) returnFocus = doc.activeElement;
+    close(false); const ticket = getRequest();
+    const onResizeEnd = (width, height) => {
+      if (isStopped() || ticket !== getRequest() || !Number.isFinite(width) || !Number.isFinite(height)) return;
+      savePopupSize(Math.max(320, Math.min(1000, Math.round(width))), Math.max(240, Math.min(1000, Math.round(height))));
+    };
+    card = createCard(doc, x, y, word, close, { positionState, onResizeEnd });
+    const current = card;
+    current.pinned = pinned;
+    const appearance = appearanceSettings(getPref); applyAppearance(current, appearance);
+    const context = options.context || readerContext(Zotero, reader, view, annotation, options.anchor);
+    if (options.record !== false && hasQuery) history.add({ query, annotation, preferredPath: options.preferredPath, context });
+    const makeRecord = () => vocabulary.add({ word, results: (current.results || []).filter(result => result.type === 'local').map(result => ({ ...result })), context });
+    let browseRequest = 0;
+    queryControls(doc, current, {
+      query, history,
+      onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = '请输入最多 1200 字符的查询。'; },
+      onHistory: delta => { const entry = history.move(delta); if (entry) void show(entry.query, x, y, entry.annotation, { preservePosition: true, record: false, preferredPath: entry.preferredPath, context: entry.context }).catch(log); },
+      onCollect: () => { try { makeRecord(); current.collectButton.textContent = '已收藏'; current.footer.textContent = '已保存生词与文献上下文；可在设置中导出。'; } catch (error) { current.footer.textContent = errorText(error); } },
+      onNote: async () => {
+        current.noteButton.disabled = true;
+        try { await saveVocabularyNote(Zotero, makeRecord()); current.noteButton.textContent = '已写入笔记'; current.footer.textContent = '已保存至当前文献库。'; }
+        catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
+      },
+      onBrowse: getSources().some(source => source.enabled && source.kind === 'local') ? async prefix => {
+        const browse = ++browseRequest;
+        const active = () => browse === browseRequest && ticket === getRequest() && current.host.isConnected;
+        const onBrowseError = error => {
+          if (active()) { current.setState('error'); current.body.textContent = errorText(error); }
+        };
+        current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = '正在读取词目…';
+        current.setState('loading');
+        try {
+          const browseSource = selectedSource()?.kind === 'local' ? selectedSource() : getSources().find(source => source.enabled && source.kind === 'local');
+          const lease = await dictionaryPool.acquire(browseSource.path);
+          if (!active()) { lease.release(); return; }
+          current.addCleanup(lease.release);
+          const dictionary = lease.dictionary; let offset = 0;
+          let pageRequest = 0;
+          const renderPage = async () => {
+            if (!active()) return;
+            const turn = ++pageRequest;
+            let page;
+            try {
+              page = dictionary.browseWordsAsync ? await dictionary.browseWordsAsync(prefix, offset, 30) :
+                dictionary.browseWords(prefix, offset, 30);
+            } catch (error) {
+              if (turn === pageRequest) onBrowseError(error);
+              return;
+            }
+            if (turn !== pageRequest || !active()) return;
+            current.body.replaceChildren();
+            current.setState(page.words.length ? 'ready' : 'empty');
+            for (const headword of page.words) {
+              const button = element(doc, 'button', headword); button.type = 'button'; button.className = 'load-more';
+              button.addEventListener('click', () => { void show(queryFromText(headword, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: browseSource.path, context }).catch(log); }); current.body.append(button);
+            }
+            if (!page.words.length) current.body.textContent = '没有该前缀的词目。修改输入框后再次点击“浏览词目”。';
+            for (const [label, delta, disabled] of [['上一页', -30, offset === 0], ['下一页', 30, !page.more]]) {
+              const button = element(doc, 'button', label); button.type = 'button'; button.className = 'load-more'; button.disabled = disabled;
+              button.addEventListener('click', () => { offset = Math.max(0, offset + delta); void renderPage().catch(onBrowseError); }); current.body.append(button);
+            }
+            current.footer.textContent = '当前词典词目 · 前缀：' + (prefix || '全部'); current.position();
+          };
+          await renderPage();
+        } catch (error) { onBrowseError(error); }
+      } : undefined,
+    });
+    if (query.translationText) current.queryInput.value = query.translationText;
+    if (options.focus) current.queryInput.focus();
+    if (annotation) {
+      current.selectionSignature = selectionSignature(win, view);
+      const snapshot = JSON.parse(JSON.stringify(annotation));
+      renderSelectionTools(doc, current.selectionTools, {
+        color: getPref('annotationColor') || '#ffd400',
+        setColor: color => setPref('annotationColor', color),
+        readOnly: !!internal?._annotationManager?._readOnly,
+        add: (type, color) => saveSelectionAnnotation({
+          view, readerWindow, Cu, annotation: snapshot, type, color,
+          readOnly: !!internal?._annotationManager?._readOnly,
+        }),
+        onStatus: message => { if (current.host.isConnected) current.footer.textContent = message; },
+      });
+    }
+    const scope = createQueryScope(), displays = [];
+    current.cancelQuery = () => { scope.cancel(); displays.forEach(display => display.close()); };
+    current.addCleanup(() => scope.cancel());
+    current.addCleanup(() => displays.forEach(display => display.close()));
+    fillSelect(current.selector);
+    current.selector.addEventListener('change', async () => {
+      try { if (await selectSource(current.selector.value, getSession()) && ticket === getRequest() && current.host.isConnected) await show(query, x, y, annotation, { preservePosition: true, record: false, context }); }
+      catch (error) { if (current.host.isConnected) { current.footer.textContent = '切换失败：' + errorText(error); fillSelect(current.selector); } }
+    });
+    if (!hasQuery) {
+      current.setState('idle');
+      current.body.hidden = true;
+      current.footer.textContent = annotation ? '选择颜色后点击高亮或下划线，保存至 Zotero' : '输入单词或词组后按 Enter 查询 · Ctrl/⌘+Alt+D';
+      current.position(); return;
+    }
+    try {
+      const isCurrent = () => !isStopped() && !scope.cancelled() && !current.browsing && ticket === getRequest() && current.host.isConnected;
+      const mode = options.preferredPath ? 'single' : (getPref('queryMode') || 'single');
+      const smartRouting = getPref('smartRouting') !== false;
+      const language = getPref('targetLanguage');
+      const targetLanguage = TARGET_LANGUAGES.includes(language) ? language : 'zh-CN';
+      const allSources = getSources().filter(source => source.enabled);
+      const selectableSources = options.preferredPath
+        ? allSources.filter(source => source.kind === 'local' && source.path === options.preferredPath)
+        : mode === 'single' ? allSources.filter(source => source.id === selectedSource()?.id) : allSources;
+      const sources = orderQuerySources(query, selectableSources, { mode, smartRouting });
+      const slots = new Map(), snapshots = new Map(), rendered = new Set(), resourceDiagnostics = new Map();
+      const audioPlayers = new Map();
+      let automaticPronunciationStarted = false;
+      const load = path => dictionaryPool.acquire(path);
+      const forms = getPref('wordForms') !== false;
+      let cooldownTimer;
+      const stopCooldownTimer = () => { if (cooldownTimer !== undefined) { win.clearInterval(cooldownTimer); cooldownTimer = undefined; } };
+      current.addCleanup(stopCooldownTimer);
+      const refreshCooldowns = () => {
+        if (!isCurrent()) { stopCooldownTimer(); return; }
+        const now = Date.now();
+        let waiting = false;
+        for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
+          const slot = slots.get(group.sourceId);
+          slot.state.textContent = querySourceStatus(group, now);
+          slot.retry.hidden = !canRetrySource(group, now);
+          if (slot.retry.hidden) waiting = true;
+        }
+        if (!waiting) stopCooldownTimer();
+      };
+      const resourceBudget = { bytes: 0, count: 0 };
+      current.body.replaceChildren(); current.results = [];
+      for (const source of sources) {
+        const section = element(doc, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
+        const title = element(doc, 'h3', source.name), state = element(doc, 'p', '等待查询…'), content = element(doc, 'div'), diagnostic = element(doc, 'pre'), footer = element(doc, 'div');
+        state.className = 'source-status'; diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true; footer.className = 'source-footer';
+        const retry = element(doc, 'button', '重试'); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
+        section.append(title, state, retry, content, diagnostic, footer); current.body.append(section);
+        slots.set(source.id, { state, content, diagnostic, footer, retry });
+        let activeRetry;
+        retry.addEventListener('click', async () => {
+          if (!isCurrent() || !canRetrySource(snapshots.get(source.id))) return;
+          activeRetry?.cancel();
+          retry.hidden = true;
+          const retryScope = createQueryScope();
+          activeRetry = retryScope;
+          current.addCleanup(retryScope.cancel);
+          const off = scope.onCancel(retryScope.cancel);
+          rendered.delete(source.id);
+          resourceDiagnostics.delete(source.id);
+          try {
+            await querySources(query, [source], { load, mode: 'single', forms, targetLanguage, scope: retryScope, onUpdate: renderUpdate, translate });
+          } catch (error) {
+            if (isCurrent() && !retryScope.cancelled()) log(error);
+          } finally {
+            off();
+            if (activeRetry === retryScope) activeRetry = undefined;
+          }
+        });
+      }
+      const refreshDiagnostics = () => {
+        const failures = sources.flatMap(source => {
+          const group = snapshots.get(source.id);
+          if (!shouldShowQueryDiagnostics(group)) return [];
+          const slot = slots.get(source.id), extra = resourceDiagnostics.get(source.id) || [];
+          return [{ name: source.name, group, text: slot.diagnostic.textContent || extra.join('\n') }];
+        });
+        current.setDiagnostics?.(failures);
+      };
+      const renderSourceDiagnostics = (sourceId, group) => {
+        const slot = slots.get(sourceId); if (!slot) return;
+        const extra = resourceDiagnostics.get(sourceId) || [];
+        slot.diagnostic.textContent = [...(group?.attempts || []).map(attempt => attempt.word + (attempt.found ? ' ✓' : '（未收录）')), ...(group?.errors || []), ...(group?.warnings || []), ...extra].join('\n');
+        slot.diagnostic.hidden = !shouldShowQueryDiagnostics(group);
+      };
+      const renderUpdate = group => {
+        if (!isCurrent()) return;
+        const slot = slots.get(group.sourceId); if (!slot) return;
+        snapshots.set(group.sourceId, group);
+        const now = Date.now();
+        slot.state.textContent = querySourceStatus(group, now);
+        slot.retry.hidden = !canRetrySource(group, now);
+        if (group.status === 'cooldown' && slot.retry.hidden && cooldownTimer === undefined) {
+          cooldownTimer = win.setInterval(refreshCooldowns, 1000);
+        }
+        renderSourceDiagnostics(group.sourceId, group);
+        slot.footer.textContent = group.source.name + ' · ' + group.results.length + ' 条结果' + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
+        if (mode === 'single' && group.kind === 'local' && group.status === 'empty' && !query.candidates.length) {
+          slot.footer.textContent = '可切换到已启用的在线来源，或在设置中启用在线翻译。';
+        }
+        current.results = sources.flatMap(source => snapshots.get(source.id)?.results || []).filter(result => result.type === 'local');
+        current.collectButton.disabled = !current.results.length;
+        current.noteButton.disabled = !current.results.length || !context.itemID || !!internal?._annotationManager?._readOnly;
+        current.setState([...snapshots.values()].some(item => item.results.length) ? 'ready' : [...snapshots.values()].some(item => ['running','queued'].includes(item.status)) ? 'loading' : 'empty');
+        current.footer.textContent = '来源 ' + snapshots.size + '/' + sources.length + ' · ' + sources.reduce((n, source) => n + (snapshots.get(source.id)?.results.length || 0), 0) + ' 条结果';
+        refreshDiagnostics();
+        if (group.results.length && !rendered.has(group.sourceId)) {
+          rendered.add(group.sourceId); slot.content.replaceChildren();
+          if (group.kind === 'online') {
+            for (const result of group.results) {
+              const text = element(doc, 'p', result.text); text.style.whiteSpace = 'pre-wrap';
+              const copy = element(doc, 'button', '复制'); copy.type = 'button';
+              copy.addEventListener('click', () => { if (isCurrent()) { try { Zotero.Utilities.Internal.copyTextToClipboard(result.text); slot.footer.textContent = '已复制翻译'; } catch (error) { slot.footer.textContent = errorText(error); } } });
+              slot.content.append(text, copy);
+            }
+          } else {
+            let automaticPlayback;
+            const display = displayResults({
+              doc, current: { ...current, body: slot.content }, results: group.results, win, staticPool, budget: resourceBudget, original: getMode() === 'original', acquireResources: path => resourcePool.acquire(path), isCurrent,
+              onEntry: (entry, path) => { void show(queryFromText(entry, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: path, context }).catch(log); },
+              onStatus: message => {
+                if (!isCurrent()) return;
+                // Native playback reports policy failures through its status
+                // and resource diagnostics. Keep those quiet only for autoplay.
+                if (automaticPlayback && message === '正在读取发音…') {
+                  if (!automaticPlayback.started) { automaticPlayback.started = true; return; }
+                  automaticPlayback = undefined;
+                }
+                if (automaticPlayback && message.startsWith('发音播放失败：播放权限被阻止')) {
+                  const { key, missing, previous } = automaticPlayback;
+                  for (const issue of missing || []) {
+                    if (!previous.has(issue) && issue.startsWith(key + '（')) missing.delete(issue);
+                  }
+                  return;
+                }
+                slot.footer.textContent = message;
+              },
+              onDiagnostics: (details, resources = []) => {
+                if (!isCurrent()) return;
+                resourceDiagnostics.set(group.sourceId, [...details, ...resources]);
+                renderSourceDiagnostics(group.sourceId, snapshots.get(group.sourceId));
+                refreshDiagnostics();
+              }, appearance,
+              onAudio: player => {
+                if (!isCurrent()) return;
+                if (player.keys?.length && !audioPlayers.has(group.sourceId)) {
+                  const play = async (key, automatic) => {
+                    if (!isCurrent()) return;
+                    const missing = automatic ? display.scopes.get(group.source.path)?.missing : undefined;
+                    const attempt = automatic ? { key, missing, previous: new Set(missing) } : undefined;
+                    automaticPlayback = attempt;
+                    try { await player.play(key); }
+                    catch (error) {
+                      if (isCurrent() && (!automatic || error?.name !== 'NotAllowedError')) slot.footer.textContent = '发音播放失败：' + errorText(error);
+                    } finally {
+                      if (automaticPlayback === attempt) automaticPlayback = undefined;
+                    }
+                  };
+                  audioPlayers.set(group.sourceId, { keys: player.keys, play });
+                  const preferred = selectPreferredAudioPlayer(sources, audioPlayers);
+                  current.audioButton.disabled = false;
+                  current.playPreferred = (automatic = false) => preferred.play(preferredAudio(preferred.keys, getPref('pronunciation') || 'first'), automatic);
+                  if (!automaticPronunciationStarted && getPref('autoPronounce') === true) {
+                    automaticPronunciationStarted = true;
+                    void current.playPreferred(true);
+                  }
+                }
+                if (player.played) { current.replayButton.disabled = false; current.replay = () => player.play(player.played); }
+              },
+            }); displays.push(display); current.addCleanup(display.close);
+          }
+        }
+        current.position();
+      };
+      if (!sources.length) { current.setState('empty'); current.body.textContent = '没有启用的查询来源。请在设置中启用本地词典或实验性翻译服务。'; }
+      const found = await querySources(query, sources, { load, mode, forms, smartRouting, targetLanguage, scope, onUpdate: renderUpdate, translate });
+      if (!isCurrent()) return;
+      for (const source of sources) if (snapshots.get(source.id)?.status === 'queued') slots.get(source.id).state.textContent = '未查询（前序来源已命中）';
+      await Promise.all(displays.map(display => display.ready));
+      const local = sources.find(source => source.kind === 'local' && source.id === selectedSource()?.id) || sources.find(source => source.kind === 'local');
+      if (query.candidates.length && !found.results.length && !found.errors.length && local && isCurrent()) {
+        const lease = await dictionaryPool.acquire(local.path);
+        try {
+          const suggestions = await spellingSuggestions(lease.dictionary, word, { cancelled: () => !isCurrent(), yieldControl: () => new Promise(resolve => win.setTimeout(resolve, 0)) });
+          if (isCurrent() && suggestions.length) {
+            const slot = slots.get(local.id); slot.content.append(element(doc, 'p', '你可能想查：'));
+            for (const suggestion of suggestions) {
+              const button = element(doc, 'button', suggestion); button.type = 'button'; button.className = 'load-more';
+              button.addEventListener('click', () => { void show(queryFromText(suggestion, 'entry'), x, y, undefined, { preservePosition: true, context, preferredPath: local.path }).catch(log); }); slot.content.append(button);
+            }
+          }
+        } finally { lease.release(); }
+      }
+    } catch (error) {
+      if (!scope.cancelled() && ticket === getRequest() && current.host.isConnected) { current.setState('error'); current.footer.textContent = errorText(error); log(error); }
+    }
+    if (ticket === getRequest()) current.position();
+  };
+  return { show, close, currentCard: () => card, cancelQuery: () => card?.cancelQuery?.() };
+}

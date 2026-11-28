@@ -1,10 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 // Read the PDF reader's selection without changing it. A PDF's printable
 // hyphen can be marked ignorable by Zotero, so keep it as a query alternative.
-const MAX_TEXT = 256;
-const MAX_WORDS = 16;
+const MAX_LOCAL_TEXT = 256;
+const MAX_LOCAL_WORDS = 16;
+export const MAX_TRANSLATION_TEXT = 1200;
 const LETTER = /[\p{L}\p{M}\p{N}]/u;
 const HYPHEN = /^[-\u00ad\u2010\u2011]$/u;
+const SENTENCE_PUNCTUATION = /[.?!。？！；;]/u;
+
+export function classifyQuery(query) {
+  if (query.candidates?.length === 0) return 'sentence';
+  const text = (query.translationText ?? query.text ?? query.candidates?.[0] ?? '').trim();
+  const words = text.split(/\s+/u).length;
+  const punctuation = SENTENCE_PUNCTUATION.test(text);
+  if (words === 1 && !punctuation) return 'word';
+  if (words > 4 || (words >= 3 && punctuation)) return 'sentence';
+  return 'phrase';
+}
+
+const withinLocalLimit = text => text.length <= MAX_LOCAL_TEXT && text.split(/\s+/u).length <= MAX_LOCAL_WORDS;
 
 function tidy(value) {
   return value.replace(/[\u200b\ufeff]/g, '').replace(/’/g, "'")
@@ -16,10 +30,16 @@ function tidy(value) {
 export function queryFromText(value, source = 'click') {
   if (typeof value !== 'string' || value.length > 4096) return null;
   const translationText = value.normalize('NFC').replace(/[\u00ad\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  if (!translationText || translationText.length > MAX_TEXT || translationText.split(/\s+/).length > MAX_WORDS) return null;
+  if (!translationText || translationText.length > MAX_TRANSLATION_TEXT || translationText.includes('\0')) return null;
+  const result = (text, candidates) => {
+    const query = { text, candidates, translationText, source };
+    return { ...query, kind: classifyQuery(query) };
+  };
+  const onlineOnly = () => result(translationText, []);
+  if (!withinLocalLimit(translationText)) return onlineOnly();
   if (source === 'entry') {
     const text = value.normalize('NFC').trim();
-    return text && text.length <= MAX_TEXT ? { text, candidates: [text], translationText, source } : null;
+    return withinLocalLimit(text) && /\p{L}/u.test(text) ? result(text, [text]) : onlineOnly();
   }
   const raw = value.normalize('NFKC').replace(/[\u2010\u2011]/g, '-')
     // Some PDF text layers attach the line-break flag to the glyph before
@@ -29,13 +49,12 @@ export function queryFromText(value, source = 'click') {
   // compound and a word split by a line break. Never remove ordinary spaces.
   const preserved = tidy(raw.replace(/\u00ad/g, '-')
     .replace(/([\p{L}\p{M}\p{N}])-\s+(?=[\p{L}\p{M}\p{N}])/gu, '$1-'));
-  if (!preserved || preserved.length > MAX_TEXT || !/\p{L}/u.test(preserved)
-      || preserved.split(/\s+/).length > MAX_WORDS) return null;
+  if (!withinLocalLimit(preserved) || !/\p{L}/u.test(preserved)) return onlineOnly();
   const lineJoined = tidy(raw.replace(/\u00ad\s*/g, '')
     .replace(/([\p{L}\p{M}\p{N}])-\s+(?=[\p{L}\p{M}\p{N}])/gu, '$1'));
   const joined = preserved.replace(/([\p{L}\p{M}\p{N}])-(?=[\p{L}\p{M}\p{N}])/gu, '$1');
-  const candidates = [...new Set([preserved, lineJoined, joined].filter(Boolean))];
-  return { text: preserved, candidates, translationText, source };
+  const candidates = [...new Set([preserved, lineJoined, joined].filter(text => withinLocalLimit(text) && /\p{L}/u.test(text)))];
+  return result(preserved, candidates);
 }
 
 function fingerprint(value) {
@@ -49,7 +68,7 @@ function rangeText(range, view) {
   const start = Math.min(range.anchorOffset, range.headOffset);
   const end = Math.max(range.anchorOffset, range.headOffset);
   if (!Array.isArray(chars) || !Number.isInteger(start) || !Number.isInteger(end)
-      || start < 0 || end > chars.length || end - start > 1024) return fallback;
+      || start < 0 || end > chars.length || end - start > 2048) return fallback;
   let raw = '';
   for (let i = start; i < end; i++) {
     const char = chars[i];
@@ -77,10 +96,10 @@ export function selectionSignature(win, view) {
   const ranges = activeRanges(view);
   if (ranges.length) return ranges.slice(0, 9).map(range => [
     range.position?.pageIndex ?? range.pageIndex, range.anchorOffset, range.headOffset,
-    String(range.text || '').slice(0, 512),
+    String(range.text || '').slice(0, MAX_TRANSLATION_TEXT),
   ].join(':')).join('|');
   const selection = win.getSelection?.();
-  return selection && !selection.isCollapsed ? String(selection).slice(0, 4096) : '';
+  return selection && !selection.isCollapsed ? String(selection).slice(0, MAX_TRANSLATION_TEXT) : '';
 }
 
 export function readSelection(win, view) {

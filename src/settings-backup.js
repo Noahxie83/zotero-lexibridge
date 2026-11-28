@@ -2,15 +2,16 @@
 import { validVocabulary } from './vocabulary.js';
 import { relocatePath } from './local-path.js';
 import { validateSources } from './source-settings.js';
-export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation'];
-const enumValues = { selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'] };
+import { TARGET_LANGUAGES } from './online-engine-catalog.js';
+export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting'];
+const enumValues = { selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES };
 export function validateSettings(backup) {
   if (!backup || !['local-dictionary-settings', 'local-mdx-settings'].includes(backup.format) || backup.version !== 1 || !backup.settings || typeof backup.settings !== 'object' || Array.isArray(backup.settings)) throw new Error('这不是支持的词译桥备份。');
   const result = Object.create(null);
   for (const key of SETTING_KEYS) {
     if (!Object.hasOwn(backup.settings, key)) continue;
     const value = backup.settings[key];
-    if (['enabled', 'clickEnabled', 'selectionEnabled', 'wordForms', 'recursive'].includes(key)) { if (typeof value !== 'boolean') throw new Error('设置类型无效：' + key); }
+    if (['enabled', 'clickEnabled', 'selectionEnabled', 'wordForms', 'recursive', 'autoPronounce', 'smartRouting'].includes(key)) { if (typeof value !== 'boolean') throw new Error('设置类型无效：' + key); }
     else if (['fontSize', 'popupWidth', 'popupHeight'].includes(key)) {
       const [min, max] = key === 'fontSize' ? [12, 28] : key === 'popupWidth' ? [320, 1000] : [240, 1000];
       if (!Number.isInteger(value) || value < min || value > max) throw new Error('设置范围无效：' + key);

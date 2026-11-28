@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import { TARGET_LANGUAGES } from './online-engine-catalog.js';
+import { MAX_TRANSLATION_TEXT } from './selection-query.js';
+
 const CACHE_TTL = 300000, CACHE_ENTRIES = 64, CACHE_CHARS = 131072;
 const INITIAL_COOLDOWN = 60000, MAX_BACKOFF = 900000;
 const HTTP_DATES = [
@@ -20,12 +23,12 @@ function pruneCache(state, now) {
   }
 }
 
-function cacheResult(state, text, results, now) {
+function cacheResult(state, key, results, now) {
   pruneCache(state, now);
-  const previous = state.cache.get(text);
-  if (previous) removeCached(state, text, previous);
-  const chars = text.length + results.reduce((n, result) => n + result.text.length, 0);
-  state.cache.set(text, { results: results.map(result => ({ ...result })), expiresAt: now + CACHE_TTL, chars });
+  const previous = state.cache.get(key);
+  if (previous) removeCached(state, key, previous);
+  const chars = key.length + results.reduce((n, result) => n + result.text.length, 0);
+  state.cache.set(key, { results: results.map(result => ({ ...result })), expiresAt: now + CACHE_TTL, chars });
   state.cacheChars += chars;
   while (state.cache.size > CACHE_ENTRIES || state.cacheChars > CACHE_CHARS) {
     const [key, entry] = state.cache.entries().next().value;
@@ -91,7 +94,7 @@ async function requestOnce(Zotero, scope, makeRequest, timeout, messages) {
   }
 }
 
-export function createOnlineAdapter({ provider, request, parseResponse, messages }) {
+export function createOnlineAdapter({ provider, request, parseResponse, messages, validateQuery }) {
   // Each provider creates its own factory, and each Zotero host has its own state.
   const states = new WeakMap();
   const httpFailure = status => onlineFailure(provider + ' HTTP ' + (Number.isInteger(status) ? status : 'unknown'), 'HTTP_ERROR');
@@ -111,23 +114,25 @@ export function createOnlineAdapter({ provider, request, parseResponse, messages
       return cooldownFailure(state, messages);
     };
 
-    return async (query, source, scope) => {
+    return async (query, source, scope, { targetLanguage = 'zh-CN' } = {}) => {
       if (scope.cancelled()) throw onlineFailure(messages.cancelled, 'CANCELLED');
       const text = query?.translationText;
-      if (typeof text !== 'string' || text.length > 256 || text.trim().split(/\s+/u).filter(Boolean).length > 16) {
+      if (typeof text !== 'string' || text.length > MAX_TRANSLATION_TEXT || !text.trim() || text.includes('\0')) {
         throw onlineFailure(messages.invalidQuery, 'INVALID_QUERY');
       }
-      if (!text.trim()) return [];
+      if (!TARGET_LANGUAGES.includes(targetLanguage)) throw onlineFailure('不支持此翻译目标语言。', 'UNSUPPORTED_LANGUAGE');
+      validateQuery?.(text, targetLanguage);
+      const cacheKey = targetLanguage + '\0' + text;
       const current = now();
       pruneCache(state, current);
       // Cached successes stay available during a cooldown and leave its state intact.
-      const cached = state.cache.get(text);
+      const cached = state.cache.get(cacheKey);
       if (cached) return cached.results.map(result => ({ ...result, sourceId: source.id }));
       if (state.cooldown.retryAt > current) throw cooldownFailure(state, messages);
 
       let result;
       try {
-        result = await requestOnce(Zotero, scope, () => request(text), boundedTimeout, messages);
+        result = await requestOnce(Zotero, scope, () => request(text, targetLanguage), boundedTimeout, messages);
       } catch (error) {
         if (scope.cancelled()) throw onlineFailure(messages.cancelled, 'CANCELLED');
         const status = error?.status ?? error?.xmlhttp?.status;
@@ -140,10 +145,10 @@ export function createOnlineAdapter({ provider, request, parseResponse, messages
       if (result?.status === 429) throw rateLimit(result);
       if (!Number.isInteger(result?.status) || result.status < 200 || result.status >= 300) throw httpFailure(result?.status);
 
-      const results = parseResponse(result, source, providerCooldown);
+      const results = parseResponse(result, source, providerCooldown, targetLanguage);
       if (results.length) {
         state.strikes = 0;
-        cacheResult(state, text, results, now());
+        cacheResult(state, cacheKey, results, now());
       }
       return results;
     };

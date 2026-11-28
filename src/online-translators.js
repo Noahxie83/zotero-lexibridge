@@ -12,10 +12,10 @@ export function createOnlineTranslator(Zotero) {
     ['youdao', createYoudaoTranslator(Zotero)],
     ['mymemory', createMyMemoryTranslator(Zotero)],
   ]);
-  return (query, source, scope) => {
+  return (query, source, scope, options) => {
     if (!ONLINE_ENGINE_IDS.includes(source?.engineId)) throw Object.assign(new Error('Unsupported online engine'), { code: 'UNSUPPORTED_ENGINE' });
     const translate = engines.get(source?.engineId);
     if (!translate) throw Object.assign(new Error('Unsupported online engine'), { code: 'UNSUPPORTED_ENGINE' });
-    return translate(query, source, scope);
+    return translate(query, source, scope, options);
   };
 }
