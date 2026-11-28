@@ -35,7 +35,7 @@ for (const [index, item] of dictionaries.entries()) {
 const bundle = await build({ entryPoints:[path.join(root,'examples/showcase.js')],outfile:path.join(root,'docs/assets/showcase.js'),sourcemap:'linked',bundle:true,platform:'browser',format:'iife',target:'es2022',minify:true,write:false,loader:{'.wasm':'binary'},legalComments:'none' });
 const esc = text => text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 let licenses = 'LexiBridge - GPL-3.0-or-later\n'+await readFile(path.join(root,'LICENSE'),'utf8');
-for(const name of await readdir(path.join(root,'addon/licenses'))) licenses += '\n\n--- '+name+' ---\n'+await readFile(path.join(root,'addon/licenses',name),'utf8');
+for(const name of (await readdir(path.join(root,'addon/licenses'))).sort()) licenses += '\n\n--- '+name+' ---\n'+await readFile(path.join(root,'addon/licenses',name),'utf8');
 licenses += '\n\n--- LXGW ZhenKai Slab GB (website display font) ---\n'+(await readFile(path.join(root,'docs/assets/fonts/OFL-ZhenKai.txt'),'utf8')).replace(/[ \t]+$/gm,'');
 const displayFont = 'data:font/woff2;base64,'+(await readFile(path.join(root,'docs/assets/fonts/lxgw-zhenkai-cover.woff2'))).toString('base64');
 const logo = 'data:image/svg+xml;base64,'+(await readFile(path.join(root,'docs/assets/wordmark.svg'))).toString('base64');
@@ -45,7 +45,7 @@ const manifest = JSON.parse(await readFile(path.join(root,'package.json'),'utf8'
 const template = await readFile(path.join(root,'examples/template.html'),'utf8');
 const siteCSS = await readFile(path.join(root,'examples/site.css'),'utf8');
 const pageScript = await readFile(path.join(root,'examples/page.js'),'utf8');
-const base = template.replace('__SITE_CSS__',()=>siteCSS).replace('__WORDMARK__',()=>logo).replace('__ICON__',()=>icon).replaceAll('__VERSION__',manifest.version).replace('__LICENSES__',()=>esc(licenses)).replace('__DATA__',()=>JSON.stringify({dictionaries,files}).replace(/</g,'\\u003c')).replace('__PAGE_SCRIPT__',()=>pageScript);
+const base = template.replace('__SITE_CSS__',()=>siteCSS).replace('__WORDMARK__',()=>logo).replace('__ICON__',()=>icon).replaceAll('__VERSION__',manifest.version).replace('__LICENSES__',()=>esc(licenses.replace(/[ \t]+$/gm,''))).replace('__DATA__',()=>JSON.stringify({dictionaries,files}).replace(/</g,'\\u003c')).replace('__PAGE_SCRIPT__',()=>pageScript);
 const script = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 const html = base.replace('__DISPLAY_FONT_PRELOAD__','').replaceAll('__DISPLAY_FONT__',()=>displayFont).replace('__HERO_IMAGE__',()=>hero).replace('__BUNDLE__',()=>script.replace(/\/\/# sourceMappingURL=[^\n]+/g,'').replace(/\/\/#sourceMappingURL=[^\n]+/g,'').replace(/<\/script/gi,'<\\/script'));
 // Pages loads the demo when it is visible or clicked; images are cached separately.

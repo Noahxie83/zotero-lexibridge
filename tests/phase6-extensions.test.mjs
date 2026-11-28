@@ -4,10 +4,11 @@ import test from 'node:test';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('manifest admits Zotero 10 minor releases and preserves the release version', async () => {
+test('manifest admits Zotero 10 minor releases and matches the package version', async () => {
   const manifest = JSON.parse(await read('addon/manifest.json'));
+  const pkg = JSON.parse(await read('package.json'));
   assert.equal(manifest.applications.zotero.strict_max_version, '10.*');
-  assert.equal(manifest.version, '1.3.1');
+  assert.equal(manifest.version, pkg.version);
 });
 
 test('legacy source settings retain order, identities and flags when AI is appended', async () => {

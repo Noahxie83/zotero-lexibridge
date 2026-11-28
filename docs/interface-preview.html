@@ -47,7 +47,7 @@
         <summary>划选与批注说明</summary>
         <p>插件菜单提供查词、8 色选择、高亮和下划线。关闭划选自动查词后，批注工具仍可使用。获得本地释义后可主动收藏生词或写入文献笔记。</p>
         <p>选择 Zotero 自带菜单时暂停划选自动查词；点击取词由上方开关单独控制。两个自动查询开关均关闭时，仍可手动输入查询。</p>
-        <p>用普通指针拖选完整词或词组，松开鼠标查询。遇到 transfor- 换行 mation，请选中两部分；保留连字符和拼接写法都会查询。最多 256 字符、16 个词；本地来源查询词目，开启在线来源后可翻译短句。</p>
+        <p>用普通指针拖选完整词、词组或短句，松开鼠标查询。遇到 transfor- 换行 mation，请选中两部分；保留连字符和拼接写法都会查询。本地词典最多 256 字符、16 个词；开启在线来源后可翻译最多 1200 字符的短句或段落。</p>
         <p>如同时启用 Hover Translate Eudic 的点击取词，建议在其设置中关闭点击取词，避免两个弹窗同时出现。</p>
       </details>
     </section>
@@ -98,34 +98,42 @@
   </main>
   <script>(() => {
   // src/online-engine-catalog.js
+  var TARGET_LANGUAGES = Object.freeze(["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de"]);
   var definitions = {
     google: {
       engineId: "google",
       sourceId: "online:google",
       name: "Google \u7FFB\u8BD1\uFF08\u5B9E\u9A8C\u6027\uFF09",
       recipient: "Google",
-      disclosure: "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Google\uFF08\u6700\u591A 256 \u5B57\u7B26\u300116 \u4E2A\u8BCD\uFF09\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002"
+      disclosure: "\u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Google\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002"
     },
     bing: {
       engineId: "bing",
       sourceId: "online:bing",
       name: "Microsoft \u7FFB\u8BD1\uFF08Edge\uFF0C\u5B9E\u9A8C\u6027\uFF09",
       recipient: "Microsoft",
-      disclosure: "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Microsoft \u7FFB\u8BD1\u670D\u52A1\uFF08\u6700\u591A 256 \u5B57\u7B26\u300116 \u4E2A\u8BCD\uFF09\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002"
+      disclosure: "\u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Microsoft \u7FFB\u8BD1\u670D\u52A1\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002"
     },
     youdao: {
       engineId: "youdao",
       sourceId: "online:youdao",
       name: "\u6709\u9053\u7FFB\u8BD1\uFF08\u7F51\u9875\u4F53\u9A8C\uFF0C\u5B9E\u9A8C\u6027\uFF09",
       recipient: "\u6709\u9053",
-      disclosure: "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6709\u9053\u7FFB\u8BD1\u7F51\u9875\u4F53\u9A8C\u670D\u52A1\uFF08\u6700\u591A 256 \u5B57\u7B26\u300116 \u4E2A\u8BCD\uFF09\uFF1B\u8FD9\u662F\u4F53\u9A8C\u63A5\u53E3\uFF0C\u53EF\u80FD\u53D8\u5316\u6216\u9650\u6D41\u3002"
+      disclosure: "\u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6709\u9053\u7FFB\u8BD1\u7F51\u9875\u4F53\u9A8C\u670D\u52A1\uFF1B\u63A5\u53E3\u53EF\u80FD\u53D8\u5316\u6216\u9650\u6D41\u3002"
     },
     mymemory: {
       engineId: "mymemory",
       sourceId: "online:mymemory",
       name: "MyMemory \u7FFB\u8BD1\uFF08\u82F1\u2192\u7B80\u4E2D\uFF0C\u5B9E\u9A8C\u6027\uFF09",
       recipient: "MyMemory",
-      disclosure: "\u5F00\u542F\u540E\uFF0C\u82F1\u6587\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 MyMemory\uFF0C\u56FA\u5B9A\u6309\u82F1\u2192\u7B80\u4E2D\u67E5\u8BE2\uFF08\u6700\u591A 256 \u5B57\u7B26\u300116 \u4E2A\u8BCD\uFF09\uFF1B\u4E0D\u53D1\u9001\u90AE\u7BB1\u3002"
+      disclosure: "\u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 MyMemory\u3002\u9ED8\u8BA4\u4ECE\u82F1\u8BED\u7FFB\u8BD1\u5230\u76EE\u6807\u8BED\u8A00\uFF0C\u76EE\u6807\u4E3A\u82F1\u8BED\u65F6\u6309\u7B80\u4F53\u4E2D\u6587\u5230\u82F1\u8BED\u67E5\u8BE2\u3002\u4E0D\u53D1\u9001\u90AE\u7BB1\u3002"
+    },
+    ai: {
+      engineId: "ai",
+      sourceId: "online:ai",
+      name: "AI \u8BED\u5883\u91CA\u4E49\uFF08BYOK / Ollama\uFF09",
+      recipient: "\u81EA\u5B9A\u4E49 AI \u63A5\u53E3 / \u672C\u5730 Ollama",
+      disclosure: "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u8BCD\u3001\u5F53\u524D\u4E0A\u4E0B\u6587\u53E5\u4E0E\u6587\u732E\u6807\u9898\u4F1A\u53D1\u9001\u81F3\u60A8\u914D\u7F6E\u7684\u81EA\u5B9A\u4E49\u63A5\u53E3\u6216\u672C\u5730 Ollama\uFF1BAPI \u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u4E0D\u4F1A\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\u3002\u67E5\u8BE2\u6587\u672C\u6700\u591A 1200 \u5B57\u7B26\u3002"
     }
   };
   var ONLINE_ENGINE_CATALOG = Object.freeze(Object.fromEntries(
@@ -8036,6 +8044,7 @@
   [hidden] { display:none!important; }
   ${themeCSS(".card")}
   .card {
+    position:relative;
     width: min(540px, calc(100vw - 24px));
     max-height: min(580px, calc(100vh - 24px));
     display:flex; flex-direction:column; overflow:auto; scrollbar-width:thin;
@@ -8046,18 +8055,28 @@
     text-align: left; user-select: text;
   }
   header {
-    display:flex; gap:12px; align-items:center; flex:0 0 auto;
-    min-height:36px; padding:6px 12px 4px 20px;
+    display:flex; gap:4px; align-items:center; flex:0 0 auto;
+    min-height:34px; padding:5px 10px 4px 14px;
+    cursor:grab; user-select:none;
   }
   header h2 {
-    flex:0 1 auto; min-width:0; margin:0; color:var(--ink);
+    flex:0 1 auto; min-width:0; margin:0 auto 0 0; color:var(--ink);
     font-size:13px; font-weight:600; line-height:1.4;
-    overflow-wrap: anywhere;
+    overflow-wrap: anywhere; cursor:grab; user-select:none;
   }
+  header[data-dragging="true"], header[data-dragging="true"] h2 { cursor:grabbing; }
+  header button { cursor:pointer; }
+  .resize-handle {
+    position:absolute; right:0; bottom:0; width:16px; height:16px;
+    cursor:nwse-resize; touch-action:none; z-index:2;
+    background:linear-gradient(135deg, transparent 50%, var(--control-border) 50%, var(--control-border) 62%, transparent 62%, transparent 74%, var(--control-border) 74%, var(--control-border) 86%, transparent 86%);
+    opacity:.65;
+  }
+  .resize-handle:hover { opacity:1; }
   button {
-    min-height:32px; padding:5px 10px; flex:0 0 auto;
+    min-height:28px; padding:4px 9px; flex:0 0 auto;
     border:1px solid var(--control-border); border-radius:8px; background:var(--surface);
-    color:var(--ink); font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;
+    color:var(--ink); font:12px/1.4 'Segoe UI','Microsoft YaHei',sans-serif;
     cursor:pointer; white-space:nowrap; transition:background-color 120ms, border-color 120ms;
   }
   button:hover:not(:disabled) { background:var(--hover); border-color:var(--muted); }
@@ -8065,50 +8084,77 @@
   button:disabled { color:var(--disabled); background:var(--chrome); cursor:default; }
   button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--blue); color:var(--blue); }
   button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
-  header button { margin-left:auto; width:28px; min-height:28px; padding:0; border-color:transparent; background:transparent; color:var(--muted); font-size:22px; }
+  header .header-action { width:26px; min-height:26px; padding:0; font-size:13px; line-height:1; }
+  header .header-pin { min-height:26px; padding:2px 8px; font-size:12px; }
+  header .header-close { width:26px; min-height:26px; padding:0; border-color:transparent; background:transparent; color:var(--muted); font-size:20px; line-height:1; }
+  .source-pills {
+    display:flex; align-items:center; gap:6px; flex:0 0 auto;
+    padding:5px 14px; border-bottom:1px solid var(--divider);
+    background:var(--chrome); overflow-x:auto; scrollbar-width:thin;
+  }
+  .source-pill {
+    display:inline-flex; align-items:center; gap:5px;
+    min-height:24px; padding:2px 8px; border-radius:999px;
+    border:1px solid var(--control-border); background:var(--surface);
+    color:var(--ink); font-size:11px; line-height:1.4; flex:0 0 auto;
+  }
+  .source-pill[aria-current="true"] {
+    background:var(--accent-soft); border-color:var(--blue); color:var(--blue); font-weight:600;
+  }
+  .source-pill-dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto; background:var(--muted); }
+  .source-pill[data-status="queued"] .source-pill-dot { background:var(--disabled); }
+  .source-pill[data-status="running"] .source-pill-dot { background:var(--blue); }
+  .source-pill[data-status="ready"] .source-pill-dot { background:#2e8b57; }
+  .source-pill[data-status="empty"] .source-pill-dot { background:var(--muted); }
+  .source-pill[data-status="error"] .source-pill-dot { background:var(--error); }
+  .source-pill[data-status="cooldown"] .source-pill-dot { background:#c57d00; }
+  .fallback-skipped {
+    margin:0 0 10px; padding:6px 10px; border:1px solid var(--divider); border-radius:8px;
+    background:var(--chrome); font-size:12px; color:var(--muted);
+  }
+  .fallback-skipped > summary { cursor:pointer; user-select:none; }
+  .fallback-skipped[open] > summary { margin-bottom:6px; }
   .query-source { border-bottom:1px solid var(--border); padding-block:8px; }
   .query-source h3 { font-size:13px; margin:0; }
   .source-status, .source-footer { font-size:12px; color:var(--muted); }
+  .source-retry { display:inline-flex; align-items:center; justify-content:center; min-height:28px; max-width:100%; margin:4px 0 6px; padding:3px 10px; border:1px solid var(--control-border); border-radius:8px; background:var(--surface); color:var(--ink); font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; white-space:normal; overflow-wrap:anywhere; }
+  .source-retry:hover:not(:disabled) { background:var(--hover); border-color:var(--muted); }
   .source-diagnostic { font:11px/1.5 monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .query-form { display:flex; gap:8px; align-items:flex-end; padding:2px 20px 10px; flex:0 0 auto; }
-  .query-field { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1; }
-  .query-label { color:var(--muted); font-size:12px; line-height:1.4; }
-  .query-form input { width:100%; min-width:0; height:38px; padding:7px 11px; color:var(--ink); background:var(--chrome); border:1px solid var(--control-border); border-radius:8px; font:14px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; }
+  .query-form { display:flex; gap:6px; align-items:center; padding:2px 14px 6px; flex:0 0 auto; }
+  .query-form input { width:100%; min-width:0; flex:1; height:32px; padding:5px 10px; color:var(--ink); background:var(--chrome); border:1px solid var(--control-border); border-radius:8px; font:13px/1.4 'Segoe UI','Microsoft YaHei',sans-serif; }
   .query-form input::placeholder { color:var(--muted); opacity:1; }
-  .query-form button { height:38px; min-width:64px; background:var(--blue); border-color:var(--blue); color:var(--accent-ink); font-size:13px; font-weight:600; }
-  .query-form button:hover { background:var(--blue); border-color:var(--blue); filter:brightness(.94); }
-  .query-navigation { display:flex; gap:6px; padding:0 20px 8px; align-items:center; flex:0 0 auto; flex-wrap:wrap; }
-  .query-navigation button { min-height:28px; padding:3px 8px; }
-  .query-navigation .pin-action { margin-left:auto; }
-  .query-actions { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 20px; border-top:1px solid var(--divider); background:var(--chrome); flex:0 0 auto; }
+  .query-form .query-submit { height:32px; min-width:52px; background:var(--blue); border-color:var(--blue); color:var(--accent-ink); font-size:12px; font-weight:600; }
+  .query-form .query-submit:hover { background:var(--blue); border-color:var(--blue); filter:brightness(.94); }
+  .query-form .browse-action { height:32px; padding:4px 8px; font-size:12px; }
+  .query-actions { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:6px 14px; border-top:1px solid var(--divider); background:var(--chrome); flex:0 0 auto; }
   .action-group { display:flex; gap:6px; flex-wrap:wrap; }
-  .query-diagnostics { font-size:11px; padding:6px 20px; flex:0 0 auto; border-top:1px solid var(--divider); color:var(--muted); }
+  .query-diagnostics { font-size:11px; padding:6px 14px; flex:0 0 auto; border-top:1px solid var(--divider); color:var(--muted); }
   .query-diagnostics summary { cursor:pointer; width:fit-content; }
   .query-diagnostics pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:120px; overflow:auto; margin:8px 0 2px; color:var(--ink); font:12px/1.6 'Segoe UI','Microsoft YaHei',sans-serif; }
   .result-section { margin-bottom:16px; }
   .load-more { display:block; margin:8px auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
   .dictionary-choice {
-    display: flex; align-items: center; gap: 9px;
-    padding:10px 20px; border-top:1px solid var(--divider); border-bottom:1px solid var(--divider); background:var(--chrome); flex:0 0 auto;
+    display: flex; align-items: center; gap: 8px;
+    padding:6px 14px; border-top:1px solid var(--divider); border-bottom:1px solid var(--divider); background:var(--chrome); flex:0 0 auto;
   }
   .dictionary-label { color: var(--muted); font-size: 12px; flex: 0 0 auto; }
   .dictionary-choice[hidden], .body[hidden] { display: none; }
   select {
     flex: 1; min-width: 0; width: 100%; max-width: 100%;
-    padding: 5px 8px; border: 1px solid var(--control-border); border-radius: 8px;
-    background: var(--surface); color: var(--ink); font: inherit; font-size: 13px;
+    padding: 3px 8px; border: 1px solid var(--control-border); border-radius: 8px;
+    background: var(--surface); color: var(--ink); font: inherit; font-size: 12px;
   }
   select:hover { border-color: var(--muted); }
   select:disabled { opacity: .6; cursor: default; }
   .query-alternatives {
-    flex: 0 0 auto; padding: 8px 20px; border-bottom: 1px solid var(--divider);
+    flex: 0 0 auto; padding: 6px 14px; border-bottom: 1px solid var(--divider);
     background: var(--note); color: var(--definition); font-size: 12px;
     line-height: 1.5; overflow-wrap: anywhere;
   }
   .query-alternatives[hidden] { display: none; }
   .selection-tools {
-    padding: 10px 20px; background: var(--chrome); border-bottom: 1px solid var(--divider);
-    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; flex: 0 0 auto;
+    padding: 6px 14px; background: var(--chrome); border-bottom: 1px solid var(--divider);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; flex: 0 0 auto;
   }
   .selection-tools[hidden] { display: none; }
   .annotation-colors, .annotation-actions { display: flex; align-items: center; gap: 6px; }
@@ -8119,27 +8165,39 @@
   .annotation-color:hover:not(:disabled), .annotation-color[aria-pressed="true"] { background:var(--annotation-color); }
   .annotation-color[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
   .annotation-actions button {
-    padding:5px 9px;
+    padding:4px 8px;
   }
+  .annotation-comment-toggle {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--muted); font-size: 12px; line-height: 1.4;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .annotation-comment-toggle input[type="checkbox"] {
+    width: 14px; height: 14px; margin: 0; accent-color: var(--blue); cursor: pointer;
+  }
+  .annotation-comment-toggle:has(input:disabled) {
+    color: var(--disabled); cursor: default; opacity: .75;
+  }
+  .annotation-comment-toggle input:disabled { cursor: default; }
   .annotation-color:disabled { background:var(--annotation-color); opacity:.5; }
   .selection-tools small { color: var(--muted); font-size: 11px; }
   .query-match {
-    padding: 8px 10px; margin-bottom: 12px; border-radius: 8px;
+    padding: 6px 10px; margin-bottom: 10px; border-radius: 8px;
     background: var(--note); color: var(--muted); font-size: 12px; line-height: 1.5;
   }
   .body {
-    min-height:70px; flex:1 1 auto; padding:20px; overflow:auto;
+    min-height:70px; flex:1 1 auto; padding:12px 16px; overflow:auto;
     overscroll-behavior: contain; scrollbar-width: thin;
     scrollbar-color: #aebbc9 transparent;
     overflow-wrap: anywhere; text-wrap: pretty;
   }
-  .body[data-state="empty"], .body[data-state="loading"] { color:var(--muted); padding-block:28px; font-size:14px; line-height:1.8; }
-  .body[data-state="error"] { color:var(--error); background:var(--error-bg); padding-block:24px; font-size:14px; }
+  .body[data-state="empty"], .body[data-state="loading"] { color:var(--muted); padding-block:20px; font-size:14px; line-height:1.8; }
+  .body[data-state="error"] { color:var(--error); background:var(--error-bg); padding-block:18px; font-size:14px; }
   .body[data-state="loading"]::after { content:''; display:block; width:84%; height:48px; margin-top:16px; background:linear-gradient(var(--divider),var(--divider)) 0 0/100% 8px no-repeat,linear-gradient(var(--divider),var(--divider)) 0 20px/86% 8px no-repeat,linear-gradient(var(--divider),var(--divider)) 0 40px/64% 8px no-repeat; }
   .source {
-    flex:0 0 auto; padding:6px 20px; border-top:1px solid var(--divider);
-    color:var(--muted); font-size:11px; line-height:1.6;
-    max-height:64px; overflow:auto; overflow-wrap:anywhere;
+    flex:0 0 auto; padding:5px 14px; border-top:1px solid var(--divider);
+    color:var(--muted); font-size:11px; line-height:1.5;
+    max-height:56px; overflow:auto; overflow-wrap:anywhere;
   }
   .body section + section { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--border); }
   .body p { margin: 5px 0; }
@@ -8261,11 +8319,11 @@
   .dict-dcb .dict-pos { margin-right: 8px; }
   .dict-dcn { color: var(--definition); }
   @media (max-width: 420px) {
-    header { padding-left:14px; }
-    .query-form { padding-inline:14px; }
-    .query-navigation, .query-actions, .dictionary-choice, .selection-tools, .query-diagnostics, .source { padding-inline:14px; }
-    .query-actions { gap:8px 12px; }
-    .body { padding:18px 14px; }
+    header { padding-left:12px; }
+    .query-form { padding-inline:12px; }
+    .source-pills, .query-actions, .dictionary-choice, .selection-tools, .query-diagnostics, .source { padding-inline:12px; }
+    .query-actions { gap:6px 10px; }
+    .body { padding:12px; }
     .body .dict-h, .body .dict-hw, .body .dict-headword, .body .dict-hwrap h2 { font-size:26px; }
     .dict-pron-g-blk { margin-left: 0; margin-right: 8px; }
     .dict-form-row { grid-template-columns: minmax(85px, 30%) minmax(0, 1fr); column-gap: 8px; }
@@ -8275,7 +8333,7 @@
 `;
 
   // src/popup-position.js
-  function createPopupPosition({ host, header, win, x, y, state }) {
+  function createPopupPosition({ host, header, win, x, y, state, resizeHandle, resizeTarget, onResizeEnd }) {
     const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
     const anchorX = finite(state?.x, finite(x, 0));
     const anchorY = finite(state?.y, finite(y, 0));
@@ -8286,7 +8344,16 @@
     let positioned = restored;
     let disposed = false;
     let drag;
+    let resizing;
     const doc = host.ownerDocument || win.document;
+    const isInteractive = (target) => {
+      if (!target) return true;
+      if (typeof target.closest === "function" && target.closest('button,input,select,textarea,a,[role="button"]')) return true;
+      for (let node = target; node && node !== header; node = node.parentNode) {
+        if (/^(button|input|select|textarea|a)$/i.test(node.tagName || "") || node.role === "button" || node.getAttribute?.("role") === "button") return true;
+      }
+      return false;
+    };
     const clamp = () => {
       const rect = host.getBoundingClientRect();
       left = Math.max(8, Math.min(left, win.innerWidth - rect.width - 8));
@@ -8308,25 +8375,39 @@
       event.preventDefault?.();
       event.stopPropagation?.();
     };
+    const lockSelection = () => {
+      const selectionStyle = doc?.documentElement?.style;
+      const saved = {
+        selectionStyle,
+        selectionValue: selectionStyle?.getPropertyValue ? selectionStyle.getPropertyValue("user-select") : selectionStyle?.userSelect,
+        selectionPriority: selectionStyle?.getPropertyPriority?.("user-select") || ""
+      };
+      if (selectionStyle?.setProperty) selectionStyle.setProperty("user-select", "none", "important");
+      else if (selectionStyle) selectionStyle.userSelect = "none";
+      return saved;
+    };
+    const restoreSelection = (saved) => {
+      if (!saved?.selectionStyle) return;
+      const { selectionStyle, selectionValue, selectionPriority } = saved;
+      if (selectionStyle.setProperty) {
+        if (selectionValue) selectionStyle.setProperty("user-select", selectionValue, selectionPriority);
+        else selectionStyle.removeProperty("user-select");
+      } else selectionStyle.userSelect = selectionValue;
+    };
     const preventSelection = (event) => {
-      if (drag) event.preventDefault?.();
+      if (drag || resizing) event.preventDefault?.();
     };
     const end = (event) => {
       if (!drag || event?.pointerId != null && event.pointerId !== drag.pointerId) return;
       const finished = drag;
       drag = void 0;
+      if (header.dataset) delete header.dataset.dragging;
       win.removeEventListener("pointermove", move, true);
       win.removeEventListener("pointerup", end, true);
       win.removeEventListener("pointercancel", end, true);
       win.removeEventListener("blur", end, true);
       win.removeEventListener("selectstart", preventSelection, true);
-      if (finished.selectionStyle) {
-        const { selectionStyle, selectionValue, selectionPriority } = finished;
-        if (selectionStyle.setProperty) {
-          if (selectionValue) selectionStyle.setProperty("user-select", selectionValue, selectionPriority);
-          else selectionStyle.removeProperty("user-select");
-        } else selectionStyle.userSelect = selectionValue;
-      }
+      restoreSelection(finished);
       try {
         header.releasePointerCapture?.(finished.pointerId);
       } catch (_) {
@@ -8342,20 +8423,9 @@
       suppress(event);
     };
     const start = (event) => {
-      if (disposed || drag || event.target !== header || event.button !== 0 || event.isPrimary === false || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
-      const selectionStyle = doc?.documentElement?.style;
-      drag = {
-        pointerId: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        left,
-        top,
-        selectionStyle,
-        selectionValue: selectionStyle?.getPropertyValue ? selectionStyle.getPropertyValue("user-select") : selectionStyle?.userSelect,
-        selectionPriority: selectionStyle?.getPropertyPriority?.("user-select") || ""
-      };
-      if (selectionStyle?.setProperty) selectionStyle.setProperty("user-select", "none", "important");
-      else if (selectionStyle) selectionStyle.userSelect = "none";
+      if (disposed || drag || resizing || isInteractive(event.target) || event.button !== 0 || event.isPrimary === false || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left, top, ...lockSelection() };
+      if (header.dataset) header.dataset.dragging = "true";
       win.addEventListener("pointermove", move, true);
       win.addEventListener("pointerup", end, true);
       win.addEventListener("pointercancel", end, true);
@@ -8367,18 +8437,90 @@
       }
       suppress(event);
     };
+    const endResize = (event) => {
+      if (!resizing || event?.pointerId != null && event.pointerId !== resizing.pointerId) return;
+      const finished = resizing;
+      resizing = void 0;
+      win.removeEventListener("pointermove", moveResize, true);
+      win.removeEventListener("pointerup", endResize, true);
+      win.removeEventListener("pointercancel", endResize, true);
+      win.removeEventListener("blur", endResize, true);
+      win.removeEventListener("selectstart", preventSelection, true);
+      restoreSelection(finished);
+      try {
+        resizeHandle?.releasePointerCapture?.(finished.pointerId);
+      } catch (_) {
+      }
+      if (event?.type === "pointerup" || event?.type === "pointercancel") suppress(event);
+      if (!disposed && finished.moved && event?.type !== "pointercancel") {
+        onResizeEnd?.(Math.round(finished.currentWidth), Math.round(finished.currentHeight));
+      }
+    };
+    const moveResize = (event) => {
+      if (!resizing || event.pointerId !== resizing.pointerId || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      const maxWidth = Math.min(1e3, Math.max(320, win.innerWidth - left - 8));
+      const maxHeight = Math.min(1e3, Math.max(240, win.innerHeight - top - 8));
+      const width = Math.max(320, Math.min(maxWidth, resizing.width + event.clientX - resizing.x));
+      const height = Math.max(240, Math.min(maxHeight, resizing.height + event.clientY - resizing.y));
+      resizing.currentWidth = width;
+      resizing.currentHeight = height;
+      resizing.moved = true;
+      const surface = resizing.surface;
+      if (surface?.style) {
+        surface.style.width = Math.round(width) + "px";
+        surface.style.height = Math.round(height) + "px";
+        surface.style.maxHeight = Math.round(height) + "px";
+      }
+      suppress(event);
+    };
+    const startResize = (event) => {
+      if (disposed || drag || resizing || event.button !== 0 || event.isPrimary === false || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+      const surface = resizeTarget || host.shadowRoot?.querySelector?.(".card") || host;
+      const rect = surface.getBoundingClientRect?.() || host.getBoundingClientRect();
+      resizing = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        width: rect.width,
+        height: rect.height,
+        currentWidth: rect.width,
+        currentHeight: rect.height,
+        moved: false,
+        surface,
+        ...lockSelection()
+      };
+      win.addEventListener("pointermove", moveResize, true);
+      win.addEventListener("pointerup", endResize, true);
+      win.addEventListener("pointercancel", endResize, true);
+      win.addEventListener("blur", endResize, true);
+      win.addEventListener("selectstart", preventSelection, true);
+      try {
+        resizeHandle.setPointerCapture?.(event.pointerId);
+      } catch (_) {
+      }
+      suppress(event);
+    };
     const resize = () => position({ clampOnly: true });
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
       end();
+      endResize();
       header.removeEventListener("pointerdown", start);
       header.removeEventListener("lostpointercapture", end);
+      if (resizeHandle) {
+        resizeHandle.removeEventListener("pointerdown", startResize);
+        resizeHandle.removeEventListener("lostpointercapture", endResize);
+      }
       win.removeEventListener("resize", resize);
       win.removeEventListener("unload", cleanup);
     };
     header.addEventListener("pointerdown", start);
     header.addEventListener("lostpointercapture", end);
+    if (resizeHandle) {
+      resizeHandle.addEventListener("pointerdown", startResize);
+      resizeHandle.addEventListener("lostpointercapture", endResize);
+    }
     win.addEventListener("resize", resize);
     win.addEventListener("unload", cleanup);
     try {
@@ -8390,7 +8532,317 @@
     return { position, snapshot: () => ({ mode, left, top, x: anchorX, y: anchorY }), cleanup };
   }
 
+  // src/i18n-catalog.js
+  var I18N_CATALOG = Object.freeze({
+    "zh-CN": `# LexiBridge interface messages
+
+popup-title = \u8BCD\u8BD1\u6865
+popup-dialog-label = \u8BCD\u8BD1\u6865\uFF1A{$word}
+popup-close = \u5173\u95ED
+popup-close-definition = \u5173\u95ED\u91CA\u4E49
+popup-back = \u8FD4\u56DE
+popup-forward = \u524D\u8FDB
+popup-pin = \u56FA\u5B9A
+popup-unpin = \u53D6\u6D88\u56FA\u5B9A
+popup-pin-tooltip = \u56FA\u5B9A\u5F39\u7A97
+popup-unpin-tooltip = \u53D6\u6D88\u56FA\u5B9A\u5F39\u7A97
+popup-query-placeholder = \u8F93\u5165\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
+popup-query-label = \u67E5\u8BE2\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
+popup-query = \u67E5\u8BE2
+popup-browse = \u6D4F\u89C8\u8BCD\u76EE
+popup-browse-loading = \u6B63\u5728\u8BFB\u53D6\u8BCD\u76EE\u2026
+popup-browse-empty = \u6CA1\u6709\u8BE5\u524D\u7F00\u7684\u8BCD\u76EE\u3002\u4FEE\u6539\u8F93\u5165\u6846\u540E\u518D\u6B21\u70B9\u51FB\u201C\u6D4F\u89C8\u8BCD\u76EE\u201D\u3002
+popup-collect = \u6536\u85CF
+popup-collected = \u5DF2\u6536\u85CF
+popup-note = \u5199\u5165\u7B14\u8BB0
+popup-note-saved = \u5DF2\u5199\u5165\u7B14\u8BB0
+popup-pronounce = \u53D1\u97F3
+popup-replay = \u91CD\u64AD
+popup-copy = \u590D\u5236
+popup-copied = \u5DF2\u590D\u5236\u7FFB\u8BD1
+popup-retry = \u91CD\u8BD5
+popup-sources = \u6765\u6E90
+popup-source-navigation = \u67E5\u8BE2\u6765\u6E90\u8DF3\u8F6C
+popup-searching = \u6B63\u5728\u67E5\u8BE2\u6765\u6E90\u2026
+popup-query-limit = \u8BF7\u8F93\u5165\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u3002
+popup-manual-hint = \u8F93\u5165\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u6309 Enter \u67E5\u8BE2 \xB7 Ctrl/\u2318+Alt+D
+popup-no-sources = \u6CA1\u6709\u542F\u7528\u7684\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528\u672C\u5730\u8BCD\u5178\u6216\u5B9E\u9A8C\u6027\u7FFB\u8BD1\u670D\u52A1\u3002
+popup-sources-summary = \u6765\u6E90 {$completed}/{$total} \xB7 {$count} \u6761\u7ED3\u679C
+popup-fallback-summary = \u5DF2\u8DF3\u8FC7 {$count} \u4E2A\u672A\u547D\u4E2D\u6765\u6E90
+popup-diagnostics = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD
+popup-diagnostics-summary = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD\uFF08{$count} \u4E2A\u5931\u8D25\u6765\u6E90\uFF09
+popup-diagnostics-empty = \u672A\u627E\u5230\u7ED3\u679C\u3002
+popup-diagnostics-error = \u67E5\u8BE2\u672A\u80FD\u5B8C\u6210\u3002
+source-idle = \u5C1A\u672A\u67E5\u8BE2
+source-queued = \u7B49\u5F85\u67E5\u8BE2\u2026
+source-running = \u6B63\u5728\u67E5\u8BE2\u2026
+source-ready = \u5DF2\u5B8C\u6210
+source-empty = \u672A\u627E\u5230\u7ED3\u679C
+source-error = \u67E5\u8BE2\u5931\u8D25
+source-cooldown = \u670D\u52A1\u51B7\u5374\u4E2D
+source-cooldown-seconds = \u670D\u52A1\u51B7\u5374\u4E2D \xB7 {$seconds} \u79D2\u540E\u53EF\u624B\u52A8\u91CD\u8BD5
+source-cooldown-ended = \u51B7\u5374\u5DF2\u7ED3\u675F\uFF0C\u53EF\u624B\u52A8\u91CD\u8BD5\uFF08\u5C1A\u672A\u786E\u8BA4\u6062\u590D\uFF09
+source-cancelled = \u5DF2\u53D6\u6D88
+source-skipped = \u672A\u67E5\u8BE2\uFF08\u524D\u5E8F\u6765\u6E90\u5DF2\u547D\u4E2D\uFF09
+toolbar-title = \u8BCD\u8BD1\u6865
+toolbar-title-enabled = \u8BCD\u8BD1\u6865 \u2713
+toolbar-source = \u9009\u62E9\u67E5\u8BE2\u6765\u6E90
+toolbar-query = \u67E5\u8BE2
+toolbar-query-tooltip = \u624B\u52A8\u8F93\u5165\u6216\u67E5\u8BE2\u9009\u4E2D\u6587\u5B57\uFF08Ctrl/\u2318+Alt+D\uFF09
+toolbar-toggle-tooltip = \u5355\u51FB\u5207\u6362\u67E5\u8BE2\u603B\u5F00\u5173\uFF1B\u53F3\u952E\u6DFB\u52A0\u672C\u5730\u8BCD\u5178\u76EE\u5F55
+toolbar-add-dictionary-tooltip = \u9009\u62E9\u672C\u5730\u8BCD\u5178\u6587\u4EF6\u5939\uFF1B\u5728\u7EBF\u7FFB\u8BD1\u53EF\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528
+settings-title = LexiBridge \xB7 \u8BCD\u8BD1\u6865
+settings-lookup = \u67E5\u8BCD\u65B9\u5F0F
+settings-enabled = \u542F\u7528\u67E5\u8BCD\u4E0E\u7FFB\u8BD1\uFF08\u603B\u5F00\u5173\uFF09
+settings-click-enabled = \u70B9\u51FB\u5355\u8BCD\u540E\u81EA\u52A8\u67E5\u8BE2
+settings-selection-enabled = \u5212\u9009\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u81EA\u52A8\u67E5\u8BE2
+settings-selection-menu = \u5212\u9009\u83DC\u5355
+settings-selection-integrated = \u63D2\u4EF6\u67E5\u8BCD\u4E0E\u6279\u6CE8\u83DC\u5355
+settings-selection-native = Zotero \u81EA\u5E26\u83DC\u5355
+settings-library = \u8BCD\u5178\u5E93
+settings-current-source = \u5F53\u524D\u67E5\u8BE2\u6765\u6E90
+settings-choose-folder = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u5939\u2026
+settings-choose-file = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u2026
+settings-refresh-dictionaries = \u5237\u65B0\u8BCD\u5178\u5217\u8868
+settings-query-display = \u67E5\u8BE2\u4E0E\u663E\u793A
+settings-word-forms = \u539F\u8BCD\u672A\u547D\u4E2D\u65F6\u5C1D\u8BD5\u8BCD\u5F62\u8FD8\u539F
+settings-query-mode = \u67E5\u8BE2\u8303\u56F4
+settings-query-single = \u5F53\u524D\u6765\u6E90
+settings-query-fallback = \u672A\u547D\u4E2D\u65F6\u6309\u987A\u5E8F\u67E5\u5176\u4ED6\u6765\u6E90
+settings-query-all = \u8054\u5408\u67E5\u8BE2\u6240\u6709\u5DF2\u542F\u7528\u6765\u6E90
+settings-display-mode = \u663E\u793A\u65B9\u5F0F
+settings-display-original = \u8BCD\u5178\u539F\u6709\u6392\u7248\uFF08\u6837\u5F0F\u3001\u56FE\u7247\u3001\u5B57\u4F53\u4E0E\u53D1\u97F3\uFF09
+settings-display-text = \u7B80\u6D01\u6587\u5B57\u6392\u7248
+settings-resources = \u5F53\u524D\u8BCD\u5178\u7684\u914D\u5957\u8D44\u6E90
+settings-resource-order = \u5F53\u524D\u8BCD\u5178\u7684\u624B\u52A8 MDD \u987A\u5E8F
+settings-appearance = \u9605\u8BFB\u5916\u89C2\u4E0E\u53D1\u97F3
+settings-theme = \u4E3B\u9898
+settings-theme-original = \u4FDD\u6301\u8BCD\u5178\u539F\u6837
+settings-theme-light = \u6D45\u8272
+settings-theme-dark = \u6DF1\u8272\u9605\u8BFB
+settings-font-size = \u5B57\u53F7
+settings-popup-width = \u5F39\u7A97\u5BBD\u5EA6
+settings-popup-height = \u5F39\u7A97\u6700\u5927\u9AD8\u5EA6
+settings-pronunciation = \u53D1\u97F3\u6309\u94AE\u4F18\u5148\u4F7F\u7528
+settings-pronunciation-first = \u8BCD\u5178\u9996\u4E2A\u53D1\u97F3
+settings-pronunciation-uk = \u82F1\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
+settings-pronunciation-us = \u7F8E\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
+settings-auto-pronounce = \u67E5\u5230\u8BCD\u65F6\u81EA\u52A8\u6717\u8BFB\u9996\u9009\u53D1\u97F3
+settings-recursive = \u626B\u63CF\u5B50\u76EE\u5F55
+settings-translation = \u67E5\u8BE2\u4E0E\u7FFB\u8BD1
+settings-target-language = \u5728\u7EBF\u7FFB\u8BD1\u76EE\u6807\u8BED\u8A00
+settings-smart-routing = \u957F\u53E5\u81EA\u52A8\u4F18\u5148\u5728\u7EBF\u7FFB\u8BD1
+settings-note-mode = \u5199\u5165\u6587\u732E\u7B14\u8BB0\u65B9\u5F0F
+settings-annotation-comment = \u9AD8\u4EAE/\u4E0B\u5212\u7EBF\u9ED8\u8BA4\u9644\u5E26\u91CA\u4E49
+settings-sources = \u67E5\u8BE2\u6765\u6E90\u4E0E\u987A\u5E8F
+settings-source-enable = \u542F\u7528 {$name}
+settings-source-move-up = \u4E0A\u79FB {$name}
+settings-source-move-down = \u4E0B\u79FB {$name}
+settings-dictionary-order = \u8BCD\u5178\u67E5\u8BE2\u987A\u5E8F
+settings-folders = \u8BCD\u5178\u76EE\u5F55
+settings-add-folder = \u6DFB\u52A0\u8BCD\u5178\u76EE\u5F55\u2026
+settings-refresh-folders = \u5237\u65B0\u5168\u90E8\u76EE\u5F55
+settings-vocabulary = \u751F\u8BCD\u8BB0\u5F55
+settings-vocabulary-search = \u641C\u7D22\u5355\u8BCD\u3001\u91CA\u4E49\u6216\u6587\u732E\u2026
+settings-vocabulary-search-label = \u641C\u7D22\u751F\u8BCD\u8BB0\u5F55
+settings-vocabulary-filter = \u6309\u6587\u732E\u7B5B\u9009\u751F\u8BCD
+settings-vocabulary-all = \u5168\u90E8\u6587\u732E
+settings-export-csv = \u5BFC\u51FA CSV\u2026
+settings-export-anki = \u5BFC\u51FA Anki TSV\u2026
+settings-backup = \u8BBE\u7F6E\u8FC1\u79FB
+settings-export-backup = \u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u2026
+settings-import-backup = \u5BFC\u5165\u5907\u4EFD\u2026
+settings-working = \u6B63\u5728\u5904\u7406\u2026
+settings-done = \u64CD\u4F5C\u5B8C\u6210\u3002
+settings-ui-language = \u754C\u9762\u8BED\u8A00
+settings-ui-language-auto = \u8DDF\u968F Zotero\uFF08\u9ED8\u8BA4\uFF09
+settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
+settings-ui-language-en-us = English
+settings-ai = AI \u8BED\u5883\u91CA\u4E49\uFF08BYOK / Ollama\uFF09
+settings-ai-endpoint = \u63A5\u53E3\u5730\u5740
+settings-ai-model = \u6A21\u578B\u540D\u79F0
+settings-ai-use-ollama = \u586B\u5165\u672C\u5730 Ollama
+settings-ai-key = API \u5BC6\u94A5\uFF08\u4EC5\u672C\u673A\u4FDD\u5B58\uFF09
+settings-ai-save-key = \u4FDD\u5B58\u5BC6\u94A5
+settings-ai-clear-key = \u6E05\u9664\u5BC6\u94A5
+settings-ai-key-privacy = API \u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u673A Zotero \u504F\u597D\u4E2D\uFF0C\u7EDD\u4E0D\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\u6587\u4EF6
+source-kind-experimental = \u5B9E\u9A8C\u6027\u7FFB\u8BD1
+source-kind-local = \u672C\u5730
+source-enable-first = \u8BF7\u5148\u542F\u7528\u67E5\u8BE2\u6765\u6E90
+settings-ai-key-status-none = \u5F53\u524D\u72B6\u6001\uFF1A\u672A\u4FDD\u5B58\uFF08\u672C\u5730 Ollama \u53EF\u7559\u7A7A\uFF09\u3002
+settings-ai-key-status-bound = \u5F53\u524D\u72B6\u6001\uFF1A\u5DF2\u5728\u672C\u673A\u4FDD\u5B58 API \u5BC6\u94A5\u3002
+settings-ai-key-status-unbound = \u5F53\u524D\u72B6\u6001\uFF1A\u63A5\u53E3\u5730\u5740\u5DF2\u53D8\u66F4\uFF0C\u5F53\u524D\u63A5\u53E3\u4E0D\u4F1A\u53D1\u9001\u65E7\u5BC6\u94A5\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u6216\u6E05\u9664\u3002
+`,
+    "en-US": `# LexiBridge interface messages
+
+popup-title = LexiBridge
+popup-dialog-label = LexiBridge: {$word}
+popup-close = Close
+popup-close-definition = Close definition
+popup-back = Back
+popup-forward = Forward
+popup-pin = Pin
+popup-unpin = Unpin
+popup-pin-tooltip = Pin popup
+popup-unpin-tooltip = Unpin popup
+popup-query-placeholder = Enter a word, phrase, or short sentence
+popup-query-label = Look up a word, phrase, or short sentence
+popup-query = Look up
+popup-browse = Browse entries
+popup-browse-loading = Loading entries\u2026
+popup-browse-empty = No entries match this prefix. Edit the search and select Browse entries again.
+popup-collect = Save word
+popup-collected = Word saved
+popup-note = Add to note
+popup-note-saved = Added to note
+popup-pronounce = Pronounce
+popup-replay = Replay
+popup-copy = Copy
+popup-copied = Translation copied
+popup-retry = Retry
+popup-sources = Sources
+popup-source-navigation = Jump to a source
+popup-searching = Searching sources\u2026
+popup-query-limit = Enter a query of up to 1,200 characters.
+popup-manual-hint = Enter a word or phrase and press Enter \xB7 Ctrl/\u2318+Alt+D
+popup-no-sources = Enable a local dictionary or an experimental translation service in settings.
+popup-sources-summary = Sources {$completed}/{$total} \xB7 {$count} results
+popup-fallback-summary = Skipped {$count} sources with no results
+popup-diagnostics = Query and resource diagnostics
+popup-diagnostics-summary = Query and resource diagnostics ({$count} sources failed)
+popup-diagnostics-empty = No results found.
+popup-diagnostics-error = The query could not be completed.
+source-idle = Idle
+source-queued = Waiting to search\u2026
+source-running = Searching\u2026
+source-ready = Complete
+source-empty = No results
+source-error = Query failed
+source-cooldown = Cooling down
+source-cooldown-seconds = Cooling down \xB7 retry manually in {$seconds} s
+source-cooldown-ended = Cooldown ended. You can retry manually. Service recovery is unconfirmed.
+source-cancelled = Cancelled
+source-skipped = Skipped after an earlier match
+toolbar-title = LexiBridge
+toolbar-title-enabled = LexiBridge \u2713
+toolbar-source = Select query source
+toolbar-query = Look up
+toolbar-query-tooltip = Type a query or look up selected text (Ctrl/\u2318+Alt+D)
+toolbar-toggle-tooltip = Click to toggle lookup. Right-click to add a local dictionary folder.
+toolbar-add-dictionary-tooltip = Choose a local dictionary folder. Enable online translation in settings.
+settings-title = LexiBridge
+settings-lookup = Lookup behavior
+settings-enabled = Enable lookup and translation
+settings-click-enabled = Look up words on click
+settings-selection-enabled = Look up selected words or phrases
+settings-selection-menu = Selection menu
+settings-selection-integrated = LexiBridge lookup and annotation menu
+settings-selection-native = Zotero menu
+settings-library = Dictionary library
+settings-current-source = Current query source
+settings-choose-folder = Choose dictionary folder\u2026
+settings-choose-file = Choose dictionary file\u2026
+settings-refresh-dictionaries = Refresh dictionaries
+settings-query-display = Query and display
+settings-word-forms = Try word forms when the original spelling has no match
+settings-query-mode = Query scope
+settings-query-single = Current source
+settings-query-fallback = Try other sources in order if there is no match
+settings-query-all = Search all enabled sources
+settings-display-mode = Display mode
+settings-display-original = Original dictionary layout, including styles, images, fonts, and audio
+settings-display-text = Plain text layout
+settings-resources = Resources for the current dictionary
+settings-resource-order = Manual MDD order for the current dictionary
+settings-appearance = Reading appearance and pronunciation
+settings-theme = Theme
+settings-theme-original = Use the dictionary theme
+settings-theme-light = Light
+settings-theme-dark = Dark
+settings-font-size = Font size
+settings-popup-width = Popup width
+settings-popup-height = Maximum popup height
+settings-pronunciation = Preferred pronunciation
+settings-pronunciation-first = First dictionary pronunciation
+settings-pronunciation-uk = British (fall back to the first)
+settings-pronunciation-us = American (fall back to the first)
+settings-auto-pronounce = Play the preferred pronunciation on match
+settings-recursive = Scan subfolders
+settings-translation = Lookup and translation
+settings-target-language = Online translation target language
+settings-smart-routing = Prefer online translation for long sentences
+settings-note-mode = Vocabulary note mode
+settings-annotation-comment = Include definitions in highlights and underlines by default
+settings-sources = Query sources and order
+settings-source-enable = Enable {$name}
+settings-source-move-up = Move {$name} up
+settings-source-move-down = Move {$name} down
+settings-dictionary-order = Dictionary lookup order
+settings-folders = Dictionary folders
+settings-add-folder = Add dictionary folder\u2026
+settings-refresh-folders = Refresh all folders
+settings-vocabulary = Saved vocabulary
+settings-vocabulary-search = Search words, definitions, or titles\u2026
+settings-vocabulary-search-label = Search saved vocabulary
+settings-vocabulary-filter = Filter vocabulary by publication
+settings-vocabulary-all = All publications
+settings-export-csv = Export CSV\u2026
+settings-export-anki = Export Anki TSV\u2026
+settings-backup = Settings migration
+settings-export-backup = Back up settings and vocabulary\u2026
+settings-import-backup = Import backup\u2026
+settings-working = Working\u2026
+settings-done = Done.
+settings-ui-language = Interface language
+settings-ui-language-auto = Follow Zotero (default)
+settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
+settings-ui-language-en-us = English
+settings-ai = AI contextual definitions (BYOK / Ollama)
+settings-ai-endpoint = Endpoint URL
+settings-ai-model = Model name
+settings-ai-use-ollama = Use local Ollama
+settings-ai-key = API key (stored locally)
+settings-ai-save-key = Save API key
+settings-ai-clear-key = Clear API key
+settings-ai-key-privacy = The API key is stored in local Zotero preferences and excluded from settings backups.
+source-kind-experimental = Experimental
+source-kind-local = Local
+source-enable-first = Enable a query source first
+settings-ai-key-status-none = Status: Not saved (optional for local Ollama).
+settings-ai-key-status-bound = Status: API key is saved locally.
+settings-ai-key-status-unbound = Status: Endpoint changed. The saved key will not be sent until you re-save or clear it.
+`
+  });
+
+  // src/i18n.js
+  var UI_LANGUAGES = Object.freeze(["auto", "zh-CN", "en-US"]);
+  function parseFtl(text) {
+    const entries2 = [];
+    for (const line of text.split(/\r?\n/u)) {
+      const match = /^([A-Za-z][\w-]*)[ \t]*=[ \t]*(.*)$/u.exec(line);
+      if (match) entries2.push([match[1], match[2].trimEnd()]);
+    }
+    return Object.fromEntries(entries2);
+  }
+  function resolveUiLocale(prefValue, hostLocale) {
+    if (prefValue === "zh-CN" || prefValue === "en-US") return prefValue;
+    return typeof hostLocale === "string" && /^en/i.test(hostLocale) ? "en-US" : "zh-CN";
+  }
+  var catalogs = Object.fromEntries(Object.entries(I18N_CATALOG).map(([locale, text]) => [locale, parseFtl(text)]));
+  function createI18n(locale) {
+    locale = resolveUiLocale(locale);
+    const messages = catalogs[locale], fallback = catalogs["zh-CN"];
+    return {
+      locale,
+      t(key, vars = {}) {
+        const message = Object.hasOwn(messages, key) ? messages[key] : Object.hasOwn(fallback, key) ? fallback[key] : key;
+        return message.replace(/\{\s*\$([A-Za-z][\w-]*)\s*\}/gu, (placeholder, name) => Object.hasOwn(vars, name) ? String(vars[name]) : placeholder);
+      }
+    };
+  }
+
   // src/render.js
+  var defaultI18n = createI18n("zh-CN");
   var HTML = "http://www.w3.org/1999/xhtml";
   var skip = new Set("script style link meta base iframe frame frameset object embed applet template svg math audio video source track img input button select textarea form noscript audio-wr audio-gbs-liju audio-uss-liju audio-brs-liju audio-br-liju audio-gb-liju audio-ams-liju audio-us-liju audio-n_am-liju".split(" "));
   var safe = new Set("div p span br hr b i em strong u s small sub sup ul ol li dl dt dd blockquote table tbody thead tfoot tr th td ruby rt rp h1 h2 h3 h4 h5 h6".split(" "));
@@ -8473,7 +8925,8 @@
     }
     return fragment;
   }
-  function createCard(doc, x, y, word, close, { positionState } = {}) {
+  function createCard(doc, x, y, word, close, { positionState, onResizeEnd, i18n } = {}) {
+    const { t } = i18n || defaultI18n;
     const win = doc.defaultView;
     const host = element(doc, "div");
     host.setAttribute("data-local-mdx-popup", "true");
@@ -8484,15 +8937,17 @@
     const card = element(doc, "div");
     card.className = "card";
     card.setAttribute("role", "dialog");
-    card.setAttribute("aria-label", "\u8BCD\u8BD1\u6865\uFF1A" + word);
+    card.setAttribute("aria-label", t("popup-dialog-label", { word }));
     const header = element(doc, "header");
-    header.append(element(doc, "h2", "\u8BCD\u8BD1\u6865"));
+    header.append(element(doc, "h2", t("popup-title")));
     const button = element(doc, "button", "\xD7");
     button.type = "button";
-    button.setAttribute("aria-label", "\u5173\u95ED\u91CA\u4E49");
+    button.className = "header-close";
+    button.setAttribute("aria-label", t("popup-close-definition"));
+    button.setAttribute("title", t("popup-close"));
     button.addEventListener("click", close);
     header.append(button);
-    const body = element(doc, "div", "\u6B63\u5728\u67E5\u8BE2\u6765\u6E90\u2026");
+    const body = element(doc, "div", t("popup-searching"));
     body.className = "body";
     body.setAttribute("aria-live", "polite");
     const setState = (state) => {
@@ -8506,8 +8961,8 @@
     const choice = element(doc, "div");
     choice.className = "dictionary-choice";
     const selector = element(doc, "select");
-    selector.setAttribute("aria-label", "\u9009\u62E9\u67E5\u8BE2\u6765\u6E90");
-    const choiceLabel = element(doc, "span", "\u6765\u6E90");
+    selector.setAttribute("aria-label", t("toolbar-source"));
+    const choiceLabel = element(doc, "span", t("popup-sources"));
     choiceLabel.className = "dictionary-label";
     choice.append(choiceLabel, selector);
     const queries = element(doc, "div");
@@ -8516,10 +8971,19 @@
     const selectionTools = element(doc, "div");
     selectionTools.className = "selection-tools";
     selectionTools.hidden = true;
-    card.append(header, selectionTools, choice, queries, body, footer);
+    const sourcePills = element(doc, "div");
+    sourcePills.className = "source-pills";
+    sourcePills.setAttribute("role", "navigation");
+    sourcePills.setAttribute("aria-label", t("popup-source-navigation"));
+    sourcePills.hidden = true;
+    const resizeHandle = element(doc, "div");
+    resizeHandle.className = "resize-handle";
+    resizeHandle.setAttribute("data-mdx-resize", "true");
+    resizeHandle.setAttribute("aria-hidden", "true");
+    card.append(header, selectionTools, choice, queries, sourcePills, body, footer, resizeHandle);
     root.append(style, card);
     doc.body.append(host);
-    const placement = createPopupPosition({ host, header, win, x, y, state: positionState });
+    const placement = createPopupPosition({ host, header, win, x, y, state: positionState, resizeHandle, resizeTarget: card, onResizeEnd });
     let cleaned = false;
     const cleanups = /* @__PURE__ */ new Set();
     const runCleanup = (fn) => {
@@ -8545,6 +9009,10 @@
     addCleanup(() => win.removeEventListener("unload", cleanup));
     return {
       host,
+      header,
+      closeButton: button,
+      sourcePills,
+      resizeHandle,
       body,
       footer,
       selector,
@@ -8561,105 +9029,143 @@
   }
 
   // src/query-controls.js
+  var defaultI18n2 = createI18n("zh-CN");
   function shouldShowQueryDiagnostics(group) {
     return !!group && ["empty", "error", "cooldown"].includes(group.status);
   }
-  function queryControls(doc, current2, { query, history: history2, onQuery, onHistory, onPin, onCollect, onNote, onBrowse }) {
+  function sourceShortName(source) {
+    const raw = String(source?.name || source?.id || "").replace(/（[^）]*实验性[^）]*）/g, "").trim() || String(source?.name || source?.id || "");
+    return raw.length > 16 ? raw.slice(0, 15) + "\u2026" : raw;
+  }
+  function queryControls(doc, current2, { query, history: history2, onQuery, onHistory, onPin, onCollect, onNote, onBrowse, i18n }) {
+    const { t } = i18n || defaultI18n2;
     const root = current2.host.shadowRoot, card = root.querySelector(".card");
+    const header = current2.header || card.children?.find?.((node) => node.tagName?.toLowerCase() === "header") || root.querySelector("header");
+    const closeButton = current2.closeButton || header?.children?.find?.((node) => node.tagName?.toLowerCase() === "button");
     const form = element(doc, "form");
     form.className = "query-form";
     const input = element(doc, "input");
     input.type = "search";
-    input.value = query.candidates.length ? query.translationText ?? query.text : "";
-    input.maxLength = 256;
-    input.placeholder = "\u8F93\u5165\u5355\u8BCD\u6216\u8BCD\u7EC4";
-    input.setAttribute("aria-label", "\u67E5\u8BE2\u5355\u8BCD\u6216\u8BCD\u7EC4");
+    input.value = query.translationText || (query.candidates.length ? query.text : "");
+    input.maxLength = 1200;
+    input.placeholder = t("popup-query-placeholder");
+    input.setAttribute("aria-label", t("popup-query-label"));
     input.spellcheck = false;
-    const field = element(doc, "label");
-    field.className = "query-field";
-    const label = element(doc, "span", "\u67E5\u8BE2\u5355\u8BCD\u6216\u8BCD\u7EC4");
-    label.className = "query-label";
-    field.append(label, input);
-    const submit = element(doc, "button", "\u67E5\u8BE2");
+    const submit = element(doc, "button", t("popup-query"));
     submit.type = "submit";
-    form.append(field, submit);
+    submit.className = "query-submit";
+    form.append(input, submit);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (input.value.trim()) onQuery(input.value);
     });
     const tools = element(doc, "div");
     tools.className = "query-actions";
-    const navigation = element(doc, "div");
-    navigation.className = "query-navigation";
     const saved = element(doc, "div");
     saved.className = "action-group";
     const audio = element(doc, "div");
     audio.className = "action-group";
     tools.append(saved, audio);
-    const action = (parent, label2, handler, disabled = false) => {
-      const button = element(doc, "button", label2);
+    const action = (parent, label, handler, disabled = false) => {
+      const button = element(doc, "button", label);
       button.type = "button";
       button.disabled = disabled;
       button.addEventListener("click", handler);
       parent.append(button);
       return button;
     };
-    action(navigation, "\u8FD4\u56DE", () => onHistory(-1), !history2.canBack);
-    action(navigation, "\u524D\u8FDB", () => onHistory(1), !history2.canForward);
-    if (onBrowse) action(navigation, "\u6D4F\u89C8\u8BCD\u76EE", () => onBrowse(input.value));
-    const pin = action(navigation, current2.pinned ? "\u53D6\u6D88\u56FA\u5B9A" : "\u56FA\u5B9A", () => {
+    const headerButton = (label, accessibleName, handler, disabled = false) => {
+      const button = element(doc, "button", label);
+      button.type = "button";
+      button.disabled = disabled;
+      button.className = "header-action";
+      if (accessibleName) {
+        button.setAttribute("aria-label", accessibleName);
+        button.setAttribute("title", accessibleName);
+      }
+      button.addEventListener("click", handler);
+      if (header && closeButton) header.insertBefore(button, closeButton);
+      else header?.append(button);
+      return button;
+    };
+    headerButton("\u2190", t("popup-back"), () => onHistory(-1), !history2.canBack);
+    headerButton("\u2192", t("popup-forward"), () => onHistory(1), !history2.canForward);
+    const pin = headerButton(current2.pinned ? t("popup-unpin") : t("popup-pin"), "", () => {
       current2.pinned = !current2.pinned;
-      pin.textContent = current2.pinned ? "\u53D6\u6D88\u56FA\u5B9A" : "\u56FA\u5B9A";
+      pin.textContent = current2.pinned ? t("popup-unpin") : t("popup-pin");
       pin.setAttribute("aria-pressed", String(current2.pinned));
+      pin.setAttribute("title", current2.pinned ? t("popup-unpin-tooltip") : t("popup-pin-tooltip"));
       onPin?.(current2.pinned);
     });
-    pin.className = "pin-action";
+    pin.className = "header-pin";
     pin.setAttribute("aria-pressed", String(current2.pinned));
-    if (onCollect) current2.collectButton = action(saved, "\u6536\u85CF", onCollect, true);
-    if (onNote) current2.noteButton = action(saved, "\u5199\u5165\u7B14\u8BB0", onNote, true);
-    current2.audioButton = action(audio, "\u53D1\u97F3", () => current2.playPreferred?.(), true);
-    current2.replayButton = action(audio, "\u91CD\u64AD", () => current2.replay?.(), true);
+    pin.setAttribute("title", current2.pinned ? t("popup-unpin-tooltip") : t("popup-pin-tooltip"));
+    if (onBrowse) {
+      const browse = action(form, t("popup-browse"), () => onBrowse(input.value));
+      browse.className = "browse-action";
+    }
+    if (onCollect) current2.collectButton = action(saved, t("popup-collect"), onCollect, true);
+    if (onNote) current2.noteButton = action(saved, t("popup-note"), onNote, true);
+    current2.audioButton = action(audio, t("popup-pronounce"), () => current2.playPreferred?.(), true);
+    current2.replayButton = action(audio, t("popup-replay"), () => current2.replay?.(), true);
     const details = element(doc, "details");
     details.className = "query-diagnostics";
     details.hidden = true;
-    const summary = element(doc, "summary", "\u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD");
+    const summary = element(doc, "summary", t("popup-diagnostics"));
     const diagnosticText = element(doc, "pre");
     details.append(summary, diagnosticText);
     current2.setDiagnostics = (failures) => {
       const entries2 = (failures || []).filter((item) => shouldShowQueryDiagnostics(item.group));
       details.hidden = entries2.length === 0;
-      summary.textContent = `\u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD\uFF08${entries2.length} \u4E2A\u5931\u8D25\u6765\u6E90\uFF09`;
+      summary.textContent = t("popup-diagnostics-summary", { count: entries2.length });
       diagnosticText.textContent = entries2.map(({ name, group, text }) => `${name} \xB7 ${group.status}
-${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "\u67E5\u8BE2\u672A\u80FD\u5B8C\u6210\u3002")}`).join("\n\n");
+${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-diagnostics-error"))}`).join("\n\n");
     };
     card.insertBefore(form, current2.selectionTools);
-    card.insertBefore(navigation, current2.selectionTools);
     card.insertBefore(tools, current2.footer);
     card.insertBefore(details, current2.footer);
     current2.queryInput = input;
   }
 
   // src/selection-query.js
-  var MAX_TEXT = 256;
-  var MAX_WORDS = 16;
+  var MAX_LOCAL_TEXT = 256;
+  var MAX_LOCAL_WORDS = 16;
+  var MAX_TRANSLATION_TEXT = 1200;
+  var SENTENCE_PUNCTUATION = /[.?!。？！；;]/u;
+  function classifyQuery(query) {
+    if (query.candidates?.length === 0) return "sentence";
+    const text = (query.translationText ?? query.text ?? query.candidates?.[0] ?? "").trim();
+    const words = text.split(/\s+/u).length;
+    const punctuation = SENTENCE_PUNCTUATION.test(text);
+    if (words === 1 && !punctuation) return "word";
+    if (words > 4 || words >= 3 && punctuation) return "sentence";
+    return "phrase";
+  }
+  var withinLocalLimit = (text) => text.length <= MAX_LOCAL_TEXT && text.split(/\s+/u).length <= MAX_LOCAL_WORDS;
   function tidy(value) {
     return value.replace(/[\u200b\ufeff]/g, "").replace(/’/g, "'").replace(/[\u2010\u2011]/g, "-").replace(/\s+/g, " ").trim().replace(/^[\s"'“”‘’()\[\]{},.;:!?]+|[\s"'“”‘’()\[\]{},.;:!?]+$/gu, "").trim();
   }
   function queryFromText(value, source = "click") {
     if (typeof value !== "string" || value.length > 4096) return null;
     const translationText = value.normalize("NFC").replace(/[\u00ad\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
-    if (!translationText || translationText.length > MAX_TEXT || translationText.split(/\s+/).length > MAX_WORDS) return null;
+    if (!translationText || translationText.length > MAX_TRANSLATION_TEXT || translationText.includes("\0")) return null;
+    const result = (text, candidates2) => {
+      const query = { text, candidates: candidates2, translationText, source };
+      return { ...query, kind: classifyQuery(query) };
+    };
+    const onlineOnly = () => result(translationText, []);
+    if (!withinLocalLimit(translationText)) return onlineOnly();
     if (source === "entry") {
       const text = value.normalize("NFC").trim();
-      return text && text.length <= MAX_TEXT ? { text, candidates: [text], translationText, source } : null;
+      return withinLocalLimit(text) && new RegExp("\\p{L}", "u").test(text) ? result(text, [text]) : onlineOnly();
     }
     const raw = value.normalize("NFKC").replace(/[\u2010\u2011]/g, "-").replace(/([\p{L}\p{M}\p{N}])[\t ]*\r?\n[\t ]*-\s*(?=[\p{L}\p{M}\p{N}])/gu, "$1-\n");
     const preserved = tidy(raw.replace(/\u00ad/g, "-").replace(/([\p{L}\p{M}\p{N}])-\s+(?=[\p{L}\p{M}\p{N}])/gu, "$1-"));
-    if (!preserved || preserved.length > MAX_TEXT || !new RegExp("\\p{L}", "u").test(preserved) || preserved.split(/\s+/).length > MAX_WORDS) return null;
+    if (!withinLocalLimit(preserved) || !new RegExp("\\p{L}", "u").test(preserved)) return onlineOnly();
     const lineJoined = tidy(raw.replace(/\u00ad\s*/g, "").replace(/([\p{L}\p{M}\p{N}])-\s+(?=[\p{L}\p{M}\p{N}])/gu, "$1"));
     const joined = preserved.replace(/([\p{L}\p{M}\p{N}])-(?=[\p{L}\p{M}\p{N}])/gu, "$1");
-    const candidates = [...new Set([preserved, lineJoined, joined].filter(Boolean))];
-    return { text: preserved, candidates, translationText, source };
+    const candidates = [...new Set([preserved, lineJoined, joined].filter((text) => withinLocalLimit(text) && new RegExp("\\p{L}", "u").test(text)))];
+    return result(preserved, candidates);
   }
 
   // src/appearance-settings.js
@@ -8685,10 +9191,16 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
   .dictionary-settings .settings-section[open] > summary { margin-bottom:16px; }
   .dictionary-settings .settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; }
   .dictionary-settings .settings-field { display:flex; flex-direction:column; align-items:stretch; gap:6px; min-width:0; font-size:13px; }
+  .dictionary-settings .settings-field-wide { grid-column:1 / -1; }
   .dictionary-settings .settings-field small { font-size:12px; color:var(--muted); }
   .dictionary-settings .settings-toggle { display:flex; align-items:flex-start; gap:10px; margin:12px 0; }
   .dictionary-settings input[type="checkbox"] { accent-color:var(--blue); width:16px; height:16px; margin:4px 0 0; flex:0 0 auto; }
-  .dictionary-settings select, .dictionary-settings input[type="number"] { width:100%; max-width:100%; min-width:0; height:36px; padding:6px 9px; color:var(--ink); background:var(--surface); border:1px solid var(--control-border); border-radius:8px; font:13px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; }
+  .dictionary-settings select, .dictionary-settings input[type="number"], .dictionary-settings input[type="search"], .dictionary-settings input[type="text"], .dictionary-settings input[type="url"], .dictionary-settings input[type="password"] { width:100%; max-width:100%; min-width:0; height:36px; padding:6px 9px; color:var(--ink); background:var(--surface); border:1px solid var(--control-border); border-radius:8px; font:13px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; }
+  .dictionary-settings input[type="search"]::placeholder, .dictionary-settings input[type="text"]::placeholder, .dictionary-settings input[type="url"]::placeholder, .dictionary-settings input[type="password"]::placeholder { color:var(--muted); opacity:1; }
+  .dictionary-settings input[aria-invalid="true"] { border-color:var(--error); }
+  .dictionary-settings .ai-key-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .dictionary-settings .ai-key-controls input[type="password"] { flex:1 1 220px; }
+  .dictionary-settings .vocabulary-filters { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:10px; margin:0 0 12px; }
   .dictionary-settings button { min-height:34px; padding:6px 11px; color:var(--ink); background:var(--surface); border:1px solid var(--control-border); border-radius:8px; font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; white-space:nowrap; cursor:pointer; transition:background-color 120ms, border-color 120ms; }
   .dictionary-settings button:hover:not(:disabled) { background:var(--hover); border-color:var(--muted); }
   .dictionary-settings button:active:not(:disabled) { transform:translateY(1px); }
@@ -8714,6 +9226,7 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
   .dictionary-settings .settings-danger { color:var(--error); }
   @media(max-width:600px) {
     .dictionary-settings .settings-grid { grid-template-columns:minmax(0,1fr); gap:14px; }
+    .dictionary-settings .vocabulary-filters { grid-template-columns:minmax(0,1fr); }
     .dictionary-settings h2 { font-size:21px; }
     .dictionary-settings .settings-row { gap:8px; flex-wrap:wrap; }
     .dictionary-settings .settings-row-main { flex-basis:100%; }
@@ -8744,8 +9257,46 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     });
   }
 
+  // src/ai-translate.js
+  var CONTROL = new RegExp("\\p{Cc}", "u");
+  function validateAiEndpoint(raw) {
+    if (raw === "") return true;
+    if (typeof raw !== "string" || raw.length > 512 || /[\s\p{Cc}\\]/u.test(raw)) return false;
+    const authority = /^https?:\/\/([^/?#]+)/i.exec(raw)?.[1];
+    if (!authority || authority.includes("@")) return false;
+    try {
+      const url = new URL(raw);
+      if (!url.hostname || url.username || url.password) return false;
+      return url.protocol === "https:" || url.protocol === "http:" && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(authority);
+    } catch {
+      return false;
+    }
+  }
+  function validateAiModel(model) {
+    return typeof model === "string" && model.length <= 128 && !CONTROL.test(model);
+  }
+
   // src/preferences-panel.js
-  function mountEnhancements(win, { get, set, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries: dictionaries2, onOrder, onFolders, onRemoveFolder, folders: folders2, onRefresh, sources, onSources }) {
+  var DEFAULT_OLLAMA_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions";
+  var CONTROL_CHARS = new RegExp("\\p{Cc}", "u");
+  function setLabelText(control, text) {
+    const label = control?.closest?.("label");
+    if (!label?.childNodes) return;
+    for (const node of [...label.childNodes]) {
+      if (node.nodeType === 3 && node.nodeValue?.trim()) {
+        node.nodeValue = text;
+        return;
+      }
+    }
+  }
+  function setOptionTexts(select, entries2) {
+    if (!select?.querySelectorAll) return;
+    for (const [value, text] of entries2) {
+      const option = [...select.querySelectorAll("option")].find((item) => item.value === value);
+      if (option) option.textContent = text;
+    }
+  }
+  function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries: dictionaries2, onOrder, onFolders, onRemoveFolder, folders: folders2, onRefresh, sources, onSources, i18n, hostLocale }) {
     const doc = win.document, host = doc.getElementById("local-mdx-enhancements");
     if (!host) return () => {
     };
@@ -8758,20 +9309,37 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       container.prepend(style);
     }
     host.replaceChildren();
+    const resolveI18n = () => {
+      if (typeof i18n === "function") return i18n();
+      const pref = get("uiLanguage");
+      if (i18n && pref !== "zh-CN" && pref !== "en-US") return i18n;
+      return createI18n(resolveUiLocale(pref, hostLocale));
+    };
+    let ui = resolveI18n();
+    const textOf = (value, current2 = ui) => typeof value === "function" ? value(current2) : value;
+    const localizers = [];
+    const registerLocalizer = (fn) => {
+      localizers.push(fn);
+      fn(ui);
+    };
     const status = element(doc, "p");
     status.setAttribute("role", "status");
     const fields = /* @__PURE__ */ new Map();
     const button = (parent, label, action) => {
-      const node = element(doc, "button", label);
+      const node = element(doc, "button", textOf(label));
       node.type = "button";
+      if (typeof label === "function") registerLocalizer((current2) => {
+        node.textContent = label(current2);
+      });
       node.addEventListener("click", async () => {
+        const active = resolveI18n();
         const disabled = node.disabled;
         node.disabled = true;
         status.className = "";
-        status.textContent = "\u6B63\u5728\u5904\u7406\u2026";
+        status.textContent = active.t("settings-working");
         try {
           await action();
-          status.textContent = "\u64CD\u4F5C\u5B8C\u6210\u3002";
+          status.textContent = resolveI18n().t("settings-done");
           refresh();
         } catch (error) {
           status.className = "settings-danger";
@@ -8786,7 +9354,11 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     const section = (label, collapsed = false) => {
       const node = element(doc, collapsed ? "details" : "section");
       node.className = "settings-section";
-      node.append(element(doc, collapsed ? "summary" : "h3", label));
+      const heading = element(doc, collapsed ? "summary" : "h3", textOf(label));
+      if (typeof label === "function") registerLocalizer((current2) => {
+        heading.textContent = label(current2);
+      });
+      node.append(heading);
       host.append(node);
       return node;
     };
@@ -8796,29 +9368,58 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       parent.append(row);
       return row;
     };
-    const appearance = section("\u9605\u8BFB\u5916\u89C2\u4E0E\u53D1\u97F3");
+    const localizedText = (tag, resolver, className) => {
+      const node = element(doc, tag, resolver(ui));
+      if (className) node.className = className;
+      registerLocalizer((current2) => {
+        node.textContent = resolver(current2);
+      });
+      return node;
+    };
+    const appearance = section((current2) => current2.t("settings-appearance"));
     const grid = element(doc, "div");
     grid.className = "settings-grid";
     appearance.append(grid);
-    const field = (label, key, input, fallback, helper) => {
+    const field = (label, key, input, fallback, helper, parent = grid) => {
       const row = element(doc, "label");
       row.className = "settings-field";
-      row.append(element(doc, "span", label), input);
-      if (helper) row.append(element(doc, "small", helper));
+      const labelNode = element(doc, "span", textOf(label));
+      if (typeof label === "function") registerLocalizer((current2) => {
+        labelNode.textContent = label(current2);
+      });
+      row.append(labelNode, input);
+      if (helper) {
+        const helperNode = element(doc, "small", textOf(helper));
+        if (typeof helper === "function") registerLocalizer((current2) => {
+          helperNode.textContent = helper(current2);
+        });
+        row.append(helperNode);
+      }
       input.dataset.setting = key;
       fields.set(key, { input, fallback });
-      grid.append(row);
+      parent.append(row);
+      return row;
     };
-    const select = (label, key, options) => {
+    const select = (label, key, options, { parent = grid, boolean = false, helper, onChange } = {}) => {
       const input = element(doc, "select");
-      for (const [value, text] of options) {
-        const option = element(doc, "option", text);
+      const optionNodes = options.map(([value, text]) => {
+        const option = element(doc, "option", textOf(text));
         option.value = value;
         input.append(option);
+        return [option, text];
+      });
+      if (optionNodes.some(([, text]) => typeof text === "function")) {
+        registerLocalizer((current2) => {
+          for (const [option, text] of optionNodes) if (typeof text === "function") option.textContent = text(current2);
+        });
       }
       input.value = String(get(key) ?? options[0][0]);
-      input.addEventListener("change", () => set(key, key === "recursive" ? input.value === "true" : input.value));
-      field(label, key, input, options[0][0]);
+      input.addEventListener("change", () => {
+        set(key, boolean ? input.value === "true" : input.value);
+        onChange?.(input.value);
+      });
+      field(label, key, input, options[0][0], helper, parent);
+      return input;
     };
     const number = (label, key, fallback, min, max) => {
       const input = element(doc, "input");
@@ -8834,49 +9435,295 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       });
       field(label, key, input, fallback, `${min}-${max} px`);
     };
-    select("\u4E3B\u9898", "theme", [["original", "\u4FDD\u6301\u8BCD\u5178\u539F\u6837"], ["light", "\u6D45\u8272"], ["dark", "\u6DF1\u8272\u9605\u8BFB"]]);
-    number("\u5B57\u53F7", "fontSize", 16, 12, 28);
-    number("\u5F39\u7A97\u5BBD\u5EA6", "popupWidth", 540, 320, 1e3);
-    number("\u5F39\u7A97\u6700\u5927\u9AD8\u5EA6", "popupHeight", 580, 240, 1e3);
-    select("\u53D1\u97F3\u6309\u94AE\u4F18\u5148\u4F7F\u7528", "pronunciation", [["first", "\u8BCD\u5178\u9996\u4E2A\u53D1\u97F3"], ["uk", "\u82F1\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09"], ["us", "\u7F8E\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09"]]);
-    select("\u626B\u63CF\u5B50\u76EE\u5F55", "recursive", [["false", "\u53EA\u626B\u63CF\u5F53\u524D\u5C42"], ["true", "\u9012\u5F52\u626B\u63CF\uFF08\u6700\u591A 8 \u5C42\uFF09"]]);
-    const resourcesSection = section("\u5F53\u524D\u8BCD\u5178\u7684\u624B\u52A8 MDD \u987A\u5E8F", true);
+    select((current2) => current2.t("settings-ui-language"), "uiLanguage", [
+      ["auto", (current2) => current2.t("settings-ui-language-auto")],
+      ["zh-CN", (current2) => current2.t("settings-ui-language-zh-cn")],
+      ["en-US", (current2) => current2.t("settings-ui-language-en-us")]
+    ], { onChange: () => refresh() });
+    select((current2) => current2.t("settings-theme"), "theme", [
+      ["original", (current2) => current2.t("settings-theme-original")],
+      ["light", (current2) => current2.t("settings-theme-light")],
+      ["dark", (current2) => current2.t("settings-theme-dark")]
+    ]);
+    number((current2) => current2.t("settings-font-size"), "fontSize", 16, 12, 28);
+    number((current2) => current2.t("settings-popup-width"), "popupWidth", 540, 320, 1e3);
+    number((current2) => current2.t("settings-popup-height"), "popupHeight", 580, 240, 1e3);
+    select((current2) => current2.t("settings-pronunciation"), "pronunciation", [
+      ["first", (current2) => current2.t("settings-pronunciation-first")],
+      ["uk", (current2) => current2.t("settings-pronunciation-uk")],
+      ["us", (current2) => current2.t("settings-pronunciation-us")]
+    ]);
+    select((current2) => current2.t("settings-auto-pronounce"), "autoPronounce", [
+      ["false", (current2) => current2.locale === "en-US" ? "Off (play manually)" : "\u5173\u95ED\uFF08\u624B\u52A8\u70B9\u51FB\u53D1\u97F3\uFF09"],
+      ["true", (current2) => current2.locale === "en-US" ? "On (play preferred pronunciation automatically)" : "\u5F00\u542F\uFF08\u81EA\u52A8\u6717\u8BFB\u9996\u9009\u53D1\u97F3\uFF09"]
+    ], { boolean: true });
+    select((current2) => current2.t("settings-recursive"), "recursive", [
+      ["false", (current2) => current2.locale === "en-US" ? "Current folder only" : "\u53EA\u626B\u63CF\u5F53\u524D\u5C42"],
+      ["true", (current2) => current2.locale === "en-US" ? "Recursive (up to 8 levels)" : "\u9012\u5F52\u626B\u63CF\uFF08\u6700\u591A 8 \u5C42\uFF09"]
+    ], { boolean: true });
+    const translation = section((current2) => current2.t("settings-translation"));
+    const translationGrid = element(doc, "div");
+    translationGrid.className = "settings-grid";
+    translation.append(translationGrid);
+    select((current2) => current2.t("settings-target-language"), "targetLanguage", [
+      ["zh-CN", "\u7B80\u4F53\u4E2D\u6587 (zh-CN)"],
+      ["zh-TW", "\u7E41\u9AD4\u4E2D\u6587 (zh-TW)"],
+      ["en", "English (en)"],
+      ["ja", "\u65E5\u672C\u8A9E (ja)"],
+      ["ko", "\uD55C\uAD6D\uC5B4 (ko)"],
+      ["fr", "Fran\xE7ais (fr)"],
+      ["de", "Deutsch (de)"]
+    ], { parent: translationGrid });
+    select((current2) => current2.t("settings-smart-routing"), "smartRouting", [
+      ["true", (current2) => current2.locale === "en-US" ? "On (prefer online sources for long sentences)" : "\u5F00\u542F\uFF08\u957F\u53E5\u4F18\u5148\u5728\u7EBF\u6765\u6E90\uFF09"],
+      ["false", (current2) => current2.locale === "en-US" ? "Off (follow source order)" : "\u5173\u95ED\uFF08\u6309\u6765\u6E90\u987A\u5E8F\u67E5\u8BE2\uFF09"]
+    ], {
+      parent: translationGrid,
+      boolean: true,
+      helper: (current2) => current2.locale === "en-US" ? "Uses enabled online sources only" : "\u4EC5\u4F7F\u7528\u5DF2\u542F\u7528\u7684\u5728\u7EBF\u6765\u6E90"
+    });
+    select((current2) => current2.t("settings-note-mode"), "noteMergeMode", [
+      ["merge", (current2) => current2.locale === "en-US" ? "Merge into one vocabulary note per item (recommended)" : "\u6309\u6587\u732E\u5408\u5E76\u5230\u540C\u4E00\u751F\u8BCD\u7B14\u8BB0\uFF08\u63A8\u8350\uFF09"],
+      ["separate", (current2) => current2.locale === "en-US" ? "Create a new note each time" : "\u6BCF\u6B21\u65B0\u5EFA\u72EC\u7ACB\u7B14\u8BB0"]
+    ], { parent: translationGrid });
+    select((current2) => current2.t("settings-annotation-comment"), "annotationIncludeComment", [
+      ["false", (current2) => current2.locale === "en-US" ? "Off (save annotation only)" : "\u5173\u95ED\uFF08\u4EC5\u4FDD\u5B58\u7EAF\u6279\u6CE8\uFF09"],
+      ["true", (current2) => current2.locale === "en-US" ? "On (save definition or translation as comment)" : "\u5F00\u542F\uFF08\u5C06\u91CA\u4E49/\u8BD1\u6587\u5199\u5165\u6279\u6CE8\u8BC4\u8BBA\uFF09"]
+    ], { parent: translationGrid, boolean: true });
+    const aiSection = section((current2) => current2.t("settings-ai"));
+    const aiGrid = element(doc, "div");
+    aiGrid.className = "settings-grid";
+    aiSection.append(aiGrid);
+    const endpointInput = element(doc, "input");
+    endpointInput.type = "url";
+    endpointInput.setAttribute("type", "url");
+    endpointInput.placeholder = DEFAULT_OLLAMA_ENDPOINT;
+    endpointInput.spellcheck = false;
+    endpointInput.addEventListener("change", () => {
+      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const value = endpointInput.value.trim();
+      if (!validateAiEndpoint(value)) {
+        endpointInput.setAttribute("aria-invalid", "true");
+        status.className = "settings-danger";
+        status.textContent = isEn ? "Invalid AI endpoint URL. Use https:// or a local loopback address (http://localhost, http://127.0.0.1, or http://[::1]) without embedded credentials." : "AI \u63A5\u53E3\u5730\u5740\u65E0\u6548\uFF1A\u4EC5\u652F\u6301 https:// \u6216\u672C\u673A\u5730\u5740\uFF08http://localhost / http://127.0.0.1 / http://[::1]\uFF09\uFF0C\u4E14\u4E0D\u80FD\u5305\u542B\u7528\u6237\u540D\u6216\u5BC6\u7801\u3002";
+        return;
+      }
+      endpointInput.removeAttribute?.("aria-invalid");
+      endpointInput.value = value;
+      status.className = "";
+      status.textContent = "";
+      set("aiEndpoint", value);
+      syncSecretState(active);
+    });
+    const endpointRow = field((current2) => current2.t("settings-ai-endpoint"), "aiEndpoint", endpointInput, "", void 0, aiGrid);
+    endpointRow.classList?.add?.("settings-field-wide");
+    const modelInput = element(doc, "input");
+    modelInput.type = "text";
+    modelInput.setAttribute("type", "text");
+    modelInput.placeholder = "qwen2.5:7b / gpt-4o-mini / deepseek-chat";
+    modelInput.maxLength = 128;
+    modelInput.spellcheck = false;
+    modelInput.addEventListener("change", () => {
+      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const value = modelInput.value.trim();
+      if (!validateAiModel(value)) {
+        modelInput.setAttribute("aria-invalid", "true");
+        status.className = "settings-danger";
+        status.textContent = isEn ? "Invalid AI model name. Use up to 128 characters without control characters." : "AI \u6A21\u578B\u540D\u79F0\u65E0\u6548\uFF1A\u6700\u591A 128 \u4E2A\u5B57\u7B26\uFF0C\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002";
+        return;
+      }
+      modelInput.removeAttribute?.("aria-invalid");
+      modelInput.value = value;
+      status.className = "";
+      status.textContent = "";
+      set("aiModel", value);
+    });
+    field((current2) => current2.t("settings-ai-model"), "aiModel", modelInput, "", void 0, aiGrid);
+    const aiPresetActions = actionRow(aiSection);
+    const ollamaButton = localizedText("button", (current2) => current2.t("settings-ai-use-ollama"));
+    ollamaButton.type = "button";
+    ollamaButton.setAttribute("data-ai-preset", "ollama");
+    ollamaButton.addEventListener("click", () => {
+      const active = resolveI18n(), isEn = active.locale === "en-US";
+      endpointInput.value = DEFAULT_OLLAMA_ENDPOINT;
+      endpointInput.removeAttribute?.("aria-invalid");
+      set("aiEndpoint", DEFAULT_OLLAMA_ENDPOINT);
+      syncSecretState(active);
+      status.className = "";
+      status.textContent = isEn ? "Filled the local Ollama endpoint URL. Enter a model name." : "\u5DF2\u586B\u5165\u672C\u5730 Ollama \u63A5\u53E3\u5730\u5740\uFF0C\u8BF7\u586B\u5199\u6A21\u578B\u540D\u79F0\u3002";
+      modelInput.focus?.();
+    });
+    aiPresetActions.append(ollamaButton);
+    const keyField = element(doc, "div");
+    keyField.className = "settings-field";
+    const keyLabel = localizedText("label", (current2) => current2.t("settings-ai-key"));
+    const keyControls = element(doc, "div");
+    keyControls.className = "ai-key-controls";
+    const keyInput = element(doc, "input");
+    keyInput.type = "password";
+    keyInput.setAttribute("type", "password");
+    keyInput.setAttribute("data-ai-api-key", "");
+    keyInput.dataset.aiApiKey = "";
+    keyInput.autocomplete = "off";
+    keyInput.spellcheck = false;
+    registerLocalizer((current2) => {
+      keyInput.setAttribute("aria-label", current2.t("settings-ai-key"));
+    });
+    const saveKeyButton = localizedText("button", (current2) => current2.t("settings-ai-save-key"));
+    saveKeyButton.type = "button";
+    saveKeyButton.setAttribute("data-ai-save-key", "");
+    const clearKeyButton = localizedText("button", (current2) => current2.t("settings-ai-clear-key"));
+    clearKeyButton.type = "button";
+    clearKeyButton.setAttribute("data-ai-clear-key", "");
+    const keyStatus = element(doc, "small");
+    keyStatus.setAttribute("data-ai-key-status", "");
+    const keyPrivacy = localizedText("p", (current2) => current2.t("settings-ai-key-privacy"), "settings-help");
+    const hasSavedSecret = () => {
+      try {
+        const current2 = getSecret?.("aiApiKey");
+        return typeof current2 === "string" && current2.trim().length > 0;
+      } catch {
+        return false;
+      }
+    };
+    const syncSecretState = (active = ui) => {
+      const state = getSecretState?.("aiApiKey") ?? (hasSavedSecret() ? "bound" : "none");
+      const saved = state !== "none", isEn = active.locale === "en-US";
+      keyInput.placeholder = saved ? isEn ? "Saved locally (enter a new key to replace)" : "\u5DF2\u4FDD\u5B58\u5728\u672C\u673A\uFF08\u8F93\u5165\u65B0\u5BC6\u94A5\u53EF\u8986\u76D6\uFF09" : isEn ? "Optional for local Ollama" : "\u672C\u5730 Ollama \u53EF\u7559\u7A7A";
+      keyStatus.textContent = active.t("settings-ai-key-status-" + state);
+    };
+    saveKeyButton.addEventListener("click", async () => {
+      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const value = keyInput.value.trim();
+      if (!value) {
+        status.className = "settings-danger";
+        status.textContent = isEn ? "Enter an API key, or select Clear API key to remove the saved key." : "\u8BF7\u8F93\u5165 API \u5BC6\u94A5\uFF0C\u6216\u70B9\u51FB\u201C\u6E05\u9664\u5BC6\u94A5\u201D\u79FB\u9664\u5DF2\u4FDD\u5B58\u5BC6\u94A5\u3002";
+        return;
+      }
+      if (CONTROL_CHARS.test(value)) {
+        status.className = "settings-danger";
+        status.textContent = isEn ? "The API key cannot contain control characters." : "API \u5BC6\u94A5\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002";
+        return;
+      }
+      try {
+        await setSecret?.("aiApiKey", value);
+        keyInput.value = "";
+        syncSecretState(active);
+        status.className = "";
+        status.textContent = isEn ? "API key saved locally." : "API \u5BC6\u94A5\u5DF2\u4FDD\u5B58\u5728\u672C\u673A\u3002";
+      } catch {
+        status.className = "settings-danger";
+        status.textContent = isEn ? "Failed to save API key." : "\u4FDD\u5B58 API \u5BC6\u94A5\u5931\u8D25\u3002";
+      }
+    });
+    clearKeyButton.addEventListener("click", async () => {
+      const active = resolveI18n(), isEn = active.locale === "en-US";
+      try {
+        await setSecret?.("aiApiKey", "");
+        keyInput.value = "";
+        syncSecretState(active);
+        status.className = "";
+        status.textContent = isEn ? "Cleared the locally saved API key." : "\u5DF2\u6E05\u9664\u672C\u673A\u4FDD\u5B58\u7684 API \u5BC6\u94A5\u3002";
+      } catch {
+        status.className = "settings-danger";
+        status.textContent = isEn ? "Failed to clear API key." : "\u6E05\u9664 API \u5BC6\u94A5\u5931\u8D25\u3002";
+      }
+    });
+    keyControls.append(keyInput, saveKeyButton, clearKeyButton);
+    keyField.append(keyLabel, keyControls, keyStatus);
+    aiSection.append(keyField, keyPrivacy);
+    const resourcesSection = section((current2) => current2.t("settings-resource-order"), true);
     const resources = element(doc, "div");
     resourcesSection.append(resources);
-    const sourceSection = sources && onSources ? section("\u67E5\u8BE2\u6765\u6E90\u4E0E\u987A\u5E8F") : null;
+    const sourceSection = sources && onSources ? section((current2) => current2.t("settings-sources")) : null;
     const sourceList = sourceSection ? element(doc, "div") : null;
     if (sourceSection) {
-      const sourceHelp = element(doc, "p", "\u52FE\u9009\u9700\u8981\u7684\u67E5\u8BE2\u6765\u6E90\uFF0C\u5E76\u7528\u4E0A\u4E0B\u7BAD\u5934\u8C03\u6574\u56DE\u9000\u4E0E\u8054\u5408\u67E5\u8BE2\u987A\u5E8F\u3002\u5F53\u524D\u6765\u6E90\u53EF\u5728\u4E0A\u65B9\u9009\u62E9\u3002");
-      sourceHelp.className = "settings-help";
+      const sourceHelp = localizedText("p", (current2) => current2.locale === "en-US" ? "Enable query sources and reorder fallback or combined lookup priority. Select the active source above." : "\u52FE\u9009\u9700\u8981\u7684\u67E5\u8BE2\u6765\u6E90\uFF0C\u5E76\u7528\u4E0A\u4E0B\u7BAD\u5934\u8C03\u6574\u56DE\u9000\u4E0E\u8054\u5408\u67E5\u8BE2\u987A\u5E8F\u3002\u5F53\u524D\u6765\u6E90\u53EF\u5728\u4E0A\u65B9\u9009\u62E9\u3002", "settings-help");
       sourceSection.append(sourceHelp, sourceList);
     }
-    const dictionarySection = section("\u8BCD\u5178\u67E5\u8BE2\u987A\u5E8F", true);
-    const dictionaryList = element(doc, "div");
-    dictionarySection.append(dictionaryList);
-    const foldersSection = section("\u8BCD\u5178\u76EE\u5F55", true);
+    const dictionarySection = sourceSection ? null : section((current2) => current2.t("settings-dictionary-order"), true);
+    const dictionaryList = dictionarySection ? element(doc, "div") : null;
+    if (dictionarySection) dictionarySection.append(dictionaryList);
+    const foldersSection = section((current2) => current2.t("settings-folders"), true);
     const folderList = element(doc, "div");
     foldersSection.append(folderList);
     const folderActions = actionRow(foldersSection);
-    button(folderActions, "\u6DFB\u52A0\u8BCD\u5178\u76EE\u5F55\u2026", onFolders);
-    button(folderActions, "\u5237\u65B0\u5168\u90E8\u76EE\u5F55", onRefresh);
-    const vocabularySection = section("\u751F\u8BCD\u8BB0\u5F55");
+    button(folderActions, (current2) => current2.t("settings-add-folder"), onFolders);
+    button(folderActions, (current2) => current2.t("settings-refresh-folders"), onRefresh);
+    const vocabularySection = section((current2) => current2.t("settings-vocabulary"));
+    const vocabularyFilters = element(doc, "div");
+    vocabularyFilters.className = "vocabulary-filters";
+    const searchInput = element(doc, "input");
+    searchInput.type = "search";
+    searchInput.setAttribute("type", "search");
+    searchInput.setAttribute("data-vocab-search", "");
+    searchInput.dataset.vocabSearch = "";
+    registerLocalizer((current2) => {
+      searchInput.placeholder = current2.t("settings-vocabulary-search");
+      searchInput.setAttribute("aria-label", current2.t("settings-vocabulary-search-label"));
+    });
+    const paperSelect = element(doc, "select");
+    paperSelect.setAttribute("data-vocab-paper", "");
+    paperSelect.dataset.vocabPaper = "";
+    registerLocalizer((current2) => {
+      paperSelect.setAttribute("aria-label", current2.t("settings-vocabulary-filter"));
+    });
+    vocabularyFilters.append(searchInput, paperSelect);
     const records2 = element(doc, "div");
-    vocabularySection.append(records2);
+    vocabularySection.append(vocabularyFilters, records2);
     const exports = actionRow(vocabularySection);
-    button(exports, "\u5BFC\u51FA CSV\u2026", () => onExport("csv"));
-    button(exports, "\u5BFC\u51FA Anki TSV\u2026", () => onExport("anki"));
-    const exportHelp = element(doc, "p", "Anki TSV \u5BFC\u5165\u65F6\u9009\u62E9\u5236\u8868\u7B26\u5206\u9694\uFF0C\u5E76\u5173\u95ED HTML \u5B57\u6BB5\u89E3\u91CA\u3002");
-    exportHelp.className = "settings-help";
+    button(exports, (current2) => current2.t("settings-export-csv"), () => onExport("csv"));
+    button(exports, (current2) => current2.t("settings-export-anki"), () => onExport("anki"));
+    const exportHelp = localizedText("p", (current2) => current2.locale === "en-US" ? "When importing Anki TSV, choose Tab as separator and disable HTML interpretation." : "Anki TSV \u5BFC\u5165\u65F6\u9009\u62E9\u5236\u8868\u7B26\u5206\u9694\uFF0C\u5E76\u5173\u95ED HTML \u5B57\u6BB5\u89E3\u91CA\u3002", "settings-help");
     vocabularySection.append(exportHelp);
-    const migration = section("\u8BBE\u7F6E\u8FC1\u79FB", true), backupActions = actionRow(migration);
-    button(backupActions, "\u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u2026", onBackup);
-    button(backupActions, "\u5BFC\u5165\u5907\u4EFD\u2026", onImport);
-    const backupHelp = element(doc, "p", "\u5907\u4EFD\u5305\u542B\u672C\u5730\u8DEF\u5F84\u4E0E\u751F\u8BCD\u4E0A\u4E0B\u6587\u3002");
-    backupHelp.className = "settings-help";
+    const migration = section((current2) => current2.t("settings-backup"), true), backupActions = actionRow(migration);
+    button(backupActions, (current2) => current2.t("settings-export-backup"), onBackup);
+    button(backupActions, (current2) => current2.t("settings-import-backup"), onImport);
+    const backupHelp = localizedText("p", (current2) => current2.locale === "en-US" ? "Backups include local paths and vocabulary context. API keys are never included." : "\u5907\u4EFD\u5305\u542B\u672C\u5730\u8DEF\u5F84\u4E0E\u751F\u8BCD\u4E0A\u4E0B\u6587\u3002", "settings-help");
     migration.append(backupHelp);
-    const help = element(doc, "p", "\u67E5\u8BE2\u5FEB\u6377\u952E\uFF1ACtrl/\u2318+Alt+D\u3002\u751F\u8BCD\u53EA\u5728\u70B9\u51FB\u6536\u85CF\u6216\u5199\u5165\u7B14\u8BB0\u65F6\u4FDD\u5B58\u3002");
-    help.className = "settings-help";
+    const help = localizedText("p", (current2) => current2.locale === "en-US" ? "Lookup shortcut: Ctrl/\u2318+Alt+D. Words are saved only when you click Save word or Add to note." : "\u67E5\u8BE2\u5FEB\u6377\u952E\uFF1ACtrl/\u2318+Alt+D\u3002\u751F\u8BCD\u53EA\u5728\u70B9\u51FB\u6536\u85CF\u6216\u5199\u5165\u7B14\u8BB0\u65F6\u4FDD\u5B58\u3002", "settings-help");
     host.append(help, status);
+    const applyStaticPreferences = (current2) => {
+      if (container === host || !container.querySelectorAll) return;
+      const { t } = current2;
+      const title = container.querySelector("h2");
+      if (title) title.textContent = t("settings-title");
+      const headingKeys = ["settings-lookup", "settings-library", "settings-query-display"];
+      const staticSections = [...container.querySelectorAll(":scope > section.settings-section")];
+      staticSections.forEach((node, index) => {
+        const heading = node.querySelector("h3");
+        if (heading && headingKeys[index]) heading.textContent = t(headingKeys[index]);
+      });
+      const resourceSummary = container.querySelector(":scope > details.settings-section > summary");
+      if (resourceSummary) resourceSummary.textContent = t("settings-resources");
+      setLabelText(doc.getElementById("local-mdx-enabled"), t("settings-enabled"));
+      setLabelText(doc.getElementById("local-mdx-click-enabled"), t("settings-click-enabled"));
+      setLabelText(doc.getElementById("local-mdx-selection-enabled"), t("settings-selection-enabled"));
+      setLabelText(doc.getElementById("local-mdx-selection-menu"), t("settings-selection-menu"));
+      setOptionTexts(doc.getElementById("local-mdx-selection-menu"), [
+        ["integrated", t("settings-selection-integrated")],
+        ["native", t("settings-selection-native")]
+      ]);
+      setLabelText(doc.getElementById("local-mdx-select"), t("settings-current-source"));
+      const chooseBtn = doc.getElementById("local-mdx-choose");
+      if (chooseBtn) chooseBtn.textContent = t("settings-choose-folder");
+      const chooseFileBtn = doc.getElementById("local-mdx-choose-file");
+      if (chooseFileBtn) chooseFileBtn.textContent = t("settings-choose-file");
+      const refreshBtn = doc.getElementById("local-mdx-refresh");
+      if (refreshBtn) refreshBtn.textContent = t("settings-refresh-dictionaries");
+      setLabelText(doc.getElementById("local-mdx-word-forms"), t("settings-word-forms"));
+      setLabelText(doc.getElementById("local-mdx-query-mode"), t("settings-query-mode"));
+      setOptionTexts(doc.getElementById("local-mdx-query-mode"), [
+        ["single", t("settings-query-single")],
+        ["fallback", t("settings-query-fallback")],
+        ["all", t("settings-query-all")]
+      ]);
+      setLabelText(doc.getElementById("local-mdx-mode"), t("settings-display-mode"));
+      setOptionTexts(doc.getElementById("local-mdx-mode"), [
+        ["original", t("settings-display-original")],
+        ["text", t("settings-display-text")]
+      ]);
+    };
     const listRow = (parent, name) => {
       const row = element(doc, "p");
       row.className = "settings-row";
@@ -8893,17 +9740,51 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       node.className = "settings-empty";
       parent.append(node);
     };
-    const ordering = (actions, name, index, length, callback) => {
+    const ordering = (actions, name, index, length, callback, current2) => {
       for (const [label, delta, disabled] of [["\u2191", -1, index === 0], ["\u2193", 1, index === length - 1]]) {
         const node = button(actions, label, () => callback(index, delta));
         node.disabled = disabled;
-        node.setAttribute("aria-label", (delta < 0 ? "\u4E0A\u79FB " : "\u4E0B\u79FB ") + name);
+        node.setAttribute("aria-label", current2.t(delta < 0 ? "settings-source-move-up" : "settings-source-move-down", { name }));
       }
     };
-    let signature = "", offset = 0;
+    const recordPaper = (record) => typeof record?.context?.title === "string" ? record.context.title.trim() : "";
+    const matchesVocabulary = (record, needle, paper) => {
+      if (paper && recordPaper(record) !== paper) return false;
+      if (!needle) return true;
+      const values = [
+        record.word,
+        ...Array.isArray(record.headwords) ? record.headwords : [],
+        record.definition,
+        record.context?.title,
+        record.context?.sentence
+      ];
+      return values.some((value) => typeof value === "string" && value.toLowerCase().includes(needle));
+    };
+    let signature = "", paperSignature = "", activeLocale = ui.locale, offset = 0, searchQuery = "", selectedPaper = "";
+    const onFilterChange = () => {
+      const nextQuery = searchInput.value || "";
+      const nextPaper = paperSelect.value || "";
+      if (nextQuery === searchQuery && nextPaper === selectedPaper) return;
+      searchQuery = nextQuery;
+      selectedPaper = nextPaper;
+      offset = 0;
+      refresh();
+    };
+    searchInput.addEventListener("input", onFilterChange);
+    searchInput.addEventListener("search", onFilterChange);
+    paperSelect.addEventListener("change", onFilterChange);
+    applyStaticPreferences(ui);
     const refresh = () => {
+      ui = resolveI18n();
+      const { t } = ui, isEn = ui.locale === "en-US";
+      if (ui.locale !== activeLocale) {
+        activeLocale = ui.locale;
+        for (const apply of localizers) apply(ui);
+        applyStaticPreferences(ui);
+      }
       for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
-      const dicts = dictionaries2(), directories = folders2(), config = get("resources") || "{}";
+      syncSecretState(ui);
+      const dicts = dictionaryList ? dictionaries2() : [], directories = folders2(), config = get("resources") || "{}";
       let sourceRows = [];
       if (sourceList) try {
         sourceRows = validateSources(sources());
@@ -8918,8 +9799,35 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
         status.textContent = error.message;
         rows = [];
       }
-      offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(rows.length / 20) - 1) * 20));
-      const next = JSON.stringify([dicts, directories, config, get("path"), sourceRows, rows, offset]);
+      const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+      const papers = [], seenPapers = /* @__PURE__ */ new Set();
+      for (const record of rows) {
+        const title = recordPaper(record);
+        if (title && !seenPapers.has(title)) {
+          seenPapers.add(title);
+          papers.push(title);
+        }
+      }
+      if (selectedPaper && !seenPapers.has(selectedPaper)) papers.push(selectedPaper);
+      const nextPaperSignature = JSON.stringify([ui.locale, papers]);
+      if (nextPaperSignature !== paperSignature) {
+        paperSignature = nextPaperSignature;
+        paperSelect.replaceChildren();
+        const allOption = element(doc, "option", t("settings-vocabulary-all"));
+        allOption.value = "";
+        paperSelect.append(allOption);
+        for (const title of papers) {
+          const option = element(doc, "option", title);
+          option.value = title;
+          paperSelect.append(option);
+        }
+        paperSelect.value = selectedPaper;
+      } else if (doc.activeElement !== paperSelect) {
+        paperSelect.value = selectedPaper;
+      }
+      const filtered = filtering ? rows.filter((record) => matchesVocabulary(record, needle, selectedPaper)) : rows;
+      offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / 20) - 1) * 20));
+      const next = JSON.stringify([ui.locale, dicts, directories, config, get("path"), sourceRows, rows, offset, needle, selectedPaper]);
       if (next === signature) return;
       signature = next;
       resources.replaceChildren();
@@ -8927,16 +9835,16 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       try {
         options = JSON.parse(config)[get("path")] || {};
       } catch {
-        status.textContent = "\u8D44\u6E90\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\u3002";
+        status.textContent = isEn ? "Invalid resource settings format." : "\u8D44\u6E90\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\u3002";
       }
       const archives = options.extraArchives || [];
       for (const [index, path] of archives.entries()) {
         const name = path.split(/[\\/]/).pop(), { actions, main } = listRow(resources, name);
         main.title = path;
-        ordering(actions, name, index, archives.length, onResourceOrder);
-        button(actions, "\u79FB\u9664", () => onResourceOrder(index, 0));
+        ordering(actions, name, index, archives.length, onResourceOrder, ui);
+        button(actions, isEn ? "Remove" : "\u79FB\u9664", () => onResourceOrder(index, 0));
       }
-      if (!archives.length) empty(resources, "\u672A\u624B\u52A8\u6DFB\u52A0 MDD\u3002\u81EA\u52A8\u5173\u8054\u7684\u5206\u5377\u6309\u7F16\u53F7\u6392\u5E8F\u3002");
+      if (!archives.length) empty(resources, isEn ? "No manual MDD files added. Auto-linked volumes are ordered by number." : "\u672A\u624B\u52A8\u6DFB\u52A0 MDD\u3002\u81EA\u52A8\u5173\u8054\u7684\u5206\u5377\u6309\u7F16\u53F7\u6392\u5E8F\u3002");
       if (sourceList) {
         sourceList.replaceChildren();
         sourceRows.forEach((source, index) => {
@@ -8949,9 +9857,9 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
           checkbox.type = "checkbox";
           checkbox.checked = source.enabled;
           checkbox.dataset.sourceId = source.id;
-          label.append(checkbox, element(doc, "span", "\u542F\u7528 " + name));
+          label.append(checkbox, element(doc, "span", t("settings-source-enable", { name })));
           if (source.kind === "online") {
-            const disclosure = element(doc, "small", onlineEngine(source.engineId)?.disclosure || "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6B64\u5728\u7EBF\u7FFB\u8BD1\u670D\u52A1\u3002");
+            const disclosure = element(doc, "small", onlineEngine(source.engineId)?.disclosure || (isEn ? "When enabled, query text is sent to this online translation service." : "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6B64\u5728\u7EBF\u7FFB\u8BD1\u670D\u52A1\u3002"));
             disclosure.className = "settings-help";
             disclosure.id = "local-mdx-" + source.engineId + "-disclosure";
             checkbox.setAttribute("aria-describedby", disclosure.id);
@@ -8964,7 +9872,7 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
               const next2 = validateSources(sources()).map((item) => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
               await onSources(next2);
               status.className = "";
-              status.textContent = "\u67E5\u8BE2\u6765\u6E90\u5DF2\u66F4\u65B0\u3002";
+              status.textContent = resolveI18n().locale === "en-US" ? "Query sources updated." : "\u67E5\u8BE2\u6765\u6E90\u5DF2\u66F4\u65B0\u3002";
               refresh();
             } catch (error) {
               checkbox.checked = source.enabled;
@@ -8979,52 +9887,56 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
             if (current2 < 0 || target < 0 || target >= next2.length) return;
             [next2[current2], next2[target]] = [next2[target], next2[current2]];
             await onSources(next2);
-          });
+          }, ui);
         });
-        if (!sourceRows.length) empty(sourceList, "\u8FD8\u6CA1\u6709\u53EF\u7528\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
+        if (!sourceRows.length) empty(sourceList, isEn ? "No query sources available yet. Refresh the dictionary list." : "\u8FD8\u6CA1\u6709\u53EF\u7528\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
       }
-      dictionaryList.replaceChildren();
-      dicts.forEach((dictionary, index) => {
-        const { main, actions } = listRow(dictionaryList, dictionary.name);
-        main.title = dictionary.path;
-        ordering(actions, dictionary.name, index, dicts.length, onOrder);
-      });
-      if (!dicts.length) empty(dictionaryList, "\u8FD8\u6CA1\u6709\u8BCD\u5178\u3002\u8BF7\u5148\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002");
+      if (dictionaryList) {
+        dictionaryList.replaceChildren();
+        dicts.forEach((dictionary, index) => {
+          const { main, actions } = listRow(dictionaryList, dictionary.name);
+          main.title = dictionary.path;
+          ordering(actions, dictionary.name, index, dicts.length, onOrder, ui);
+        });
+        if (!dicts.length) empty(dictionaryList, isEn ? "No dictionaries yet. Choose a dictionary file or folder first." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u3002\u8BF7\u5148\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002");
+      }
       folderList.replaceChildren();
       directories.forEach((path) => {
         const { actions } = listRow(folderList, path);
-        button(actions, "\u4ECE\u5217\u8868\u79FB\u9664", () => onRemoveFolder(path));
+        button(actions, isEn ? "Remove from list" : "\u4ECE\u5217\u8868\u79FB\u9664", () => onRemoveFolder(path));
       });
-      if (!directories.length) empty(folderList, "\u8FD8\u6CA1\u6709\u8BCD\u5178\u76EE\u5F55\u3002\u6DFB\u52A0\u76EE\u5F55\u540E\u53EF\u7EDF\u4E00\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
+      if (!directories.length) empty(folderList, isEn ? "No dictionary folders yet. Add a folder to refresh all dictionaries together." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u76EE\u5F55\u3002\u6DFB\u52A0\u76EE\u5F55\u540E\u53EF\u7EDF\u4E00\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
       records2.replaceChildren();
-      const count = element(doc, "p", `\u5171 ${rows.length} \u6761\uFF1B\u663E\u793A ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} \u6761`);
+      const countText = isEn ? filtering ? filtered.length > 20 ? `${filtered.length} matched of ${rows.length} \xB7 showing ${offset + 1}-${Math.min(offset + 20, filtered.length)}` : `${filtered.length} matched of ${rows.length}` : `${rows.length} total \xB7 showing ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)}` : filtering ? filtered.length > 20 ? `\u5339\u914D ${filtered.length} / \u5171 ${rows.length} \u6761\uFF1B\u663E\u793A ${offset + 1}-${Math.min(offset + 20, filtered.length)} \u6761` : `\u5339\u914D ${filtered.length} / \u5171 ${rows.length} \u6761` : `\u5171 ${rows.length} \u6761\uFF1B\u663E\u793A ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} \u6761`;
+      const count = element(doc, "p", countText);
       count.className = "settings-count";
       records2.append(count);
-      if (!rows.length) empty(records2, "\u8FD8\u6CA1\u6709\u751F\u8BCD\u3002\u67E5\u5230\u91CA\u4E49\u540E\u70B9\u51FB\u201C\u6536\u85CF\u201D\uFF0C\u5373\u53EF\u4FDD\u7559\u5355\u8BCD\u548C\u6587\u732E\u4E0A\u4E0B\u6587\u3002");
-      for (const record of rows.slice(offset, offset + 20)) {
+      if (!rows.length) empty(records2, isEn ? "No saved words yet. Click Save word after a lookup to keep the word and context." : "\u8FD8\u6CA1\u6709\u751F\u8BCD\u3002\u67E5\u5230\u91CA\u4E49\u540E\u70B9\u51FB\u201C\u6536\u85CF\u201D\uFF0C\u5373\u53EF\u4FDD\u7559\u5355\u8BCD\u548C\u6587\u732E\u4E0A\u4E0B\u6587\u3002");
+      else if (!filtered.length) empty(records2, isEn ? "No matching vocabulary entries. Adjust the search or publication filter." : "\u6CA1\u6709\u5339\u914D\u7684\u751F\u8BCD\u8BB0\u5F55\u3002\u53EF\u4FEE\u6539\u641C\u7D22\u8BCD\u6216\u5207\u6362\u6587\u732E\u7B5B\u9009\u3002");
+      for (const record of filtered.slice(offset, offset + 20)) {
         const { row, main, actions } = listRow(records2, "");
         main.replaceChildren(element(doc, "strong", record.word));
-        main.append(element(doc, "small", (record.context?.title || "\u624B\u52A8\u67E5\u8BE2") + (record.context?.pageIndex == null ? "" : ` \xB7 \u7B2C ${record.context.pageIndex + 1} \u9875`)));
+        main.append(element(doc, "small", (record.context?.title || (isEn ? "Manual lookup" : "\u624B\u52A8\u67E5\u8BE2")) + (record.context?.pageIndex == null ? "" : isEn ? ` \xB7 Page ${record.context.pageIndex + 1}` : ` \xB7 \u7B2C ${record.context.pageIndex + 1} \u9875`)));
         row.title = record.definition + "\n" + (record.context?.sentence || "");
         if (record.context?.sourceURL?.startsWith("zotero://open-pdf/")) {
-          const link = element(doc, "a", "\u539F\u6587");
+          const link = element(doc, "a", isEn ? "Source" : "\u539F\u6587");
           link.href = record.context.sourceURL;
           actions.append(link);
         }
-        button(actions, "\u5220\u9664\u8BB0\u5F55", () => vocabulary.remove(record.id)).className = "settings-danger";
+        button(actions, isEn ? "Delete" : "\u5220\u9664\u8BB0\u5F55", () => vocabulary.remove(record.id)).className = "settings-danger";
       }
-      if (rows.length > 20) {
+      if (filtered.length > 20) {
         const pagination = actionRow(records2);
-        const previous = button(pagination, "\u4E0A\u4E00\u9875", () => {
+        const previous = button(pagination, isEn ? "Previous" : "\u4E0A\u4E00\u9875", () => {
           offset -= 20;
           signature = "";
         });
         previous.disabled = offset === 0;
-        const nextPage = button(pagination, "\u4E0B\u4E00\u9875", () => {
+        const nextPage = button(pagination, isEn ? "Next" : "\u4E0B\u4E00\u9875", () => {
           offset += 20;
           signature = "";
         });
-        nextPage.disabled = offset + 20 >= rows.length;
+        nextPage.disabled = offset + 20 >= filtered.length;
       }
     };
     refresh();
@@ -9042,7 +9954,7 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     ["\u6A59\u8272", "#f19837"],
     ["\u7070\u8272", "#aaaaaa"]
   ];
-  function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus }) {
+  function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment }) {
     target.hidden = false;
     const palette = element(doc, "div");
     palette.className = "annotation-colors";
@@ -9069,6 +9981,18 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     update();
     const actions = element(doc, "div");
     actions.className = "annotation-actions";
+    let includeComment = Boolean(attachComment);
+    const commentToggle = element(doc, "label");
+    commentToggle.className = "annotation-comment-toggle";
+    const commentInput = element(doc, "input");
+    commentInput.type = "checkbox";
+    commentInput.checked = includeComment;
+    commentInput.disabled = readOnly;
+    commentInput.addEventListener("change", () => {
+      includeComment = Boolean(commentInput.checked);
+      setAttachComment?.(includeComment);
+    });
+    commentToggle.append(commentInput, element(doc, "span", "\u9644\u5E26\u91CA\u4E49"));
     let saved = false;
     for (const [type, label] of [["highlight", "\u9AD8\u4EAE\u9009\u533A"], ["underline", "\u6DFB\u52A0\u4E0B\u5212\u7EBF"]]) {
       const button = element(doc, "button", label);
@@ -9078,24 +10002,44 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
         if (saved) return;
         saved = true;
         for (const action of actions.children) action.disabled = true;
+        commentInput.disabled = true;
         try {
-          await add(type, selectedColor);
+          await add(type, selectedColor, { attachComment: includeComment });
           onStatus(type === "highlight" ? "\u5DF2\u4FDD\u5B58\u9AD8\u4EAE\u6279\u6CE8" : "\u5DF2\u4FDD\u5B58\u4E0B\u5212\u7EBF\u6279\u6CE8");
         } catch (e) {
           saved = false;
           for (const action of actions.children) action.disabled = readOnly;
+          commentInput.disabled = readOnly;
           onStatus("\u6279\u6CE8\u4FDD\u5B58\u5931\u8D25\uFF1A" + e.message);
         }
       });
       actions.append(button);
     }
-    target.addEventListener("pointerdown", (event) => event.preventDefault());
-    target.append(palette, actions);
+    const isToggle = (node) => !!(node?.closest?.("input,label") || ["input", "label"].includes(String(node?.tagName || "").toLowerCase()));
+    target.addEventListener("pointerdown", (event) => {
+      if (!isToggle(event.target)) event.preventDefault();
+    });
+    target.append(palette, actions, commentToggle);
     if (readOnly) target.append(element(doc, "small", "\u6B64\u6587\u732E\u53EA\u8BFB\uFF0C\u4E0D\u80FD\u4FDD\u5B58\u6279\u6CE8"));
   }
 
   // examples/interface-preview.js
-  var preferences = /* @__PURE__ */ new Map([["theme", "light"], ["path", "/dictionaries/English.mdx"], ["resources", "{}"]]);
+  var preferences = /* @__PURE__ */ new Map([
+    ["uiLanguage", "auto"],
+    ["theme", "light"],
+    ["path", "/dictionaries/English.mdx"],
+    ["resources", "{}"],
+    ["popupWidth", 540],
+    ["popupHeight", 580],
+    ["targetLanguage", "zh-CN"],
+    ["autoPronounce", false],
+    ["smartRouting", true],
+    ["noteMergeMode", "merge"],
+    ["annotationIncludeComment", false],
+    ["aiEndpoint", "http://127.0.0.1:11434/v1/chat/completions"],
+    ["aiModel", "qwen2.5:7b"]
+  ]);
+  var secrets = /* @__PURE__ */ new Map();
   var dictionaries = [
     { name: "English Learner", path: "/dictionaries/English.mdx" },
     { name: "\u82F1\u6C49\u7B80\u660E\u8BCD\u5178", path: "/dictionaries/Chinese.ifo" },
@@ -9103,7 +10047,40 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
   ];
   var previewSources = [...dictionaries.map((d, i) => ({ id: "local:preview:" + i, kind: "local", path: d.path, name: d.name, enabled: true })), ...ONLINE_ENGINE_IDS.map(defaultOnlineSource)];
   var folders = ["/dictionaries"];
-  var records = [{ id: "sample", word: "network", definition: "\u7F51\u7EDC\uFF1B\u76F8\u4E92\u8FDE\u63A5\u7684\u7CFB\u7EDF", context: { title: "\u9605\u8BFB\u793A\u4F8B", pageIndex: 3 } }];
+  var records = [
+    {
+      id: "sample-network",
+      word: "network",
+      headwords: ["network"],
+      dictionaries: ["English Learner"],
+      definition: "\u7F51\u7EDC\uFF1B\u76F8\u4E92\u8FDE\u63A5\u7684\u7CFB\u7EDF",
+      context: { title: "Attention Is All You Need", pageIndex: 3, sentence: "The network connects researchers across the world." }
+    },
+    {
+      id: "sample-research",
+      word: "research",
+      headwords: ["research", "researched"],
+      dictionaries: ["English Learner"],
+      definition: "\u7814\u7A76\uFF1B\u8C03\u67E5",
+      context: { title: "Attention Is All You Need", pageIndex: 1, sentence: "The results of the research were published." }
+    },
+    {
+      id: "sample-gradient",
+      word: "gradient",
+      headwords: ["gradient"],
+      dictionaries: ["Academic English"],
+      definition: "\u68AF\u5EA6\uFF1B\u5761\u5EA6\uFF1B\u53D8\u5316\u7387",
+      context: { title: "Deep Residual Learning for Image Recognition", pageIndex: 4, sentence: "Residual connections ease gradient flow during optimization." }
+    },
+    {
+      id: "sample-neural-network",
+      word: "neural network",
+      headwords: ["neural network"],
+      dictionaries: ["Academic English"],
+      definition: "\u795E\u7ECF\u7F51\u7EDC",
+      context: { title: "Deep Residual Learning for Image Recognition", pageIndex: 0, sentence: "Deeper neural networks are more difficult to train." }
+    }
+  ];
   var entries = {
     research: '<div class="entry"><h2 class="headword">research</h2><p class="phon">/r\u026A\u02C8s\u025C\u02D0t\u0283/</p><div class="pos-g"><span class="pos">noun</span></div><ol><li><span class="def">a careful study of a subject to discover new facts</span><div class="chn">\u7814\u7A76\uFF1B\u8C03\u67E5</div><div class="x-g"><span class="x">The results of the research were published.<br><span class="chn">\u7814\u7A76\u7ED3\u679C\u5DF2\u7ECF\u53D1\u8868\u3002</span></span></div></li></ol><div class="pos-g"><span class="pos">verb</span></div><p class="def">to study something carefully and in detail</p><p class="chn">\u7814\u7A76\uFF1B\u63A2\u8BA8</p></div>',
     network: '<h2 class="headword">network</h2><p class="phon">/\u02C8netw\u025C\u02D0k/</p><div class="pos-g"><span class="pos">noun</span></div><p class="def">a group of connected people or things</p><p class="chn">\u7F51\u7EDC\uFF1B\u76F8\u4E92\u8FDE\u63A5\u7684\u7CFB\u7EDF</p><div class="x-g"><span class="x">The network connects researchers across the world.<br><span class="chn">\u8FD9\u4E2A\u7F51\u7EDC\u5C06\u4E16\u754C\u5404\u5730\u7684\u7814\u7A76\u8005\u8054\u7CFB\u8D77\u6765\u3002</span></span></div>',
@@ -9114,17 +10091,40 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
   var history = ["research"];
   var cursor = 0;
   var refreshSettings;
+  var previewLangSelect;
+  var activeI18n = () => createI18n(resolveUiLocale(preferences.get("uiLanguage")));
   var notice = (text) => {
     document.getElementById("preview-notice").textContent = text;
   };
+  function syncPreviewLanguage() {
+    const ui = activeI18n();
+    document.documentElement.lang = ui.locale;
+    if (previewLangSelect && previewLangSelect.value !== preferences.get("uiLanguage")) {
+      previewLangSelect.value = preferences.get("uiLanguage") || "auto";
+    }
+  }
   function show(word = history[cursor], add = false) {
     if (add) {
       history = history.slice(0, cursor + 1);
       history.push(word);
       cursor++;
     }
+    current?.cleanup?.();
     current?.host.remove();
-    current = createCard(document, 0, 0, word, () => current.host.remove());
+    const ui = activeI18n();
+    const { t } = ui, isEn = ui.locale === "en-US";
+    current = createCard(document, 0, 0, word, () => {
+      current.cleanup?.();
+      current.host.remove();
+    }, {
+      i18n: ui,
+      onResizeEnd: (width, height) => {
+        preferences.set("popupWidth", width);
+        preferences.set("popupHeight", height);
+        refreshSettings();
+        notice(isEn ? `Resized popup to ${width}\xD7${height} px (preview)` : `\u5DF2\u8C03\u6574\u5F39\u7A97\u5C3A\u5BF8\u4E3A ${width}\xD7${height} px\uFF08\u9884\u89C8\uFF09`);
+      }
+    });
     const card = current;
     card.host.style.cssText = "all:initial;display:block;position:relative;width:100%;";
     document.getElementById("popup-preview").append(card.host);
@@ -9146,9 +10146,11 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
       preferences.set("path", card.selector.value);
       show(word);
     });
+    const parsed = queryFromText(word, "manual") || { text: word, translationText: word, candidates: [] };
     queryControls(document, card, {
-      query: queryFromText(word),
+      query: parsed,
       history: { canBack: cursor > 0, canForward: cursor < history.length - 1 },
+      i18n: ui,
       onQuery: (text) => show(text.trim().toLowerCase(), true),
       onHistory: (delta) => {
         cursor += delta;
@@ -9158,16 +10160,21 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
         pinned = value;
       },
       onCollect: () => {
-        if (!records.some((record) => record.word === word)) records.push({ id: word, word, definition: card.body.textContent, context: { title: "\u754C\u9762\u9884\u89C8", pageIndex: 0 } });
-        card.collectButton.textContent = "\u5DF2\u6536\u85CF";
-        card.footer.textContent = "\u5DF2\u52A0\u5165\u9884\u89C8\u4E2D\u7684\u751F\u8BCD\u8BB0\u5F55";
+        if (!records.some((record) => record.word === word)) records.push({ id: word, word, headwords: [word], dictionaries: ["English Learner"], definition: card.body.textContent, context: { title: isEn ? "Interface preview" : "\u754C\u9762\u9884\u89C8", pageIndex: 0, sentence: "" } });
+        card.collectButton.textContent = t("popup-collected");
+        card.footer.textContent = isEn ? "Added to preview vocabulary list" : "\u5DF2\u52A0\u5165\u9884\u89C8\u4E2D\u7684\u751F\u8BCD\u8BB0\u5F55";
         refreshSettings();
       },
       onNote: () => {
-        card.noteButton.textContent = "\u5DF2\u5199\u5165\u7B14\u8BB0";
-        card.footer.textContent = "\u6B64\u9884\u89C8\u4EC5\u6F14\u793A\u7B14\u8BB0\u72B6\u6001\uFF1B\u672A\u5199\u5165 Zotero";
+        const modeText = preferences.get("noteMergeMode") === "separate" ? isEn ? "separate note mode" : "\u72EC\u7ACB\u7B14\u8BB0\u6A21\u5F0F" : isEn ? "merged per-item mode" : "\u6309\u6587\u732E\u5408\u5E76\u6A21\u5F0F";
+        card.noteButton.textContent = t("popup-note-saved");
+        card.footer.textContent = isEn ? `Preview only (${modeText}); nothing written to Zotero` : `\u6B64\u9884\u89C8\u4EC5\u6F14\u793A\u7B14\u8BB0\u72B6\u6001\uFF08${modeText}\uFF09\uFF1B\u672A\u5199\u5165 Zotero`;
       },
       onBrowse: (prefix) => {
+        if (card.sourcePills) {
+          card.sourcePills.hidden = true;
+          card.sourcePills.replaceChildren();
+        }
         card.setState?.("ready");
         card.body.replaceChildren();
         for (const value of Object.keys(entries).filter((value2) => value2.startsWith(prefix.trim()))) {
@@ -9179,24 +10186,87 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
         }
         if (!card.body.childNodes.length) {
           card.setState?.("empty");
-          card.body.textContent = "\u793A\u4F8B\u8BCD\u5178\u4E2D\u6CA1\u6709\u8BE5\u524D\u7F00\u3002\u6E05\u7A7A\u8F93\u5165\u540E\u518D\u6B21\u6D4F\u89C8\u8BCD\u76EE\u3002";
+          card.body.textContent = isEn ? "No sample entries match this prefix. Clear the input and browse again." : "\u793A\u4F8B\u8BCD\u5178\u4E2D\u6CA1\u6709\u8BE5\u524D\u7F00\u3002\u6E05\u7A7A\u8F93\u5165\u540E\u518D\u6B21\u6D4F\u89C8\u8BCD\u76EE\u3002";
         }
-        card.footer.textContent = "\u793A\u4F8B\u8BCD\u5178\u8BCD\u76EE";
+        card.footer.textContent = isEn ? "Sample dictionary entries" : "\u793A\u4F8B\u8BCD\u5178\u8BCD\u76EE";
       }
     });
     const state = document.getElementById("preview-state").value;
+    const enabledSources = previewSources.filter((source) => source.enabled);
+    const mountPills = (sourceStates) => {
+      if (!card.sourcePills) return;
+      card.sourcePills.replaceChildren();
+      card.sourcePills.hidden = sourceStates.length < 2;
+      if (sourceStates.length < 2) return;
+      const pills = [];
+      for (const { source, status, section } of sourceStates) {
+        const pill = element(document, "button");
+        pill.type = "button";
+        pill.className = "source-pill";
+        pill.dataset.targetSource = source.id;
+        pill.dataset.status = status;
+        pill.title = source.name;
+        const dot = element(document, "span");
+        dot.className = "source-pill-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const name = element(document, "span", sourceShortName(source));
+        name.className = "source-pill-name";
+        pill.append(dot, name);
+        pill.addEventListener("click", () => {
+          for (const other of pills) {
+            if (other === pill) other.setAttribute("aria-current", "true");
+            else other.removeAttribute("aria-current");
+          }
+          section?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        });
+        pills.push(pill);
+        card.sourcePills.append(pill);
+      }
+      pills[0]?.setAttribute("aria-current", "true");
+    };
     if (state === "loading") {
       card.setState?.("loading");
-      card.body.textContent = "\u6B63\u5728\u67E5\u8BE2\u672C\u5730\u8BCD\u5178\u2026";
+      card.body.textContent = t("popup-searching");
+      mountPills(enabledSources.map((source) => ({ source, status: "running", section: null })));
     } else if (state === "error") {
       card.setState?.("error");
-      card.body.textContent = "\u8BCD\u5178\u8BFB\u53D6\u5931\u8D25\u3002\u8BF7\u5728\u8BBE\u7F6E\u4E2D\u68C0\u67E5\u6587\u4EF6\u8DEF\u5F84\uFF0C\u518D\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002";
+      card.body.textContent = isEn ? "Failed to read the dictionary. Check the file path in settings and refresh." : "\u8BCD\u5178\u8BFB\u53D6\u5931\u8D25\u3002\u8BF7\u5728\u8BBE\u7F6E\u4E2D\u68C0\u67E5\u6587\u4EF6\u8DEF\u5F84\uFF0C\u518D\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002";
+      mountPills([]);
     } else if (state === "empty" || !entries[word]) {
       card.setState?.("empty");
-      card.body.textContent = `\u672A\u627E\u5230\u201C${word}\u201D\u3002\u53EF\u4FEE\u6539\u67E5\u8BE2\u8BCD\u6216\u5207\u6362\u8BCD\u5178\u3002`;
+      card.body.textContent = isEn ? `No results for "${word}". Try editing the query or switching sources.` : `\u672A\u627E\u5230\u201C${word}\u201D\u3002\u53EF\u4FEE\u6539\u67E5\u8BE2\u8BCD\u6216\u5207\u6362\u8BCD\u5178\u3002`;
+      mountPills([]);
     } else {
       card.setState?.("ready");
-      card.body.replaceChildren(renderDefinition(document, entries[word]));
+      card.body.replaceChildren();
+      const sections = enabledSources.map((source, index) => {
+        const section = element(document, "section");
+        section.className = "query-source";
+        section.dataset.sourceId = source.id;
+        const heading = element(document, "h3", source.name);
+        const status = element(document, "p", t("source-ready"));
+        status.className = "source-status";
+        const content = element(document, "div");
+        if (source.engineId === "ai") {
+          const model = preferences.get("aiModel") || "qwen2.5:7b";
+          const endpoint = preferences.get("aiEndpoint") || "http://127.0.0.1:11434/v1/chat/completions";
+          const hasKey = Boolean(secrets.get("aiApiKey"));
+          const aiText = isEn ? `Sample AI contextual definition (${model} \xB7 ${endpoint} \xB7 ${hasKey ? "local API key saved" : "no key"}): "${word}" in academic reading.` : `\u793A\u4F8B AI \u8BED\u5883\u91CA\u4E49\uFF08${model} \xB7 ${endpoint} \xB7 ${hasKey ? "\u5DF2\u5B58\u672C\u673A\u5BC6\u94A5" : "\u65E0\u5BC6\u94A5"}\uFF09\uFF1A\u300C${word}\u300D\u5728\u5B66\u672F\u6587\u732E\u8BED\u5883\u4E2D\u7684\u542B\u4E49\u8BF4\u660E\u3002`;
+          content.append(element(document, "p", aiText));
+        } else if (source.kind === "online") {
+          const translated = element(document, "p", isEn ? `Sample online translation (target: ${preferences.get("targetLanguage")}): ${word}` : `\u793A\u4F8B\u5728\u7EBF\u7FFB\u8BD1\uFF08\u76EE\u6807\u8BED\u8A00\uFF1A${preferences.get("targetLanguage")}\uFF09\uFF1A${word}`);
+          content.append(translated);
+        } else if (index === 0) {
+          content.append(renderDefinition(document, entries[word]));
+        } else {
+          content.append(element(document, "p", isEn ? `${source.name} sample entry: ${word}` : `${source.name} \u793A\u4F8B\u8BCD\u6761\uFF1A${word}`));
+        }
+        section.append(heading, status, content);
+        card.body.append(section);
+        return { source, status: "ready", section };
+      });
+      if (!sections.length) card.body.textContent = t("popup-no-sources");
+      mountPills(sections);
       card.collectButton.disabled = false;
       card.noteButton.disabled = false;
       card.audioButton.disabled = false;
@@ -9209,30 +10279,59 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
         oscillator.stop(audio.currentTime + 0.12);
         oscillator.onended = () => audio.close();
         card.replayButton.disabled = false;
-        card.footer.textContent = "\u5DF2\u64AD\u653E\u81EA\u5236\u63D0\u793A\u97F3";
+        card.footer.textContent = isEn ? "Played synthesized preview tone" : "\u5DF2\u64AD\u653E\u81EA\u5236\u63D0\u793A\u97F3";
       };
       card.replay = () => card.playPreferred();
     }
-    if (state === "selection") renderSelectionTools(document, card.selectionTools, {
-      color: "#ffd400",
-      setColor() {
-      },
-      add: async () => {
-      },
-      onStatus: (text) => {
-        card.footer.textContent = text + "\uFF08\u9884\u89C8\uFF09";
-      }
-    });
-    card.footer.textContent = "English Learner \xB7 \u81EA\u5236\u793A\u4F8B\u8BCD\u6761";
-    const ready = (state === "ready" || state === "selection") && !!entries[word];
-    card.setDiagnostics(state === "error" || state === "empty" ? [{ name: "English Learner", group: { status: state === "error" ? "error" : "empty" }, text: state === "error" ? "\u793A\u4F8B\uFF1A\u8BCD\u5178\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\u3002" : "\u793A\u4F8B\uFF1A\u672A\u627E\u5230\u8BCD\u6761\u3002" }] : []);
+    if (state === "selection") {
+      let lastAttachComment = preferences.get("annotationIncludeComment") === true;
+      renderSelectionTools(document, card.selectionTools, {
+        color: "#ffd400",
+        setColor() {
+        },
+        attachComment: lastAttachComment,
+        setAttachComment: (value) => {
+          lastAttachComment = Boolean(value);
+          preferences.set("annotationIncludeComment", lastAttachComment);
+          refreshSettings();
+        },
+        add: async (_type, _color, options) => {
+          lastAttachComment = Boolean(options?.attachComment);
+        },
+        onStatus: (text) => {
+          card.footer.textContent = text + (lastAttachComment ? "\uFF08\u542B\u91CA\u4E49\u8BC4\u8BBA\uFF0C\u9884\u89C8\uFF09" : "\uFF08\u9884\u89C8\uFF09");
+        }
+      });
+    }
+    const targetLang = preferences.get("targetLanguage");
+    const routingHint = preferences.get("smartRouting") ? isEn ? "long sentences -> online" : "\u957F\u53E5\u4F18\u5148\u5728\u7EBF" : isEn ? "source order" : "\u6309\u5217\u8868\u987A\u5E8F";
+    const pronounceHint = preferences.get("autoPronounce") ? isEn ? "auto-pronounce on" : "\u81EA\u52A8\u6717\u8BFB\u5DF2\u5F00" : isEn ? "manual audio" : "\u624B\u52A8\u6717\u8BFB";
+    card.footer.textContent = isEn ? `English Learner \xB7 target ${targetLang} \xB7 ${routingHint} \xB7 ${pronounceHint}` : `English Learner \xB7 \u76EE\u6807 ${targetLang} \xB7 ${routingHint} \xB7 ${pronounceHint}`;
+    card.setDiagnostics(state === "error" || state === "empty" ? [{ name: "English Learner", group: { status: state === "error" ? "error" : "empty" }, text: state === "error" ? isEn ? "Sample: dictionary read failed." : "\u793A\u4F8B\uFF1A\u8BCD\u5178\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\u3002" : isEn ? "Sample: no entry found." : "\u793A\u4F8B\uFF1A\u672A\u627E\u5230\u8BCD\u6761\u3002" }] : []);
+  }
+  function setUiLanguage(value) {
+    preferences.set("uiLanguage", value);
+    syncPreviewLanguage();
+    refreshSettings();
+    show();
   }
   refreshSettings = mountEnhancements(window, {
     get: (key) => preferences.get(key),
     set: (key, value) => {
       preferences.set(key, value);
       if (key === "theme") setTheme(value);
-      else show();
+      else if (key === "uiLanguage") {
+        syncPreviewLanguage();
+        show();
+      } else show();
+    },
+    getSecret: (key) => key === "aiApiKey" ? secrets.get(key) || "" : void 0,
+    setSecret: (key, value) => {
+      if (key !== "aiApiKey" || typeof value !== "string") return;
+      secrets.set(key, value);
+      const isEn = activeI18n().locale === "en-US";
+      notice(value ? isEn ? "Preview API key saved in memory only (excluded from backups)." : "\u9884\u89C8 API \u5BC6\u94A5\u5DF2\u4EC5\u4FDD\u5B58\u5728\u5185\u5B58\uFF08\u7EDD\u4E0D\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\uFF09\u3002" : isEn ? "Cleared preview API key." : "\u5DF2\u6E05\u9664\u9884\u89C8 API \u5BC6\u94A5\u3002");
+      show();
     },
     vocabulary: { list: () => records, remove: (id) => {
       const index = records.findIndex((record) => record.id === id);
@@ -9242,6 +10341,7 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     onSources: (next) => {
       previewSources = next;
       refreshSettings();
+      show();
     },
     dictionaries: () => dictionaries.slice(),
     folders: () => folders.slice(),
@@ -9259,9 +10359,24 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
     onResourceOrder: () => {
     },
     onExport: (format) => notice(`\u9884\u89C8\u5305\u542B ${records.length} \u6761\u8BB0\u5F55\uFF1B\u5B9E\u9645\u63D2\u4EF6\u53EF\u5BFC\u51FA ${format === "csv" ? "CSV" : "Anki TSV"}\u3002`),
-    onBackup: () => notice("\u5B9E\u9645\u63D2\u4EF6\u4F1A\u4FDD\u5B58\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u5907\u4EFD\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002"),
+    onBackup: () => notice("\u5B9E\u9645\u63D2\u4EF6\u4F1A\u4FDD\u5B58\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u5907\u4EFD\uFF08\u7EDD\u4E0D\u5305\u542B API \u5BC6\u94A5\uFF09\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002"),
     onImport: () => notice("\u5B9E\u9645\u63D2\u4EF6\u53EF\u9009\u62E9\u5907\u4EFD\u6587\u4EF6\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002")
   });
+  var controlsBar = document.querySelector(".preview-controls");
+  if (controlsBar && !document.getElementById("preview-language")) {
+    const langWrap = element(document, "label", "\u8BED\u8A00");
+    previewLangSelect = element(document, "select");
+    previewLangSelect.id = "preview-language";
+    for (const [value, text] of [["auto", "\u8DDF\u968F Zotero\uFF08\u9ED8\u8BA4\uFF09"], ["zh-CN", "\u7B80\u4F53\u4E2D\u6587"], ["en-US", "English"]]) {
+      const opt = element(document, "option", text);
+      opt.value = value;
+      previewLangSelect.append(opt);
+    }
+    previewLangSelect.value = preferences.get("uiLanguage");
+    previewLangSelect.onchange = (event) => setUiLanguage(event.target.value);
+    langWrap.append(previewLangSelect);
+    controlsBar.insertBefore(langWrap, document.getElementById("preview-reopen"));
+  }
   function setTheme(theme) {
     preferences.set("theme", theme);
     document.documentElement.dataset.theme = theme;
@@ -9296,6 +10411,7 @@ ${text || (group.status === "empty" ? "\u672A\u627E\u5230\u7ED3\u679C\u3002" : "
   document.getElementById("preview-theme").onchange = (event) => setTheme(event.target.value);
   document.getElementById("preview-state").onchange = () => show();
   document.getElementById("preview-reopen").onclick = () => show();
+  syncPreviewLanguage();
   setTheme("light");
 })();
 </script>

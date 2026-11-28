@@ -1,7 +1,7 @@
 // Run only by the isolated verification copy, never by the shipped addon.
 async function runZoteroVerification(config) {
   Zotero.__localQueryTrace = [];
-  const report = { version: config.version, steps: [], ok: false };
+  const report = { version: config.version, ...(config.testPackage && { package: config.testPackage }), steps: [], ok: false };
   const win = Zotero.getMainWindow(), timers = new Set();
   const schedule = (callback, ms) => {
     const timer = Cc['@mozilla.org/timer;1'].createInstance(Ci.nsITimer); timers.add(timer);
@@ -169,6 +169,20 @@ async function runZoteroVerification(config) {
     require(dictionaryRow, 'Unified source row for dictionary priority missing');
     action(dictionaryRow, '↑').click(); await pause(100); require(app.getDictionaries()[0].path === dictionaryPaths[1] && JSON.parse(Zotero.Prefs.get('localMDXClick.dictionaryOrder'))[0] === dictionaryPaths[1], 'Dictionary priority failed');
     require(preferencesDoc.querySelector('#local-mdx-enhancements').textContent.includes('research'), 'Vocabulary record missing from settings');
+    const toolbarDoc = reader._iframeWindow.document;
+    const toolbarQuery = [...toolbarDoc.querySelectorAll('button')].find(node => node.title === '手动输入或查询选中文字（Ctrl/⌘+Alt+D）');
+    require(toolbarQuery, 'Missing query toolbar control');
+    const settingsSource = preferencesDoc.getElementById('local-mdx-select');
+    const hostUsesEnglish = /^en/i.test(Zotero.locale || '');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'auto');
+    require(toolbarQuery.textContent === (hostUsesEnglish ? 'Look up' : '查询'), 'Toolbar auto locale did not follow Zotero');
+    require(settingsSource.options[0].textContent.endsWith(hostUsesEnglish ? ' · Local' : ' · 本地'), 'Settings source auto locale did not follow Zotero');
+    require(preferencesDoc.querySelector('h2').textContent === (hostUsesEnglish ? 'LexiBridge' : 'LexiBridge · 词译桥'), 'Settings auto locale did not follow Zotero');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'en-US');
+    require(toolbarQuery.textContent === 'Look up' && settingsSource.options[0].textContent.endsWith(' · Local'), 'English did not refresh the existing toolbar and settings');
+    Zotero.Prefs.set('localMDXClick.uiLanguage', 'zh-CN');
+    require(toolbarQuery.textContent === '查询' && settingsSource.options[0].textContent.endsWith(' · 本地'), 'Chinese did not refresh the existing toolbar and settings');
+    await step('phase7-live-ui-language', { hostLocale: Zotero.locale || null, auto: true, toolbar: true, settings: true });
     Zotero.Prefs.set('localMDXClick.resources', '{}'); app.resetResources(); preferencesFrame.remove();
     await step('preferences-controls', { recursive: true, resourceRemoval: true, ordering: true, vocabulary: true });
     await app.queryReader(reader, 'studies'); require(popup()?.querySelector('.body').textContent.includes('study'), 'Word form lookup failed');

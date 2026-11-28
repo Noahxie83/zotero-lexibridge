@@ -25,7 +25,7 @@ function setOptionTexts(select, entries) {
   }
 }
 
-export function mountEnhancements(win, { get, set, getSecret, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
+export function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
   const doc = win.document, host = doc.getElementById('local-mdx-enhancements');
   if (!host) return () => {};
   const container = host.closest('.dictionary-settings') || host;
@@ -189,6 +189,7 @@ export function mountEnhancements(win, { get, set, getSecret, setSecret, vocabul
     endpointInput.value = value;
     status.className = ''; status.textContent = '';
     set('aiEndpoint', value);
+    syncSecretState(active);
   });
   const endpointRow = field(current => current.t('settings-ai-endpoint'), 'aiEndpoint', endpointInput, '', undefined, aiGrid);
   endpointRow.classList?.add?.('settings-field-wide');
@@ -221,6 +222,7 @@ export function mountEnhancements(win, { get, set, getSecret, setSecret, vocabul
     endpointInput.value = DEFAULT_OLLAMA_ENDPOINT;
     endpointInput.removeAttribute?.('aria-invalid');
     set('aiEndpoint', DEFAULT_OLLAMA_ENDPOINT);
+    syncSecretState(active);
     status.className = '';
     status.textContent = isEn
       ? 'Filled the local Ollama endpoint URL. Enter a model name.'
@@ -247,13 +249,12 @@ export function mountEnhancements(win, { get, set, getSecret, setSecret, vocabul
     catch { return false; }
   };
   const syncSecretState = (active = ui) => {
-    const saved = hasSavedSecret(), isEn = active.locale === 'en-US';
+    const state = getSecretState?.('aiApiKey') ?? (hasSavedSecret() ? 'bound' : 'none');
+    const saved = state !== 'none', isEn = active.locale === 'en-US';
     keyInput.placeholder = saved
       ? (isEn ? 'Saved locally (enter a new key to replace)' : '已保存在本机（输入新密钥可覆盖）')
       : (isEn ? 'Optional for local Ollama' : '本地 Ollama 可留空');
-    keyStatus.textContent = saved
-      ? (isEn ? 'Status: API key is saved locally.' : '当前状态：已在本机保存 API 密钥。')
-      : (isEn ? 'Status: Not saved (optional for local Ollama).' : '当前状态：未保存（本地 Ollama 可留空）。');
+    keyStatus.textContent = active.t('settings-ai-key-status-' + state);
   };
   saveKeyButton.addEventListener('click', async () => {
     const active = resolveI18n(), isEn = active.locale === 'en-US';

@@ -81,6 +81,7 @@ await writeFile(path.join(profile, 'extensions', manifest.applications.zotero.id
 const prefs = {
   'extensions.zotero.dataDir': data, 'extensions.zotero.useDataDir': true,
   'extensions.zotero.localMDXClick.vocabulary': JSON.stringify([legacyVocabulary]),
+  'extensions.zotero.localMDXClick.uiLanguage': 'zh-CN',
   'extensions.zotero.firstRun2': false, 'extensions.zotero.firstRunGuidance': false,
   'extensions.zotero.automaticScraperUpdates': false,
   'extensions.zoteroWinWordIntegration.skipInstallation': true, 'extensions.zoteroOpenOfficeIntegration.skipInstallation': true,

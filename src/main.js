@@ -14,6 +14,7 @@ import { createReaderSessions } from './reader-session.js';
 import { createPopupController } from './popup-controller.js';
 import { createPreferencesController } from './preferences-controller.js';
 import { setSpeexLoader } from './speex.js';
+import { createI18n, resolveUiLocale } from './i18n.js';
 
 export function createApp(env, pluginID) {
   const { Zotero, IOUtils, Cu, PathUtils } = env;
@@ -25,6 +26,11 @@ export function createApp(env, pluginID) {
   const getPref = key => !isPrivate(key) ? Zotero.Prefs.get(pref + key) : undefined;
   const setPref = (key, value) => { if (!isPrivate(key)) Zotero.Prefs.set(pref + key, value); };
   const getSecret = key => key === secretKey ? Zotero.Prefs.get(pref + key) : undefined;
+  const getSecretState = key => {
+    const value = getSecret(key);
+    if (typeof value !== 'string' || !value.trim()) return 'none';
+    return Zotero.Prefs.get(pref + secretEndpointKey) === getPref('aiEndpoint') ? 'bound' : 'unbound';
+  };
   const bindSecretEndpoint = () => {
     // Restoring an endpoint from a backup must not send the existing key to that endpoint.
     const key = getSecret(secretKey);
@@ -38,7 +44,7 @@ export function createApp(env, pluginID) {
   };
   const getAiConfig = () => {
     const endpoint = getPref('aiEndpoint');
-    const apiKey = Zotero.Prefs.get(pref + secretEndpointKey) === endpoint ? getSecret(secretKey) : '';
+    const apiKey = getSecretState(secretKey) === 'bound' ? getSecret(secretKey) : '';
     return { endpoint, model: getPref('aiModel'), apiKey };
   };
   let stopped = false, timer, dictionaryPromise, dictionaryPath, generation = 0, resourceGeneration = 0, folderEpoch = 0;
@@ -74,7 +80,7 @@ export function createApp(env, pluginID) {
 
   const isStopped = () => stopped;
   const readers = createReaderSessions({
-    Zotero, Cu, isStopped, enabled, clickEnabled, selectionEnabled, integratedMenu, getSources, fillSelect,
+    Zotero, Cu, isStopped, enabled, clickEnabled, selectionEnabled, integratedMenu, getPref, getSources, fillSelect,
     chooseDictionary: parent => preferences.chooseDictionary(parent), setEnabled, selectSource, log,
     createPopup: session => createPopupController({
       ...session, Zotero, Cu, getPref, setPref, savePopupSize, getSources, selectedSource, selectSource, fillSelect,
@@ -82,7 +88,7 @@ export function createApp(env, pluginID) {
     }),
   });
   const preferences = createPreferencesController(env, {
-    isStopped, getPref, setPref, getSecret, setSecret, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
+    isStopped, getPref, setPref, getSecret, getSecretState, setSecret, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
     fillSelect, getStatus: () => status, getResources: () => loadedResources, configurations, resourceOptions,
     currentDictionaries: () => dictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
     loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus: readers.refreshMenus,
@@ -117,14 +123,17 @@ export function createApp(env, pluginID) {
 
   function fillSelect(select) {
     const sources = getSources().filter(source => source.enabled);
-    const signature = JSON.stringify(sources);
+    const locale = resolveUiLocale(getPref('uiLanguage'), Zotero?.locale);
+    const signature = JSON.stringify([locale, sources]);
     if (select.dataset.list !== signature) {
+      const { t } = createI18n(locale);
       select.replaceChildren();
       for (const source of sources) {
-        const option = element(select.ownerDocument, 'option', source.name + (source.kind === 'online' ? ' · 实验性翻译' : ' · 本地'));
+        const suffix = t(source.kind === 'online' ? 'source-kind-experimental' : 'source-kind-local');
+        const option = element(select.ownerDocument, 'option', source.name + ' · ' + suffix);
         option.value = source.id; select.append(option);
       }
-      if (!sources.length) select.append(element(select.ownerDocument, 'option', '请先启用查询来源'));
+      if (!sources.length) select.append(element(select.ownerDocument, 'option', t('source-enable-first')));
       select.dataset.list = signature;
     }
     select.value = selectedSource()?.id || '';
@@ -285,6 +294,7 @@ export function createApp(env, pluginID) {
           if (writingPopupSize && (key === 'popupWidth' || key === 'popupHeight')) return;
           readers.cancelQueries();
           if (!enabled()) dismissAll();
+          if (key === 'uiLanguage') updateUI();
         }));
       }
       await Zotero.PreferencePanes.register({ pluginID, id: 'local-mdx-click-preferences', label: '词译桥', src: 'content/preferences.xhtml' });

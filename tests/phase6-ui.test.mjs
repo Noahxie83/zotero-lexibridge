@@ -604,3 +604,99 @@ test('Task 6.4: interface-preview wires AI config, secret isolation, live uiLang
     assert.doesNotMatch(source, /\b(?:Zotero|IOUtils|ChromeUtils|Services|Cu)\s*(?:\?\.|\.)/, `${rel} must remain browser-safe`);
   }
 });
+
+test('Phase 7 mounted settings and toolbars follow host locale and refresh on a UI language preference change', async t => {
+  const { doc, win } = makeDoc();
+  for (const [id, tag] of [
+    ['enhancements', 'div'], ['path', 'p'], ['folder', 'p'], ['select', 'select'], ['status', 'p'],
+    ['enabled', 'input'], ['selection-enabled', 'input'], ['selection-menu', 'select'], ['mode', 'select'],
+    ['resource-folder', 'p'], ['extra-mdd', 'p'], ['resource-status', 'p'],
+    ...['choose', 'choose-file', 'refresh', 'choose-resource-folder', 'choose-mdd', 'reset-resources'].map(id => [id, 'button']),
+  ]) {
+    const node = doc.createElementNS('', tag);
+    node.id = 'local-mdx-' + id;
+    doc.body.append(node);
+  }
+  const values = new Map([
+    ['localMDXClick.uiLanguage', 'auto'],
+    ['localMDXClick.sources', JSON.stringify([{ ...defaultOnlineSource('google'), enabled: true }])],
+    ['localMDXClick.aiEndpoint', 'https://first.example.test/v1/chat/completions'],
+  ]);
+  const observers = new Map();
+  const Prefs = {
+    get: key => values.get(key),
+    set(key, value) {
+      if (values.get(key) === value) return;
+      values.set(key, value);
+      observers.get(key)?.();
+    },
+    registerObserver(key, callback) { observers.set(key, callback); return key; },
+    unregisterObserver: key => observers.delete(key),
+  };
+  let toolbar;
+  const env = {
+    Zotero: {
+      locale: 'en-US', Prefs, PreferencePanes: { async register() {} },
+      Reader: {
+        _readers: [],
+        registerEventListener(_event, listener) { toolbar = listener; },
+        unregisterEventListener() {},
+      },
+      logError: error => { throw error; },
+    },
+    IOUtils: formatFS({ '/dict/A.mdx': makeDictionary([['research', '<p>A hit</p>']]) }),
+    setInterval() {}, clearInterval() {},
+  };
+  const app = api.createApp(env, 'phase7-locale');
+  t.after(() => app.stop());
+  await app.start();
+  await app.scanFolder('/dict');
+  app.mountPreferences(win);
+
+  const controls = [];
+  toolbar({ reader: { type: 'pdf' }, doc, append: (...nodes) => controls.push(...nodes) });
+  const [toggle, source, query] = controls;
+  const host = doc.getElementById('local-mdx-enhancements');
+  const settingsSource = doc.getElementById('local-mdx-select');
+  const labels = select => select.children.map(option => option.textContent);
+  assert.equal(toggle.textContent, 'LexiBridge ✓');
+  assert.equal(query.textContent, 'Look up');
+  assert.match(host.textContent, /Reading appearance and pronunciation/);
+  assert.ok(labels(source).some(label => label.endsWith(' · Experimental')));
+  assert.ok(labels(source).some(label => label.endsWith(' · Local')));
+  assert.deepEqual(labels(settingsSource), labels(source));
+
+  Prefs.set('localMDXClick.uiLanguage', 'zh-CN');
+  assert.equal(toggle.textContent, '词译桥 ✓');
+  assert.equal(query.textContent, '查询');
+  assert.match(host.textContent, /阅读外观与发音/);
+  assert.ok(labels(source).some(label => label.endsWith(' · 实验性翻译')));
+  assert.ok(labels(source).some(label => label.endsWith(' · 本地')));
+  assert.deepEqual(labels(settingsSource), labels(source));
+
+  const keyStatus = host.querySelector('[data-ai-key-status]');
+  const key = host.querySelector('[data-ai-api-key]');
+  const save = () => { key.value = 'locally-stored-key'; host.querySelector('[data-ai-save-key]').click(); return settle(); };
+  const endpoint = host.querySelector('input[data-setting="aiEndpoint"]');
+  assert.match(keyStatus.textContent, /未保存/);
+  await save();
+  assert.match(keyStatus.textContent, /已在本机保存/);
+  endpoint.value = 'https://second.example.test/v1/chat/completions';
+  endpoint.dispatchEvent(new Event('change'));
+  assert.equal(keyStatus.textContent, '当前状态：接口地址已变更，当前接口不会发送旧密钥，请重新保存或清除。');
+  Prefs.set('localMDXClick.uiLanguage', 'en-US');
+  assert.equal(keyStatus.textContent, 'Status: Endpoint changed. The saved key will not be sent until you re-save or clear it.');
+  await save();
+  assert.match(keyStatus.textContent, /saved locally/);
+  host.querySelector('[data-ai-preset="ollama"]').click();
+  assert.match(keyStatus.textContent, /Endpoint changed/);
+  host.querySelector('[data-ai-clear-key]').click();
+  await settle();
+  assert.match(keyStatus.textContent, /Not saved/);
+
+  Prefs.set('localMDXClick.sources', JSON.stringify(app.getSources().map(item => ({ ...item, enabled: false }))));
+  Prefs.set('localMDXClick.uiLanguage', 'zh-CN');
+  assert.deepEqual(labels(source), ['请先启用查询来源']);
+  Prefs.set('localMDXClick.uiLanguage', 'auto');
+  assert.deepEqual(labels(source), ['Enable a query source first']);
+});

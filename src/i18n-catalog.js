@@ -133,6 +133,12 @@ settings-ai-key = API 密钥（仅本机保存）
 settings-ai-save-key = 保存密钥
 settings-ai-clear-key = 清除密钥
 settings-ai-key-privacy = API 密钥仅保存在本机 Zotero 偏好中，绝不写入设置备份文件
+source-kind-experimental = 实验性翻译
+source-kind-local = 本地
+source-enable-first = 请先启用查询来源
+settings-ai-key-status-none = 当前状态：未保存（本地 Ollama 可留空）。
+settings-ai-key-status-bound = 当前状态：已在本机保存 API 密钥。
+settings-ai-key-status-unbound = 当前状态：接口地址已变更，当前接口不会发送旧密钥，请重新保存或清除。
 `,
   'en-US': `# LexiBridge interface messages
 
@@ -266,5 +272,11 @@ settings-ai-key = API key (stored locally)
 settings-ai-save-key = Save API key
 settings-ai-clear-key = Clear API key
 settings-ai-key-privacy = The API key is stored in local Zotero preferences and excluded from settings backups.
+source-kind-experimental = Experimental
+source-kind-local = Local
+source-enable-first = Enable a query source first
+settings-ai-key-status-none = Status: Not saved (optional for local Ollama).
+settings-ai-key-status-bound = Status: API key is saved locally.
+settings-ai-key-status-unbound = Status: Endpoint changed. The saved key will not be sent until you re-save or clear it.
 `,
 });
