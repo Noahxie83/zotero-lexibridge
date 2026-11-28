@@ -40,8 +40,10 @@ function block(bytes, compress = false) {
 }
 
 // Original miniature data only. A null definition shares the prior record.
-export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO } = {}) {
-  const header = Buffer.from('<Dictionary GeneratedByEngineVersion="2.0" Encoding="UTF-8" Encrypted="0" KeyCaseSensitive="No" StripKey="Yes"/>\0', 'utf16le');
+export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO, styleSheet } = {}) {
+  const styles = styleSheet === undefined ? '' : ' StyleSheet="' + styleSheet
+    .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '"';
+  const header = Buffer.from('<Dictionary GeneratedByEngineVersion="2.0" Encoding="UTF-8" Encrypted="0" KeyCaseSensitive="No" StripKey="Yes"' + styles + '/>\0', 'utf16le');
   let offset = 0;
   const records = [], rows = [];
   for (const [word, content] of pairs) {

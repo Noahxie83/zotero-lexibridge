@@ -10,6 +10,8 @@ const MAX_BLOCK = 128 * 1024 * 1024;
 const MAX_ENTRY = 16 * 1024 * 1024;
 const MAX_ENTRIES = 10_000_000;
 const MAX_CACHE_BYTES = 8 * 1024 * 1024;
+const MAX_STYLE_RULES = 1024;
+const MAX_STYLE_FRAGMENT = 4096;
 
 function ensure(ok, message) {
   if (!ok) throw new Error(`MDX: ${message}`);
@@ -109,6 +111,56 @@ function attributes(header) {
   return result;
 }
 
+function parseStyleSheet(value) {
+  const rules = new Map();
+  let cursor = 0;
+  const readLine = () => {
+    if (cursor > value.length) return undefined;
+    const newline = value.indexOf("\n", cursor);
+    const end = newline === -1 ? value.length : newline;
+    const line = value.slice(cursor, end - (value[end - 1] === "\r" ? 1 : 0));
+    cursor = end + 1;
+    return line;
+  };
+  while (cursor < value.length && rules.size < MAX_STYLE_RULES) {
+    const key = readLine()?.trim(), begin = readLine(), end = readLine();
+    if (end === undefined) break;
+    if (!key || key.includes("`") || begin.length > MAX_STYLE_FRAGMENT || end.length > MAX_STYLE_FRAGMENT) continue;
+    rules.set(key, { begin, end });
+  }
+  return rules;
+}
+
+function expandStyleSheet(html, rules) {
+  if (!rules?.size) return html;
+  let marker = html.indexOf("`");
+  if (marker === -1) return html;
+  const parts = [];
+  let cursor = 0, length = 0, closing = "";
+  const append = part => {
+    length += part.length;
+    ensure(length <= MAX_ENTRY, "StyleSheet 展开后超过词条大小限制");
+    if (part) parts.push(part);
+  };
+  while (marker !== -1) {
+    const end = html.indexOf("`", marker + 1);
+    if (end === -1) break;
+    const rule = rules.get(html.slice(marker + 1, end));
+    if (rule) {
+      append(html.slice(cursor, marker));
+      append(closing);
+      append(rule.begin);
+      closing = rule.end;
+      cursor = end + 1;
+    }
+    marker = html.indexOf("`", end + 1);
+  }
+  if (!cursor) return html;
+  append(html.slice(cursor));
+  append(closing);
+  return parts.join("");
+}
+
 // MDX 2's Encrypted=2 obfuscates the key-info payload only. The block checksum
 // remains readable and supplies the RIPEMD-128 seed; record contents are plain.
 function decodeKeyInfo(bytes) {
@@ -171,6 +223,7 @@ class MDictContainer {
     const headerChecksum = new DataView(checkBytes.buffer, checkBytes.byteOffset, 4).getUint32(0, true);
     ensure(adler32(headerBytes) === headerChecksum, "词典文件头校验失败");
     this.header = attributes(new TextDecoder("utf-16le").decode(headerBytes));
+    if (!this._binary && this.header.StyleSheet) this._styleSheet = parseStyleSheet(this.header.StyleSheet);
     const version = Number.parseFloat(this.header.GeneratedByEngineVersion || this.header.RequiredEngineVersion);
     ensure(Number.isFinite(version) && version >= 1 && version < 3, "目前仅支持 MDX 1.x / 2.x 词典");
     const encryption = this.header.Encrypted || "0";
@@ -373,7 +426,7 @@ class MDictContainer {
       const html = await this._entryHTML(entry);
       const link = html.trim().match(/^@@@LINK=([^\r\n\0]+)\s*$/);
       if (link) results.push(...await this._lookup(link[1].trim(), nextVisited, depth + 1));
-      else results.push({ headword: entry.headword, html });
+      else results.push({ headword: entry.headword, html: expandStyleSheet(html, this._styleSheet) });
     }
     const unique = new Map();
     for (const result of results) unique.set(`${result.headword}\0${result.html}`, result);
@@ -387,7 +440,12 @@ class MDictContainer {
   }
 }
 
-export class MDXDictionary extends MDictContainer {}
+export class MDXDictionary extends MDictContainer {
+  exactHeadword(word) {
+    const key = /^[a-z]+$/.test(word) ? word : this._normalize(word);
+    return this._keys.get(key)?.[0]?.headword;
+  }
+}
 
 // Slash, root-marker and case differences are common between HTML and MDD.
 // Keep punctuation and directories; dictionary headword normalization must not
