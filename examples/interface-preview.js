@@ -16,12 +16,47 @@ const preferences = new Map([
   ['targetLanguage', 'zh-CN'],
   ['autoPronounce', false],
   ['smartRouting', true],
+  ['noteMergeMode', 'merge'],
+  ['annotationIncludeComment', false],
 ]);
 const dictionaries = [{ name: 'English Learner', path: '/dictionaries/English.mdx' },
   { name: '英汉简明词典', path: '/dictionaries/Chinese.ifo' }, { name: 'Academic English', path: '/dictionaries/Academic.dsl' }];
 let previewSources = [...dictionaries.map((d,i)=>({id:'local:preview:'+i,kind:'local',path:d.path,name:d.name,enabled:true})), ...ONLINE_ENGINE_IDS.map(defaultOnlineSource)];
 const folders = ['/dictionaries'];
-const records = [{ id: 'sample', word: 'network', definition: '网络；相互连接的系统', context: { title: '阅读示例', pageIndex: 3 } }];
+const records = [
+  {
+    id: 'sample-network',
+    word: 'network',
+    headwords: ['network'],
+    dictionaries: ['English Learner'],
+    definition: '网络；相互连接的系统',
+    context: { title: 'Attention Is All You Need', pageIndex: 3, sentence: 'The network connects researchers across the world.' },
+  },
+  {
+    id: 'sample-research',
+    word: 'research',
+    headwords: ['research', 'researched'],
+    dictionaries: ['English Learner'],
+    definition: '研究；调查',
+    context: { title: 'Attention Is All You Need', pageIndex: 1, sentence: 'The results of the research were published.' },
+  },
+  {
+    id: 'sample-gradient',
+    word: 'gradient',
+    headwords: ['gradient'],
+    dictionaries: ['Academic English'],
+    definition: '梯度；坡度；变化率',
+    context: { title: 'Deep Residual Learning for Image Recognition', pageIndex: 4, sentence: 'Residual connections ease gradient flow during optimization.' },
+  },
+  {
+    id: 'sample-neural-network',
+    word: 'neural network',
+    headwords: ['neural network'],
+    dictionaries: ['Academic English'],
+    definition: '神经网络',
+    context: { title: 'Deep Residual Learning for Image Recognition', pageIndex: 0, sentence: 'Deeper neural networks are more difficult to train.' },
+  },
+];
 const entries = {
   research: '<div class="entry"><h2 class="headword">research</h2><p class="phon">/rɪˈsɜːtʃ/</p><div class="pos-g"><span class="pos">noun</span></div><ol><li><span class="def">a careful study of a subject to discover new facts</span><div class="chn">研究；调查</div><div class="x-g"><span class="x">The results of the research were published.<br><span class="chn">研究结果已经发表。</span></span></div></li></ol><div class="pos-g"><span class="pos">verb</span></div><p class="def">to study something carefully and in detail</p><p class="chn">研究；探讨</p></div>',
   network: '<h2 class="headword">network</h2><p class="phon">/ˈnetwɜːk/</p><div class="pos-g"><span class="pos">noun</span></div><p class="def">a group of connected people or things</p><p class="chn">网络；相互连接的系统</p><div class="x-g"><span class="x">The network connects researchers across the world.<br><span class="chn">这个网络将世界各地的研究者联系起来。</span></span></div>',
@@ -57,10 +92,13 @@ function show(word = history[cursor], add = false) {
     onQuery: text => show(text.trim().toLowerCase(), true),
     onHistory: delta => { cursor += delta; show(); }, onPin: value => { pinned = value; },
     onCollect: () => {
-      if (!records.some(record => record.word === word)) records.push({ id: word, word, definition: card.body.textContent, context: { title: '界面预览', pageIndex: 0 } });
+      if (!records.some(record => record.word === word)) records.push({ id: word, word, headwords: [word], dictionaries: ['English Learner'], definition: card.body.textContent, context: { title: '界面预览', pageIndex: 0, sentence: '' } });
       card.collectButton.textContent = '已收藏'; card.footer.textContent = '已加入预览中的生词记录'; refreshSettings();
     },
-    onNote: () => { card.noteButton.textContent = '已写入笔记'; card.footer.textContent = '此预览仅演示笔记状态；未写入 Zotero'; },
+    onNote: () => {
+      const modeText = preferences.get('noteMergeMode') === 'separate' ? '独立笔记模式' : '按文献合并模式';
+      card.noteButton.textContent = '已写入笔记'; card.footer.textContent = `此预览仅演示笔记状态（${modeText}）；未写入 Zotero`;
+    },
     onBrowse: prefix => {
       if (card.sourcePills) { card.sourcePills.hidden = true; card.sourcePills.replaceChildren(); }
       card.setState?.('ready'); card.body.replaceChildren();
@@ -138,8 +176,25 @@ function show(word = history[cursor], add = false) {
     };
     card.replay = () => card.playPreferred();
   }
-  if (state === 'selection') renderSelectionTools(document, card.selectionTools, { color: '#ffd400', setColor() {},
-    add: async () => {}, onStatus: text => { card.footer.textContent = text + '（预览）'; } });
+  if (state === 'selection') {
+    let lastAttachComment = preferences.get('annotationIncludeComment') === true;
+    renderSelectionTools(document, card.selectionTools, {
+      color: '#ffd400',
+      setColor() {},
+      attachComment: lastAttachComment,
+      setAttachComment: value => {
+        lastAttachComment = Boolean(value);
+        preferences.set('annotationIncludeComment', lastAttachComment);
+        refreshSettings();
+      },
+      add: async (_type, _color, options) => {
+        lastAttachComment = Boolean(options?.attachComment);
+      },
+      onStatus: text => {
+        card.footer.textContent = text + (lastAttachComment ? '（含释义评论，预览）' : '（预览）');
+      },
+    });
+  }
   const targetLang = preferences.get('targetLanguage');
   const routingHint = preferences.get('smartRouting') ? '长句优先在线' : '按列表顺序';
   const pronounceHint = preferences.get('autoPronounce') ? '自动朗读已开' : '手动朗读';

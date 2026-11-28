@@ -76,6 +76,14 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
     ['true', '开启（长句优先在线来源）'],
     ['false', '关闭（按来源顺序查询）'],
   ], { parent: translationGrid, boolean: true, helper: '仅使用已启用的在线来源' });
+  select('写入文献笔记方式', 'noteMergeMode', [
+    ['merge', '按文献合并到同一生词笔记（推荐）'],
+    ['separate', '每次新建独立笔记'],
+  ], { parent: translationGrid });
+  select('高亮/下划线默认附带释义', 'annotationIncludeComment', [
+    ['false', '关闭（仅保存纯批注）'],
+    ['true', '开启（将释义/译文写入批注评论）'],
+  ], { parent: translationGrid, boolean: true });
   const resourcesSection = section('当前词典的手动 MDD 顺序', true);
   const resources = element(doc, 'div'); resourcesSection.append(resources);
   const sourceSection = sources && onSources ? section('查询来源与顺序') : null;
@@ -92,7 +100,17 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
   const folderActions = actionRow(foldersSection);
   button(folderActions, '添加词典目录…', onFolders); button(folderActions, '刷新全部目录', onRefresh);
   const vocabularySection = section('生词记录');
-  const records = element(doc, 'div'); vocabularySection.append(records);
+  const vocabularyFilters = element(doc, 'div'); vocabularyFilters.className = 'vocabulary-filters';
+  const searchInput = element(doc, 'input');
+  searchInput.type = 'search'; searchInput.setAttribute('type', 'search');
+  searchInput.placeholder = '搜索单词、释义或文献…';
+  searchInput.setAttribute('aria-label', '搜索生词记录');
+  searchInput.setAttribute('data-vocab-search', ''); searchInput.dataset.vocabSearch = '';
+  const paperSelect = element(doc, 'select');
+  paperSelect.setAttribute('aria-label', '按文献筛选生词');
+  paperSelect.setAttribute('data-vocab-paper', ''); paperSelect.dataset.vocabPaper = '';
+  vocabularyFilters.append(searchInput, paperSelect);
+  const records = element(doc, 'div'); vocabularySection.append(vocabularyFilters, records);
   const exports = actionRow(vocabularySection);
   button(exports, '导出 CSV…', () => onExport('csv')); button(exports, '导出 Anki TSV…', () => onExport('anki'));
   const exportHelp = element(doc, 'p', 'Anki TSV 导入时选择制表符分隔，并关闭 HTML 字段解释。'); exportHelp.className = 'settings-help'; vocabularySection.append(exportHelp);
@@ -114,7 +132,29 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
       node.setAttribute('aria-label', (delta < 0 ? '上移 ' : '下移 ') + name);
     }
   };
-  let signature = '', offset = 0;
+  const recordPaper = record => (typeof record?.context?.title === 'string' ? record.context.title.trim() : '');
+  const matchesVocabulary = (record, needle, paper) => {
+    if (paper && recordPaper(record) !== paper) return false;
+    if (!needle) return true;
+    const values = [
+      record.word,
+      ...(Array.isArray(record.headwords) ? record.headwords : []),
+      record.definition,
+      record.context?.title,
+      record.context?.sentence,
+    ];
+    return values.some(value => typeof value === 'string' && value.toLowerCase().includes(needle));
+  };
+  let signature = '', paperSignature = '', offset = 0, searchQuery = '', selectedPaper = '';
+  const onFilterChange = () => {
+    const nextQuery = searchInput.value || '';
+    const nextPaper = paperSelect.value || '';
+    if (nextQuery === searchQuery && nextPaper === selectedPaper) return;
+    searchQuery = nextQuery; selectedPaper = nextPaper; offset = 0; refresh();
+  };
+  searchInput.addEventListener('input', onFilterChange);
+  searchInput.addEventListener('search', onFilterChange);
+  paperSelect.addEventListener('change', onFilterChange);
   const refresh = () => {
     for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
     const dicts = dictionaryList ? dictionaries() : [], directories = folders(), config = get('resources') || '{}';
@@ -122,8 +162,26 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
     if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
     let rows;
     try { rows = vocabulary.list(); } catch (error) { status.textContent = error.message; rows = []; }
-    offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(rows.length / 20) - 1) * 20));
-    const next = JSON.stringify([dicts, directories, config, get('path'), sourceRows, rows, offset]);
+    const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+    const papers = [], seenPapers = new Set();
+    for (const record of rows) {
+      const title = recordPaper(record);
+      if (title && !seenPapers.has(title)) { seenPapers.add(title); papers.push(title); }
+    }
+    if (selectedPaper && !seenPapers.has(selectedPaper)) papers.push(selectedPaper);
+    const nextPaperSignature = JSON.stringify(papers);
+    if (nextPaperSignature !== paperSignature) {
+      paperSignature = nextPaperSignature;
+      paperSelect.replaceChildren();
+      const allOption = element(doc, 'option', '全部文献'); allOption.value = ''; paperSelect.append(allOption);
+      for (const title of papers) { const option = element(doc, 'option', title); option.value = title; paperSelect.append(option); }
+      paperSelect.value = selectedPaper;
+    } else if (doc.activeElement !== paperSelect) {
+      paperSelect.value = selectedPaper;
+    }
+    const filtered = filtering ? rows.filter(record => matchesVocabulary(record, needle, selectedPaper)) : rows;
+    offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / 20) - 1) * 20));
+    const next = JSON.stringify([dicts, directories, config, get('path'), sourceRows, rows, offset, needle, selectedPaper]);
     if (next === signature) return; signature = next;
     resources.replaceChildren();
     let options = {}; try { options = JSON.parse(config)[get('path')] || {}; } catch { status.textContent = '资源设置格式错误。'; }
@@ -177,19 +235,25 @@ export function mountEnhancements(win, { get, set, vocabulary, onExport, onBacku
     directories.forEach(path => { const { actions } = listRow(folderList, path); button(actions, '从列表移除', () => onRemoveFolder(path)); });
     if (!directories.length) empty(folderList, '还没有词典目录。添加目录后可统一刷新词典列表。');
     records.replaceChildren();
-    const count = element(doc, 'p', `共 ${rows.length} 条；显示 ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} 条`); count.className = 'settings-count'; records.append(count);
+    const countText = filtering
+      ? (filtered.length > 20
+        ? `匹配 ${filtered.length} / 共 ${rows.length} 条；显示 ${offset + 1}-${Math.min(offset + 20, filtered.length)} 条`
+        : `匹配 ${filtered.length} / 共 ${rows.length} 条`)
+      : `共 ${rows.length} 条；显示 ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} 条`;
+    const count = element(doc, 'p', countText); count.className = 'settings-count'; records.append(count);
     if (!rows.length) empty(records, '还没有生词。查到释义后点击“收藏”，即可保留单词和文献上下文。');
-    for (const record of rows.slice(offset, offset + 20)) {
+    else if (!filtered.length) empty(records, '没有匹配的生词记录。可修改搜索词或切换文献筛选。');
+    for (const record of filtered.slice(offset, offset + 20)) {
       const { row, main, actions } = listRow(records, ''); main.replaceChildren(element(doc, 'strong', record.word));
       main.append(element(doc, 'small', (record.context?.title || '手动查询') + (record.context?.pageIndex == null ? '' : ` · 第 ${record.context.pageIndex + 1} 页`)));
       row.title = record.definition + '\n' + (record.context?.sentence || '');
       if (record.context?.sourceURL?.startsWith('zotero://open-pdf/')) { const link = element(doc, 'a', '原文'); link.href = record.context.sourceURL; actions.append(link); }
       button(actions, '删除记录', () => vocabulary.remove(record.id)).className = 'settings-danger';
     }
-    if (rows.length > 20) {
+    if (filtered.length > 20) {
       const pagination = actionRow(records);
       const previous = button(pagination, '上一页', () => { offset -= 20; signature = ''; }); previous.disabled = offset === 0;
-      const nextPage = button(pagination, '下一页', () => { offset += 20; signature = ''; }); nextPage.disabled = offset + 20 >= rows.length;
+      const nextPage = button(pagination, '下一页', () => { offset += 20; signature = ''; }); nextPage.disabled = offset + 20 >= filtered.length;
     }
   };
   refresh(); return refresh;

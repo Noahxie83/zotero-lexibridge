@@ -100,7 +100,7 @@ export function replaceSelectionMenu(view, { enabled, onPopup, onError }) {
   };
 }
 
-export function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus }) {
+export function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment }) {
   target.hidden = false;
   const palette = element(doc, 'div'); palette.className = 'annotation-colors';
   const buttons = [];
@@ -115,20 +115,32 @@ export function renderSelectionTools(doc, target, { color, setColor, add, readOn
   }
   update();
   const actions = element(doc, 'div'); actions.className = 'annotation-actions';
+  let includeComment = Boolean(attachComment);
+  const commentToggle = element(doc, 'label'); commentToggle.className = 'annotation-comment-toggle';
+  const commentInput = element(doc, 'input'); commentInput.type = 'checkbox';
+  commentInput.checked = includeComment; commentInput.disabled = readOnly;
+  commentInput.addEventListener('change', () => {
+    includeComment = Boolean(commentInput.checked);
+    setAttachComment?.(includeComment);
+  });
+  commentToggle.append(commentInput, element(doc, 'span', '附带释义'));
   let saved = false;
   for (const [type, label] of [['highlight', '高亮选区'], ['underline', '添加下划线']]) {
     const button = element(doc, 'button', label); button.type = 'button'; button.disabled = readOnly;
     button.addEventListener('click', async () => {
       if (saved) return;
-      saved = true; for (const action of actions.children) action.disabled = true;
-      try { await add(type, selectedColor); onStatus(type === 'highlight' ? '已保存高亮批注' : '已保存下划线批注'); }
-      catch (e) { saved = false; for (const action of actions.children) action.disabled = readOnly; onStatus('批注保存失败：' + e.message); }
+      saved = true; for (const action of actions.children) action.disabled = true; commentInput.disabled = true;
+      try { await add(type, selectedColor, { attachComment: includeComment }); onStatus(type === 'highlight' ? '已保存高亮批注' : '已保存下划线批注'); }
+      catch (e) { saved = false; for (const action of actions.children) action.disabled = readOnly; commentInput.disabled = readOnly; onStatus('批注保存失败：' + e.message); }
     });
     actions.append(button);
   }
   // Clicking our toolbar should not collapse the PDF selection before the
-  // annotation action receives its captured position/text.
-  target.addEventListener('pointerdown', event => event.preventDefault());
-  target.append(palette, actions);
+  // annotation action receives its captured position/text, while still letting
+  // the native attach-comment checkbox toggle normally.
+  const isToggle = node => !!(node?.closest?.('input,label')
+    || ['input', 'label'].includes(String(node?.tagName || '').toLowerCase()));
+  target.addEventListener('pointerdown', event => { if (!isToggle(event.target)) event.preventDefault(); });
+  target.append(palette, actions, commentToggle);
   if (readOnly) target.append(element(doc, 'small', '此文献只读，不能保存批注'));
 }

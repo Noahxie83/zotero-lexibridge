@@ -132,6 +132,18 @@ export const popupCSS = `
   .annotation-actions button {
     padding:4px 8px;
   }
+  .annotation-comment-toggle {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--muted); font-size: 12px; line-height: 1.4;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .annotation-comment-toggle input[type="checkbox"] {
+    width: 14px; height: 14px; margin: 0; accent-color: var(--blue); cursor: pointer;
+  }
+  .annotation-comment-toggle:has(input:disabled) {
+    color: var(--disabled); cursor: default; opacity: .75;
+  }
+  .annotation-comment-toggle input:disabled { cursor: default; }
   .annotation-color:disabled { background:var(--annotation-color); opacity:.5; }
   .selection-tools small { color: var(--muted); font-size: 11px; }
   .query-match {
