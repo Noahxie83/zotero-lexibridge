@@ -5,10 +5,17 @@ import { replaceSelectionMenu } from './selection-menu.js';
 import { element } from './render.js';
 import { StaticAssetPool } from './native-render.js';
 import { readerViews, readerInput, SUPPORTED_READER_TYPES } from './reader-adapter.js';
+import { createI18n, resolveUiLocale } from './i18n.js';
 
 export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnabled, selectionEnabled,
-  integratedMenu, getSources, fillSelect, chooseDictionary, setEnabled, selectSource, createPopup, log }) {
+  integratedMenu, getSources, fillSelect, chooseDictionary, setEnabled, selectSource, createPopup, log, i18n, getPref }) {
   const sessions = new Map(), toolbarButtons = new Set(), selectors = new Set(), extraToolbar = new Set();
+  const currentI18n = () => {
+    if (typeof i18n === 'function') return i18n();
+    if (i18n) return i18n;
+    const prefLang = getPref ? getPref('uiLanguage') : Zotero?.Prefs?.get?.('localMDXClick.uiLanguage');
+    return createI18n(resolveUiLocale(prefLang, Zotero?.locale));
+  };
 
   function attach(view, win, internal, readerWindow, reader, readerType = 'pdf') {
     if (!win?.document?.body || sessions.has(win) || isStopped()) return;
@@ -125,16 +132,20 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     }
   }
   async function queryReader(reader, text = '') {
-    if (!enabled()) throw new Error('本地查词已暂停。');
+    const isEn = currentI18n().locale === 'en-US';
+    if (!enabled()) throw new Error(isEn ? 'Local lookup is paused.' : '本地查词已暂停。');
     scanReaders(); const views = readerViews(reader, Cu);
     const primary = (!text && views.find(entry => readSelection(entry.win, entry.view, { readerType: entry.readerType }).query)) || views[0];
     const session = primary && sessions.get(primary.win);
-    if (!session) throw new Error(reader?.type === 'pdf' ? '阅读器尚未准备好，请重新打开 PDF。' : '阅读器尚未准备好，请重新打开文献。');
+    if (!session) throw new Error(isEn
+      ? (reader?.type === 'pdf' ? 'Reader is not ready. Reopen the PDF.' : 'Reader is not ready. Reopen the item.')
+      : (reader?.type === 'pdf' ? '阅读器尚未准备好，请重新打开 PDF。' : '阅读器尚未准备好，请重新打开文献。'));
     const input = readerInput(Zotero, reader, primary.view, primary.win, text);
     return session.show(input.query, 30, 30, undefined, { focus: !text, context: input.context });
   }
   function toolbar(event) {
     if (!SUPPORTED_READER_TYPES.includes(event.reader?.type) || isStopped()) return;
+    const { t } = currentI18n();
     const button = element(event.doc, 'button');
     button.type = 'button'; button.className = 'toolbar-button';
     button.style.cssText = 'width:auto;padding:0 8px;font-size:12px;white-space:nowrap;';
@@ -144,13 +155,13 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     });
     button.addEventListener('contextmenu', e => { e.preventDefault(); void chooseDictionary(Zotero.getMainWindow()).catch(log); });
     const select = element(event.doc, 'select');
-    select.setAttribute('aria-label', '选择查询来源');
+    select.setAttribute('aria-label', t('toolbar-source'));
     select.style.cssText = 'max-width:200px;min-width:100px;font-size:12px;';
     select.addEventListener('change', () => selectSource(select.value).catch(log));
     selectors.add(select);
     toolbarButtons.add(button); event.append(button, select); refreshToolbar();
-    const queryButton = element(event.doc, 'button', '查询'); queryButton.type = 'button'; queryButton.className = 'toolbar-button';
-    queryButton.title = '手动输入或查询选中文字（Ctrl/⌘+Alt+D）';
+    const queryButton = element(event.doc, 'button', t('toolbar-query')); queryButton.type = 'button'; queryButton.className = 'toolbar-button';
+    queryButton.title = t('toolbar-query-tooltip');
     queryButton.addEventListener('click', () => {
       void queryReader(event.reader).catch(log);
     });
@@ -160,21 +171,29 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
   }
 
   function refreshToolbar() {
+    const { t } = currentI18n();
     for (const button of extraToolbar) {
-      try { if (!button.isConnected) extraToolbar.delete(button); else button.disabled = !enabled(); }
-      catch { extraToolbar.delete(button); }
+      try {
+        if (!button.isConnected) { extraToolbar.delete(button); continue; }
+        button.disabled = !enabled();
+        button.textContent = t('toolbar-query');
+        button.title = t('toolbar-query-tooltip');
+      } catch { extraToolbar.delete(button); }
     }
     for (const button of toolbarButtons) {
       try {
         if (!button.isConnected) { toolbarButtons.delete(button); continue; }
-        button.textContent = enabled() ? '词译桥 ✓' : '词译桥';
+        button.textContent = enabled() ? t('toolbar-title-enabled') : t('toolbar-title');
         button.setAttribute('aria-pressed', String(enabled()));
-        button.title = getSources().some(source => source.enabled) ? '单击切换查询总开关；右键添加本地词典目录' : '选择本地词典文件夹；在线翻译可在设置中启用';
+        button.title = getSources().some(source => source.enabled) ? t('toolbar-toggle-tooltip') : t('toolbar-add-dictionary-tooltip');
       } catch { toolbarButtons.delete(button); }
     }
     for (const select of selectors) {
-      try { if (!select.isConnected) selectors.delete(select); else fillSelect(select); }
-      catch { selectors.delete(select); }
+      try {
+        if (!select.isConnected) { selectors.delete(select); continue; }
+        select.setAttribute('aria-label', t('toolbar-source'));
+        fillSelect(select);
+      } catch { selectors.delete(select); }
     }
   }
 

@@ -11,13 +11,15 @@ import { readerContext } from './reader-adapter.js';
 import { saveVocabularyNote } from './vocabulary.js';
 import { appearanceSettings, applyAppearance, preferredAudio } from './appearance-settings.js';
 import { spellingSuggestions } from './word-search.js';
+import { createI18n, resolveUiLocale } from './i18n.js';
 
 export function createPopupController({ Zotero, Cu, view, win, internal, readerWindow, reader, staticPool,
   advanceRequest, getRequest, getSession, isStopped, getPref, setPref, savePopupSize, getSources, selectedSource, selectSource,
-  fillSelect, dictionaryPool, resourcePool, translate, vocabulary, getMode, log }) {
+  fillSelect, dictionaryPool, resourcePool, translate, vocabulary, getMode, log, i18n }) {
   const doc = win.document;
   const history = new QueryHistory();
   const errorText = error => String(error?.message || error);
+  const resolveI18n = () => typeof i18n === 'function' ? i18n() : (i18n || createI18n(resolveUiLocale(getPref?.('uiLanguage'), Zotero?.locale)));
   let card, returnFocus;
   const close = (restoreFocus = true) => {
     advanceRequest();
@@ -39,7 +41,10 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       if (isStopped() || ticket !== getRequest() || !Number.isFinite(width) || !Number.isFinite(height)) return;
       savePopupSize(Math.max(320, Math.min(1000, Math.round(width))), Math.max(240, Math.min(1000, Math.round(height))));
     };
-    card = createCard(doc, x, y, word, close, { positionState, onResizeEnd });
+    const ui = resolveI18n();
+    const { t } = ui;
+    const isEn = ui.locale === 'en-US';
+    card = createCard(doc, x, y, word, close, { positionState, onResizeEnd, i18n: ui });
     const current = card;
     current.pinned = pinned;
     if ((reader?.type === 'epub' || reader?.type === 'snapshot') && query.source === 'selection') {
@@ -51,16 +56,16 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     const makeRecord = () => vocabulary.add({ word, results: (current.results || []).filter(result => result.type === 'local').map(result => ({ ...result })), context });
     let browseRequest = 0;
     queryControls(doc, current, {
-      query, history,
-      onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = '请输入最多 1200 字符的查询。'; },
+      query, history, i18n: ui,
+      onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = t('popup-query-limit'); },
       onHistory: delta => { const entry = history.move(delta); if (entry) void show(entry.query, x, y, entry.annotation, { preservePosition: true, record: false, preferredPath: entry.preferredPath, context: entry.context }).catch(log); },
       onCollect: async () => {
         try {
           makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
           if (current.host.isConnected) {
-            current.collectButton.textContent = '已收藏';
-            current.footer.textContent = '已保存生词与文献上下文；可在设置中导出。';
+            current.collectButton.textContent = t('popup-collected');
+            current.footer.textContent = isEn ? 'Saved word and context; export in settings.' : '已保存生词与文献上下文；可在设置中导出。';
           }
         } catch (error) { if (current.host.isConnected) current.footer.textContent = errorText(error); }
       },
@@ -70,7 +75,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           const row = makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
           await saveVocabularyNote(Zotero, row, { merge: getPref('noteMergeMode') !== 'separate' });
-          current.noteButton.textContent = '已写入笔记'; current.footer.textContent = '已保存至当前文献库。';
+          current.noteButton.textContent = t('popup-note-saved'); current.footer.textContent = isEn ? 'Saved to the current library.' : '已保存至当前文献库。';
         }
         catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
       },
@@ -80,7 +85,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         const onBrowseError = error => {
           if (active()) { current.setState('error'); current.body.textContent = errorText(error); }
         };
-        current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = '正在读取词目…';
+        current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = t('popup-browse-loading');
         if (current.sourcePills) { current.sourcePills.hidden = true; current.sourcePills.replaceChildren(); }
         current.setDiagnostics?.([]);
         current.setState('loading');
@@ -109,12 +114,12 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
               const button = element(doc, 'button', headword); button.type = 'button'; button.className = 'load-more';
               button.addEventListener('click', () => { void show(queryFromText(headword, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: browseSource.path, context }).catch(log); }); current.body.append(button);
             }
-            if (!page.words.length) current.body.textContent = '没有该前缀的词目。修改输入框后再次点击“浏览词目”。';
-            for (const [label, delta, disabled] of [['上一页', -30, offset === 0], ['下一页', 30, !page.more]]) {
+            if (!page.words.length) current.body.textContent = t('popup-browse-empty');
+            for (const [label, delta, disabled] of [[isEn ? 'Previous' : '上一页', -30, offset === 0], [isEn ? 'Next' : '下一页', 30, !page.more]]) {
               const button = element(doc, 'button', label); button.type = 'button'; button.className = 'load-more'; button.disabled = disabled;
               button.addEventListener('click', () => { offset = Math.max(0, offset + delta); void renderPage().catch(onBrowseError); }); current.body.append(button);
             }
-            current.footer.textContent = '当前词典词目 · 前缀：' + (prefix || '全部'); current.position();
+            current.footer.textContent = isEn ? 'Dictionary entries · Prefix: ' + (prefix || 'All') : '当前词典词目 · 前缀：' + (prefix || '全部'); current.position();
           };
           await renderPage();
         } catch (error) { onBrowseError(error); }
@@ -148,12 +153,12 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     fillSelect(current.selector);
     current.selector.addEventListener('change', async () => {
       try { if (await selectSource(current.selector.value, getSession()) && ticket === getRequest() && current.host.isConnected) await show(query, x, y, annotation, { preservePosition: true, record: false, context }); }
-      catch (error) { if (current.host.isConnected) { current.footer.textContent = '切换失败：' + errorText(error); fillSelect(current.selector); } }
+      catch (error) { if (current.host.isConnected) { current.footer.textContent = (isEn ? 'Switch failed: ' : '切换失败：') + errorText(error); fillSelect(current.selector); } }
     });
     if (!hasQuery) {
       current.setState('idle');
       current.body.hidden = true;
-      current.footer.textContent = annotation ? '选择颜色后点击高亮或下划线，保存至 Zotero' : '输入单词或词组后按 Enter 查询 · Ctrl/⌘+Alt+D';
+      current.footer.textContent = annotation ? (isEn ? 'Choose a color, then highlight or underline to save to Zotero.' : '选择颜色后点击高亮或下划线，保存至 Zotero') : t('popup-manual-hint');
       current.position(); return;
     }
     try {
@@ -185,7 +190,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         let waiting = false;
         for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
           const slot = slots.get(group.sourceId);
-          slot.state.textContent = querySourceStatus(group, now);
+          slot.state.textContent = querySourceStatus(group, now, ui);
           const pill = pills.get(group.sourceId);
           if (pill) pill.setAttribute('title', `${group.source.name} · ${slot.state.textContent}`);
           slot.retry.hidden = !canRetrySource(group, now);
@@ -228,7 +233,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           if (first) current.body.insertBefore(fallbackDetails, first);
           else current.body.append(fallbackDetails);
         }
-        fallbackSummary.textContent = `已跳过 ${leadingEmpty} 个未命中来源`;
+        fallbackSummary.textContent = t('popup-fallback-summary', { count: leadingEmpty });
         for (let i = 0; i < leadingEmpty; i++) {
           const source = sources[i];
           if (collapsedIds.has(source.id)) continue;
@@ -247,9 +252,9 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       current.body.replaceChildren(); current.results = [];
       for (const source of sources) {
         const section = element(doc, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
-        const title = element(doc, 'h3', source.name), state = element(doc, 'p', '等待查询…'), content = element(doc, 'div'), diagnostic = element(doc, 'pre'), footer = element(doc, 'div');
+        const title = element(doc, 'h3', source.name), state = element(doc, 'p', t('source-queued')), content = element(doc, 'div'), diagnostic = element(doc, 'pre'), footer = element(doc, 'div');
         state.className = 'source-status'; diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true; footer.className = 'source-footer';
-        const retry = element(doc, 'button', '重试'); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
+        const retry = element(doc, 'button', t('popup-retry')); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
         section.append(title, state, retry, content, diagnostic, footer); current.body.append(section);
         slots.set(source.id, { section, state, content, diagnostic, footer, retry });
         if (pillsBar && sources.length >= 2) {
@@ -304,7 +309,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       const renderSourceDiagnostics = (sourceId, group) => {
         const slot = slots.get(sourceId); if (!slot) return;
         const extra = resourceDiagnostics.get(sourceId) || [];
-        slot.diagnostic.textContent = [...(group?.attempts || []).map(attempt => attempt.word + (attempt.found ? ' ✓' : '（未收录）')), ...(group?.errors || []), ...(group?.warnings || []), ...extra].join('\n');
+        slot.diagnostic.textContent = [...(group?.attempts || []).map(attempt => attempt.word + (attempt.found ? ' ✓' : (isEn ? ' (not found)' : '（未收录）'))), ...(group?.errors || []), ...(group?.warnings || []), ...extra].join('\n');
         slot.diagnostic.hidden = !shouldShowQueryDiagnostics(group);
       };
       const renderUpdate = group => {
@@ -312,7 +317,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         const slot = slots.get(group.sourceId); if (!slot) return;
         snapshots.set(group.sourceId, group);
         const now = Date.now();
-        slot.state.textContent = querySourceStatus(group, now);
+        slot.state.textContent = querySourceStatus(group, now, ui);
         const pill = pills.get(group.sourceId);
         if (pill) {
           pill.dataset.status = group.status;
@@ -324,23 +329,29 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         }
         renderSourceDiagnostics(group.sourceId, group);
         syncFallbackSkipped();
-        slot.footer.textContent = group.source.name + ' · ' + group.results.length + ' 条结果' + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
+        slot.footer.textContent = isEn
+          ? `${group.source.name} · ${group.results.length} results${group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms'}`
+          : group.source.name + ' · ' + group.results.length + ' 条结果' + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
         if (mode === 'single' && group.kind === 'local' && group.status === 'empty' && !query.candidates.length) {
-          slot.footer.textContent = '可切换到已启用的在线来源，或在设置中启用在线翻译。';
+          slot.footer.textContent = isEn ? 'Switch to an enabled online source or enable online translation in settings.' : '可切换到已启用的在线来源，或在设置中启用在线翻译。';
         }
         current.results = sources.flatMap(source => snapshots.get(source.id)?.results || []).filter(result => result.type === 'local');
         current.collectButton.disabled = !current.results.length;
         current.noteButton.disabled = !current.results.length || !context.itemID || !!internal?._annotationManager?._readOnly;
         current.setState([...snapshots.values()].some(item => item.results.length) ? 'ready' : [...snapshots.values()].some(item => ['running','queued'].includes(item.status)) ? 'loading' : 'empty');
-        current.footer.textContent = '来源 ' + snapshots.size + '/' + sources.length + ' · ' + sources.reduce((n, source) => n + (snapshots.get(source.id)?.results.length || 0), 0) + ' 条结果';
+        current.footer.textContent = t('popup-sources-summary', {
+          completed: snapshots.size,
+          total: sources.length,
+          count: sources.reduce((n, source) => n + (snapshots.get(source.id)?.results.length || 0), 0),
+        });
         refreshDiagnostics();
         if (group.results.length && !rendered.has(group.sourceId)) {
           rendered.add(group.sourceId); slot.content.replaceChildren();
           if (group.kind === 'online') {
             for (const result of group.results) {
               const text = element(doc, 'p', result.text); text.style.whiteSpace = 'pre-wrap';
-              const copy = element(doc, 'button', '复制'); copy.type = 'button';
-              copy.addEventListener('click', () => { if (isCurrent()) { try { Zotero.Utilities.Internal.copyTextToClipboard(result.text); slot.footer.textContent = '已复制翻译'; } catch (error) { slot.footer.textContent = errorText(error); } } });
+              const copy = element(doc, 'button', t('popup-copy')); copy.type = 'button';
+              copy.addEventListener('click', () => { if (isCurrent()) { try { Zotero.Utilities.Internal.copyTextToClipboard(result.text); slot.footer.textContent = t('popup-copied'); } catch (error) { slot.footer.textContent = errorText(error); } } });
               slot.content.append(text, copy);
             }
           } else {
@@ -381,7 +392,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
                     automaticPlayback = attempt;
                     try { await player.play(key); }
                     catch (error) {
-                      if (isCurrent() && (!automatic || error?.name !== 'NotAllowedError')) slot.footer.textContent = '发音播放失败：' + errorText(error);
+                      if (isCurrent() && (!automatic || error?.name !== 'NotAllowedError')) slot.footer.textContent = (isEn ? 'Pronunciation failed: ' : '发音播放失败：') + errorText(error);
                     } finally {
                       if (automaticPlayback === attempt) automaticPlayback = undefined;
                     }
@@ -402,10 +413,10 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         }
         current.position();
       };
-      if (!sources.length) { current.setState('empty'); current.body.textContent = '没有启用的查询来源。请在设置中启用本地词典或实验性翻译服务。'; }
+      if (!sources.length) { current.setState('empty'); current.body.textContent = t('popup-no-sources'); }
       const found = await querySources(query, sources, { load, mode, forms, smartRouting, targetLanguage, context, scope, onUpdate: renderUpdate, translate });
       if (!isCurrent()) return;
-      for (const source of sources) if (snapshots.get(source.id)?.status === 'queued') slots.get(source.id).state.textContent = '未查询（前序来源已命中）';
+      for (const source of sources) if (snapshots.get(source.id)?.status === 'queued') slots.get(source.id).state.textContent = t('source-skipped');
       await Promise.all(displays.map(display => display.ready));
       const local = sources.find(source => source.kind === 'local' && source.id === selectedSource()?.id) || sources.find(source => source.kind === 'local');
       if (query.candidates.length && !found.results.length && !found.errors.length && local && isCurrent()) {
@@ -413,7 +424,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         try {
           const suggestions = await spellingSuggestions(lease.dictionary, word, { cancelled: () => !isCurrent(), yieldControl: () => new Promise(resolve => win.setTimeout(resolve, 0)) });
           if (isCurrent() && suggestions.length) {
-            const slot = slots.get(local.id); slot.content.append(element(doc, 'p', '你可能想查：'));
+            const slot = slots.get(local.id); slot.content.append(element(doc, 'p', isEn ? 'Did you mean:' : '你可能想查：'));
             for (const suggestion of suggestions) {
               const button = element(doc, 'button', suggestion); button.type = 'button'; button.className = 'load-more';
               button.addEventListener('click', () => { void show(queryFromText(suggestion, 'entry'), x, y, undefined, { preservePosition: true, context, preferredPath: local.path }).catch(log); }); slot.content.append(button);

@@ -6,8 +6,10 @@ import { queryFromText } from '../src/selection-query.js';
 import { applyAppearance } from '../src/appearance-settings.js';
 import { mountEnhancements } from '../src/preferences-panel.js';
 import { renderSelectionTools } from '../src/selection-menu.js';
+import { createI18n, resolveUiLocale } from '../src/i18n.js';
 
 const preferences = new Map([
+  ['uiLanguage', 'auto'],
   ['theme', 'light'],
   ['path', '/dictionaries/English.mdx'],
   ['resources', '{}'],
@@ -18,7 +20,11 @@ const preferences = new Map([
   ['smartRouting', true],
   ['noteMergeMode', 'merge'],
   ['annotationIncludeComment', false],
+  ['aiEndpoint', 'http://127.0.0.1:11434/v1/chat/completions'],
+  ['aiModel', 'qwen2.5:7b'],
 ]);
+// Preview secrets live in a separate in-memory map, never in ordinary preferences or backups.
+const secrets = new Map();
 const dictionaries = [{ name: 'English Learner', path: '/dictionaries/English.mdx' },
   { name: '英汉简明词典', path: '/dictionaries/Chinese.ifo' }, { name: 'Academic English', path: '/dictionaries/Academic.dsl' }];
 let previewSources = [...dictionaries.map((d,i)=>({id:'local:preview:'+i,kind:'local',path:d.path,name:d.name,enabled:true})), ...ONLINE_ENGINE_IDS.map(defaultOnlineSource)];
@@ -62,18 +68,31 @@ const entries = {
   network: '<h2 class="headword">network</h2><p class="phon">/ˈnetwɜːk/</p><div class="pos-g"><span class="pos">noun</span></div><p class="def">a group of connected people or things</p><p class="chn">网络；相互连接的系统</p><div class="x-g"><span class="x">The network connects researchers across the world.<br><span class="chn">这个网络将世界各地的研究者联系起来。</span></span></div>',
   'neural network': '<h2 class="headword">neural network</h2><div class="pos-g"><span class="pos">noun</span></div><p class="def">a computing system with interconnected processing units</p><p class="chn">神经网络</p>'
 };
-let current, pinned = false, history = ['research'], cursor = 0, refreshSettings;
+let current, pinned = false, history = ['research'], cursor = 0, refreshSettings, previewLangSelect;
+const activeI18n = () => createI18n(resolveUiLocale(preferences.get('uiLanguage')));
 const notice = text => { document.getElementById('preview-notice').textContent = text; };
+
+function syncPreviewLanguage() {
+  const ui = activeI18n();
+  document.documentElement.lang = ui.locale;
+  if (previewLangSelect && previewLangSelect.value !== preferences.get('uiLanguage')) {
+    previewLangSelect.value = preferences.get('uiLanguage') || 'auto';
+  }
+}
+
 function show(word = history[cursor], add = false) {
   if (add) { history = history.slice(0, cursor + 1); history.push(word); cursor++; }
   current?.cleanup?.();
   current?.host.remove();
+  const ui = activeI18n();
+  const { t } = ui, isEn = ui.locale === 'en-US';
   current = createCard(document, 0, 0, word, () => { current.cleanup?.(); current.host.remove(); }, {
+    i18n: ui,
     onResizeEnd: (width, height) => {
       preferences.set('popupWidth', width);
       preferences.set('popupHeight', height);
       refreshSettings();
-      notice(`已调整弹窗尺寸为 ${width}×${height} px（预览）`);
+      notice(isEn ? `Resized popup to ${width}×${height} px (preview)` : `已调整弹窗尺寸为 ${width}×${height} px（预览）`);
     },
   });
   const card = current;
@@ -89,15 +108,23 @@ function show(word = history[cursor], add = false) {
   const parsed = queryFromText(word, 'manual') || { text: word, translationText: word, candidates: [] };
   queryControls(document, card, {
     query: parsed, history: { canBack: cursor > 0, canForward: cursor < history.length - 1 },
+    i18n: ui,
     onQuery: text => show(text.trim().toLowerCase(), true),
     onHistory: delta => { cursor += delta; show(); }, onPin: value => { pinned = value; },
     onCollect: () => {
-      if (!records.some(record => record.word === word)) records.push({ id: word, word, headwords: [word], dictionaries: ['English Learner'], definition: card.body.textContent, context: { title: '界面预览', pageIndex: 0, sentence: '' } });
-      card.collectButton.textContent = '已收藏'; card.footer.textContent = '已加入预览中的生词记录'; refreshSettings();
+      if (!records.some(record => record.word === word)) records.push({ id: word, word, headwords: [word], dictionaries: ['English Learner'], definition: card.body.textContent, context: { title: isEn ? 'Interface preview' : '界面预览', pageIndex: 0, sentence: '' } });
+      card.collectButton.textContent = t('popup-collected');
+      card.footer.textContent = isEn ? 'Added to preview vocabulary list' : '已加入预览中的生词记录';
+      refreshSettings();
     },
     onNote: () => {
-      const modeText = preferences.get('noteMergeMode') === 'separate' ? '独立笔记模式' : '按文献合并模式';
-      card.noteButton.textContent = '已写入笔记'; card.footer.textContent = `此预览仅演示笔记状态（${modeText}）；未写入 Zotero`;
+      const modeText = preferences.get('noteMergeMode') === 'separate'
+        ? (isEn ? 'separate note mode' : '独立笔记模式')
+        : (isEn ? 'merged per-item mode' : '按文献合并模式');
+      card.noteButton.textContent = t('popup-note-saved');
+      card.footer.textContent = isEn
+        ? `Preview only (${modeText}); nothing written to Zotero`
+        : `此预览仅演示笔记状态（${modeText}）；未写入 Zotero`;
     },
     onBrowse: prefix => {
       if (card.sourcePills) { card.sourcePills.hidden = true; card.sourcePills.replaceChildren(); }
@@ -106,8 +133,11 @@ function show(word = history[cursor], add = false) {
         const button = element(document, 'button', value); button.type = 'button'; button.className = 'load-more';
         button.addEventListener('click', () => show(value, true)); card.body.append(button);
       }
-      if (!card.body.childNodes.length) { card.setState?.('empty'); card.body.textContent = '示例词典中没有该前缀。清空输入后再次浏览词目。'; }
-      card.footer.textContent = '示例词典词目';
+      if (!card.body.childNodes.length) {
+        card.setState?.('empty');
+        card.body.textContent = isEn ? 'No sample entries match this prefix. Clear the input and browse again.' : '示例词典中没有该前缀。清空输入后再次浏览词目。';
+      }
+      card.footer.textContent = isEn ? 'Sample dictionary entries' : '示例词典词目';
     }
   });
   const state = document.getElementById('preview-state').value;
@@ -137,13 +167,19 @@ function show(word = history[cursor], add = false) {
     pills[0]?.setAttribute('aria-current', 'true');
   };
   if (state === 'loading') {
-    card.setState?.('loading'); card.body.textContent = '正在查询本地词典…';
+    card.setState?.('loading'); card.body.textContent = t('popup-searching');
     mountPills(enabledSources.map(source => ({ source, status: 'running', section: null })));
   } else if (state === 'error') {
-    card.setState?.('error'); card.body.textContent = '词典读取失败。请在设置中检查文件路径，再刷新词典列表。';
+    card.setState?.('error');
+    card.body.textContent = isEn
+      ? 'Failed to read the dictionary. Check the file path in settings and refresh.'
+      : '词典读取失败。请在设置中检查文件路径，再刷新词典列表。';
     mountPills([]);
   } else if (state === 'empty' || !entries[word]) {
-    card.setState?.('empty'); card.body.textContent = `未找到“${word}”。可修改查询词或切换词典。`;
+    card.setState?.('empty');
+    card.body.textContent = isEn
+      ? `No results for "${word}". Try editing the query or switching sources.`
+      : `未找到“${word}”。可修改查询词或切换词典。`;
     mountPills([]);
   } else {
     card.setState?.('ready');
@@ -151,28 +187,39 @@ function show(word = history[cursor], add = false) {
     const sections = enabledSources.map((source, index) => {
       const section = element(document, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
       const heading = element(document, 'h3', source.name);
-      const status = element(document, 'p', '已完成'); status.className = 'source-status';
+      const status = element(document, 'p', t('source-ready')); status.className = 'source-status';
       const content = element(document, 'div');
-      if (source.kind === 'online') {
-        const translated = element(document, 'p', `示例在线翻译（目标语言：${preferences.get('targetLanguage')}）：${word}`);
+      if (source.engineId === 'ai') {
+        const model = preferences.get('aiModel') || 'qwen2.5:7b';
+        const endpoint = preferences.get('aiEndpoint') || 'http://127.0.0.1:11434/v1/chat/completions';
+        const hasKey = Boolean(secrets.get('aiApiKey'));
+        const aiText = isEn
+          ? `Sample AI contextual definition (${model} · ${endpoint} · ${hasKey ? 'local API key saved' : 'no key'}): "${word}" in academic reading.`
+          : `示例 AI 语境释义（${model} · ${endpoint} · ${hasKey ? '已存本机密钥' : '无密钥'}）：「${word}」在学术文献语境中的含义说明。`;
+        content.append(element(document, 'p', aiText));
+      } else if (source.kind === 'online') {
+        const translated = element(document, 'p', isEn
+          ? `Sample online translation (target: ${preferences.get('targetLanguage')}): ${word}`
+          : `示例在线翻译（目标语言：${preferences.get('targetLanguage')}）：${word}`);
         content.append(translated);
       } else if (index === 0) {
         content.append(renderDefinition(document, entries[word]));
       } else {
-        content.append(element(document, 'p', `${source.name} 示例词条：${word}`));
+        content.append(element(document, 'p', isEn ? `${source.name} sample entry: ${word}` : `${source.name} 示例词条：${word}`));
       }
       section.append(heading, status, content);
       card.body.append(section);
       return { source, status: 'ready', section };
     });
-    if (!sections.length) card.body.textContent = '未启用预览来源，请在设置页勾选来源。';
+    if (!sections.length) card.body.textContent = t('popup-no-sources');
     mountPills(sections);
     card.collectButton.disabled = false; card.noteButton.disabled = false;
     card.audioButton.disabled = false;
     card.playPreferred = () => {
       const audio = new AudioContext(), oscillator = audio.createOscillator(), gain = audio.createGain();
       gain.gain.value = 0.04; oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + 0.12);
-      oscillator.onended = () => audio.close(); card.replayButton.disabled = false; card.footer.textContent = '已播放自制提示音';
+      oscillator.onended = () => audio.close(); card.replayButton.disabled = false;
+      card.footer.textContent = isEn ? 'Played synthesized preview tone' : '已播放自制提示音';
     };
     card.replay = () => card.playPreferred();
   }
@@ -196,23 +243,70 @@ function show(word = history[cursor], add = false) {
     });
   }
   const targetLang = preferences.get('targetLanguage');
-  const routingHint = preferences.get('smartRouting') ? '长句优先在线' : '按列表顺序';
-  const pronounceHint = preferences.get('autoPronounce') ? '自动朗读已开' : '手动朗读';
-  card.footer.textContent = `English Learner · 目标 ${targetLang} · ${routingHint} · ${pronounceHint}`;
-  card.setDiagnostics(state === 'error' || state === 'empty' ? [{name:'English Learner',group:{status:state === 'error'?'error':'empty'},text:state === 'error'?'示例：词典文件读取失败。':'示例：未找到词条。'}] : []);
+  const routingHint = preferences.get('smartRouting')
+    ? (isEn ? 'long sentences -> online' : '长句优先在线')
+    : (isEn ? 'source order' : '按列表顺序');
+  const pronounceHint = preferences.get('autoPronounce')
+    ? (isEn ? 'auto-pronounce on' : '自动朗读已开')
+    : (isEn ? 'manual audio' : '手动朗读');
+  card.footer.textContent = isEn
+    ? `English Learner · target ${targetLang} · ${routingHint} · ${pronounceHint}`
+    : `English Learner · 目标 ${targetLang} · ${routingHint} · ${pronounceHint}`;
+  card.setDiagnostics(state === 'error' || state === 'empty'
+    ? [{ name: 'English Learner', group: { status: state === 'error' ? 'error' : 'empty' }, text: state === 'error' ? (isEn ? 'Sample: dictionary read failed.' : '示例：词典文件读取失败。') : (isEn ? 'Sample: no entry found.' : '示例：未找到词条。') }]
+    : []);
 }
+
+function setUiLanguage(value) {
+  preferences.set('uiLanguage', value);
+  syncPreviewLanguage();
+  refreshSettings();
+  show();
+}
+
 refreshSettings = mountEnhancements(window, {
-  get: key => preferences.get(key), set: (key, value) => { preferences.set(key, value); if (key === 'theme') setTheme(value); else show(); },
+  get: key => preferences.get(key),
+  set: (key, value) => {
+    preferences.set(key, value);
+    if (key === 'theme') setTheme(value);
+    else if (key === 'uiLanguage') { syncPreviewLanguage(); show(); }
+    else show();
+  },
+  getSecret: key => key === 'aiApiKey' ? (secrets.get(key) || '') : undefined,
+  setSecret: (key, value) => {
+    if (key !== 'aiApiKey' || typeof value !== 'string') return;
+    secrets.set(key, value);
+    const isEn = activeI18n().locale === 'en-US';
+    notice(value
+      ? (isEn ? 'Preview API key saved in memory only (excluded from backups).' : '预览 API 密钥已仅保存在内存（绝不写入设置备份）。')
+      : (isEn ? 'Cleared preview API key.' : '已清除预览 API 密钥。'));
+    show();
+  },
   vocabulary: { list: () => records, remove: id => { const index = records.findIndex(record => record.id === id); if (index >= 0) records.splice(index, 1); } },
-  sources:()=>previewSources, onSources: next=>{previewSources=next;refreshSettings();show();},
+  sources: () => previewSources, onSources: next => { previewSources = next; refreshSettings(); show(); },
   dictionaries: () => dictionaries.slice(), folders: () => folders.slice(),
   onFolders: () => { if (!folders.includes('/additional-dictionaries')) folders.push('/additional-dictionaries'); },
   onRemoveFolder: path => { folders.splice(folders.indexOf(path), 1); }, onRefresh: () => notice('预览目录列表已刷新。'),
   onOrder: (index, delta) => { const target = index + delta; if (target >= 0 && target < dictionaries.length) [dictionaries[index], dictionaries[target]] = [dictionaries[target], dictionaries[index]]; },
   onResourceOrder: () => {}, onExport: format => notice(`预览包含 ${records.length} 条记录；实际插件可导出 ${format === 'csv' ? 'CSV' : 'Anki TSV'}。`),
-  onBackup: () => notice('实际插件会保存设置与生词备份。此预览不访问本机词典文件。'),
+  onBackup: () => notice('实际插件会保存设置与生词备份（绝不包含 API 密钥）。此预览不访问本机词典文件。'),
   onImport: () => notice('实际插件可选择备份文件。此预览不访问本机词典文件。')
 });
+
+const controlsBar = document.querySelector('.preview-controls');
+if (controlsBar && !document.getElementById('preview-language')) {
+  const langWrap = element(document, 'label', '语言');
+  previewLangSelect = element(document, 'select');
+  previewLangSelect.id = 'preview-language';
+  for (const [value, text] of [['auto', '跟随 Zotero（默认）'], ['zh-CN', '简体中文'], ['en-US', 'English']]) {
+    const opt = element(document, 'option', text); opt.value = value; previewLangSelect.append(opt);
+  }
+  previewLangSelect.value = preferences.get('uiLanguage');
+  previewLangSelect.onchange = event => setUiLanguage(event.target.value);
+  langWrap.append(previewLangSelect);
+  controlsBar.insertBefore(langWrap, document.getElementById('preview-reopen'));
+}
+
 function setTheme(theme) {
   preferences.set('theme', theme); document.documentElement.dataset.theme = theme;
   document.getElementById('preview-theme').value = theme; refreshSettings(); show();
@@ -234,4 +328,5 @@ document.getElementById('preview-view').onchange = event => {
 document.getElementById('preview-theme').onchange = event => setTheme(event.target.value);
 document.getElementById('preview-state').onchange = () => show();
 document.getElementById('preview-reopen').onclick = () => show();
+syncPreviewLanguage();
 setTheme('light');
