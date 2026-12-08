@@ -55,7 +55,30 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     if (options.record !== false && hasQuery) history.add({ query, annotation, preferredPath: options.preferredPath, context });
     const makeRecord = () => vocabulary.add({ word, results: (current.results || []).filter(result => result.type === 'local').map(result => ({ ...result })), context });
     const allSources = getSources().filter(source => source.enabled);
+    const BROWSE_PAGE_SIZE = 30;
+    const normalizeBrowsePage = (raw, offset) => {
+      const words = Array.isArray(raw?.words) ? raw.words : [];
+      const more = !!raw?.more;
+      const nextCursor = raw?.nextCursor ?? null;
+      const budgetReached = !!raw?.budgetReached;
+      const exhausted = raw?.exhausted !== undefined ? !!raw.exhausted : !more;
+      return { words, more, nextCursor, exhausted, budgetReached, offset };
+    };
     let browseRequest = 0;
+    let activeBrowseSession = null;
+    const resetBrowseSession = () => {
+      browseRequest++;
+      const session = activeBrowseSession;
+      activeBrowseSession = null;
+      if (!session) return;
+      session.pages.length = 0;
+      const lease = session.lease;
+      session.lease = null;
+      if (lease) {
+        try { lease.release(); } catch {}
+      }
+    };
+    current.addCleanup(resetBrowseSession);
     queryControls(doc, current, {
       query, history, i18n: ui,
       onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = t('popup-query-limit'); },
@@ -81,50 +104,100 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
       },
       onBrowse: allSources.some(source => source.kind === 'local') ? async prefix => {
-        const browse = ++browseRequest;
-        const active = () => browse === browseRequest && ticket === getRequest() && current.host.isConnected;
+        resetBrowseSession();
+        const browse = browseRequest;
+        const normalizedPrefix = String(prefix ?? '');
+        const session = { prefix: normalizedPrefix, pages: [], pageIndex: -1, pageRequest: 0, lease: null };
+        activeBrowseSession = session;
+        const active = () => browse === browseRequest && activeBrowseSession === session && ticket === getRequest() && current.host.isConnected;
         const onBrowseError = error => {
-          if (active()) { current.setState('error'); current.body.textContent = errorText(error); }
+          if (active()) { current.setState('error'); current.body.textContent = errorText(error); current.position(); }
         };
         current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = t('popup-browse-loading');
         if (current.sourcePills) { current.sourcePills.hidden = true; current.sourcePills.replaceChildren(); }
         current.setDiagnostics?.([]);
         current.setState('loading');
+        current.footer.textContent = t('popup-browse-loading');
         try {
           const browseSources = getSources().filter(source => source.enabled);
           const currentSelected = selectedSource(browseSources);
           const browseSource = currentSelected?.kind === 'local' ? currentSelected : browseSources.find(source => source.kind === 'local');
+          if (!browseSource) {
+            if (active()) { current.setState('empty'); current.body.textContent = t('popup-no-sources'); current.position(); }
+            return;
+          }
           const lease = await dictionaryPool.acquire(browseSource.path);
           if (!active()) { lease.release(); return; }
-          current.addCleanup(lease.release);
-          const dictionary = lease.dictionary; let offset = 0;
-          let pageRequest = 0;
-          const renderPage = async () => {
-            if (!active()) return;
-            const turn = ++pageRequest;
-            let page;
-            try {
-              page = dictionary.browseWordsAsync ? await dictionary.browseWordsAsync(prefix, offset, 30) :
-                dictionary.browseWords(prefix, offset, 30);
-            } catch (error) {
-              if (turn === pageRequest) onBrowseError(error);
-              return;
-            }
-            if (turn !== pageRequest || !active()) return;
+          session.lease = lease;
+          const dictionary = lease.dictionary;
+          const displayPrefix = normalizedPrefix.trim() || t('popup-browse-all');
+          let nextNavButton = null;
+          const renderPageView = pageIndex => {
+            const page = session.pages[pageIndex];
+            if (!page || !active()) return;
+            session.pageIndex = pageIndex;
+            const hasPriorWords = session.pages.slice(0, pageIndex).some(item => item.words.length > 0);
+            const isBudgetEmpty = !page.words.length && page.more;
+            const isEnd = page.exhausted || !page.more;
             current.body.replaceChildren();
-            current.setState(page.words.length ? 'ready' : 'empty');
+            current.setState(page.words.length || isBudgetEmpty ? 'ready' : 'empty');
             for (const headword of page.words) {
               const button = element(doc, 'button', headword); button.type = 'button'; button.className = 'load-more';
               button.addEventListener('click', () => { void show(queryFromText(headword, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: browseSource.path, context }).catch(log); }); current.body.append(button);
             }
-            if (!page.words.length) current.body.textContent = t('popup-browse-empty');
-            for (const [label, delta, disabled] of [[isEn ? 'Previous' : '上一页', -30, offset === 0], [isEn ? 'Next' : '下一页', 30, !page.more]]) {
-              const button = element(doc, 'button', label); button.type = 'button'; button.className = 'load-more'; button.disabled = disabled;
-              button.addEventListener('click', () => { offset = Math.max(0, offset + delta); void renderPage().catch(onBrowseError); }); current.body.append(button);
+            if (!page.words.length) {
+              const notice = element(doc, 'p', isBudgetEmpty ? t('popup-browse-budget-empty') : hasPriorWords ? t('popup-browse-end-empty') : t('popup-browse-empty'));
+              notice.className = 'browse-notice';
+              current.body.append(notice);
             }
-            current.footer.textContent = isEn ? 'Dictionary entries · Prefix: ' + (prefix || 'All') : '当前词典词目 · 前缀：' + (prefix || '全部'); current.position();
+            const canPrev = pageIndex > 0;
+            const canNext = pageIndex + 1 < session.pages.length || page.more;
+            const nextLabel = isBudgetEmpty ? t('popup-browse-continue') : t('popup-browse-next');
+            const prev = element(doc, 'button', t('popup-browse-prev'));
+            prev.type = 'button'; prev.className = 'load-more'; prev.disabled = !canPrev;
+            prev.setAttribute('data-browse-action', 'prev');
+            prev.addEventListener('click', () => { if (session.pageIndex > 0) void showPage(session.pageIndex - 1).catch(onBrowseError); });
+            const next = element(doc, 'button', nextLabel);
+            next.type = 'button'; next.className = 'load-more'; next.disabled = !canNext;
+            next.setAttribute('data-browse-action', 'next');
+            next.addEventListener('click', () => { void showPage(session.pageIndex + 1).catch(onBrowseError); });
+            nextNavButton = next;
+            current.body.append(prev, next);
+            const footerKey = isEnd ? 'popup-browse-footer-end'
+              : page.budgetReached && page.more ? (page.words.length ? 'popup-browse-footer-budget' : 'popup-browse-footer-budget-empty')
+              : 'popup-browse-footer';
+            current.footer.textContent = t(footerKey, { page: pageIndex + 1, prefix: displayPrefix });
+            current.position();
           };
-          await renderPage();
+          const showPage = async targetIndex => {
+            if (!active() || targetIndex < 0) return;
+            const turn = ++session.pageRequest;
+            if (targetIndex < session.pages.length) {
+              renderPageView(targetIndex);
+              return;
+            }
+            const prevPage = targetIndex > 0 ? session.pages[targetIndex - 1] : null;
+            if (targetIndex > 0 && (!prevPage || !prevPage.more)) return;
+            const nextOffset = prevPage ? prevPage.offset + prevPage.words.length : 0;
+            const cursor = prevPage?.nextCursor ?? null;
+            const isCancelled = () => turn !== session.pageRequest || !active();
+            if (nextNavButton) nextNavButton.disabled = true;
+            current.setState('loading');
+            current.footer.textContent = t('popup-browse-loading');
+            let raw;
+            try {
+              raw = dictionary.browseWordsAsync
+                ? await dictionary.browseWordsAsync(normalizedPrefix, nextOffset, BROWSE_PAGE_SIZE, { cursor, cancelled: isCancelled })
+                : dictionary.browseWords(normalizedPrefix, nextOffset, BROWSE_PAGE_SIZE);
+            } catch (error) {
+              if (!isCancelled()) onBrowseError(error);
+              return;
+            }
+            if (isCancelled()) return;
+            session.pages.push(normalizeBrowsePage(raw, nextOffset));
+            renderPageView(session.pages.length - 1);
+          };
+          await showPage(0);
         } catch (error) { onBrowseError(error); }
       } : undefined,
     });
@@ -150,11 +223,12 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       });
     }
     const scope = createQueryScope(), displays = [];
-    current.cancelQuery = () => { scope.cancel(); displays.forEach(display => display.close()); };
+    current.cancelQuery = () => { resetBrowseSession(); scope.cancel(); displays.forEach(display => display.close()); };
     current.addCleanup(() => scope.cancel());
     current.addCleanup(() => displays.forEach(display => display.close()));
     fillSelect(current.selector);
     current.selector.addEventListener('change', async () => {
+      resetBrowseSession();
       try { if (await selectSource(current.selector.value, getSession()) && ticket === getRequest() && current.host.isConnected) await show(query, x, y, annotation, { preservePosition: true, record: false, context }); }
       catch (error) { if (current.host.isConnected) { current.footer.textContent = (isEn ? 'Switch failed: ' : '切换失败：') + errorText(error); fillSelect(current.selector); } }
     });
