@@ -6,6 +6,7 @@ import { mountEnhancements } from './preferences-panel.js';
 import { folderList, scanDirectories, orderedDictionaries } from './directory-library.js';
 import { SETTING_KEYS, settingsBackup, validateSettings, relocateSettings } from './settings-backup.js';
 import { dictionaryFormat } from './dictionary-formats.js';
+import { createI18n, resolveUiLocale } from './i18n.js';
 
 export function createPreferencesController(env, { isStopped, getPref, setPref, getSecret, getSecretState, setSecret, getPath, getFolder, getFolders, getMode,
   enabled, clickEnabled, selectionEnabled, integratedMenu, fillSelect, getStatus, getResources, configurations, resourceOptions,
@@ -14,6 +15,146 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
   const { Zotero, IOUtils, ChromeUtils } = env;
   const preferenceWindows = new Set(), preferencePanels = new Map();
   const errorText = error => String(error?.message || error);
+  const activeUi = () => createI18n(resolveUiLocale(getPref('uiLanguage'), Zotero?.locale));
+
+  async function statEntry(path, expectedType) {
+    if (!path || typeof IOUtils?.stat !== 'function') return { status: 'error' };
+    try {
+      const info = await IOUtils.stat(path);
+      if (expectedType && info?.type !== expectedType) return { status: 'missing' };
+      return { status: 'ok', size: typeof info?.size === 'number' ? info.size : undefined };
+    } catch (error) {
+      const name = String(error?.name || '');
+      const code = String(error?.code || '');
+      const msg = String(error?.message || error || '');
+      if (name === 'NotFoundError' || code === 'ENOENT' || /not\s*found|enoent|no such file|missing/i.test(msg)) {
+        return { status: 'missing' };
+      }
+      return { status: 'error' };
+    }
+  }
+
+  function hasVolumeNumberIssue(archives) {
+    const numbers = [];
+    for (const item of archives) {
+      const match = /\.(\d+)\.mdd$/i.exec(item.name || '');
+      if (match) numbers.push(Number(match[1]));
+    }
+    if (!numbers.length) return false;
+    for (let i = 1; i < numbers.length; i++) {
+      if (numbers[i] < numbers[i - 1]) return true;
+    }
+    const unique = [...new Set(numbers)].sort((a, b) => a - b);
+    if (unique[0] > 1) return true;
+    for (let i = 1; i < unique.length; i++) {
+      if (unique[i] !== unique[i - 1] + 1) return true;
+    }
+    return false;
+  }
+
+  async function inspectResources() {
+    const mdxPath = getPath();
+    if (!mdxPath) {
+      return { hasDictionary: false, dictionary: null, folders: [], archives: [], hintCodes: ['no-dictionary'] };
+    }
+    const format = dictionaryFormat(mdxPath) || 'unknown';
+    const dictStat = await statEntry(mdxPath, 'regular');
+    const options = resourceOptions() || {};
+    const root = dirname(mdxPath);
+    const companionPath = /\.ifo$/i.test(mdxPath)
+      ? root + '/res'
+      : /\.dsl(?:\.dz)?$/i.test(mdxPath)
+        ? mdxPath.replace(/\.dz$/i, '') + '.files'
+        : '';
+
+    const candidateFolders = [];
+    const seenFolders = new Set();
+    const pushFolder = (folderPath, kind, optional = false) => {
+      if (!folderPath) return;
+      const key = folderPath.replace(/\\/g, '/').replace(/\/+$/, '');
+      if (seenFolders.has(key)) return;
+      seenFolders.add(key);
+      candidateFolders.push({ path: folderPath, kind, optional });
+    };
+    if (options.folder) pushFolder(options.folder, 'external', false);
+    if (companionPath) pushFolder(companionPath, 'companion', true);
+    if (root) pushFolder(root, 'dictionary', false);
+
+    const folders = [];
+    const readableFolders = [];
+    for (const candidate of candidateFolders) {
+      const result = await statEntry(candidate.path, 'directory');
+      if (candidate.optional && result.status === 'missing') continue;
+      folders.push({
+        kind: candidate.kind,
+        label: candidate.kind === 'companion' ? basename(candidate.path) : '',
+        order: folders.length + 1,
+        status: result.status,
+      });
+      if (result.status === 'ok') readableFolders.push(candidate.path);
+    }
+
+    const autoMatches = [];
+    if (/\.mdx$/i.test(mdxPath) && typeof IOUtils?.getChildren === 'function') {
+      const stem = basename(mdxPath).replace(/\.mdx$/i, '');
+      const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pattern = new RegExp('^' + escaped + '(?:\\.(\\d+))?\\.mdd$', 'i');
+      for (const dir of readableFolders) {
+        let children;
+        try { children = await IOUtils.getChildren(dir); }
+        catch { continue; }
+        for (const child of children || []) {
+          const match = basename(child).match(pattern);
+          if (match) autoMatches.push({ path: child, number: match[1] ? Number(match[1]) : -1 });
+        }
+      }
+      autoMatches.sort((a, b) => a.number - b.number);
+    }
+
+    const extraArchives = Array.isArray(options.extraArchives) ? options.extraArchives : [];
+    const extraSet = new Set(extraArchives);
+    const loaded = getResources();
+    const loadedArchives = loaded?.mdxPath === mdxPath && Array.isArray(loaded.archives) ? loaded.archives : [];
+    const orderedArchiveEntries = [];
+    const seenArchives = new Set();
+    const addArchive = (archivePath, origin) => {
+      if (!archivePath || seenArchives.has(archivePath)) return;
+      seenArchives.add(archivePath);
+      orderedArchiveEntries.push({ path: archivePath, origin });
+    };
+    for (const item of autoMatches) addArchive(item.path, 'auto');
+    for (const archivePath of loadedArchives) addArchive(archivePath, extraSet.has(archivePath) ? 'manual' : 'auto');
+    for (const archivePath of extraArchives) addArchive(archivePath, 'manual');
+
+    const archives = [];
+    for (const entry of orderedArchiveEntries) {
+      const result = await statEntry(entry.path, 'regular');
+      archives.push({
+        name: basename(entry.path),
+        origin: entry.origin,
+        order: archives.length + 1,
+        status: result.status,
+        size: result.size,
+      });
+    }
+
+    const hintCodes = [];
+    if (dictStat.status === 'missing') hintCodes.push('dictionary-missing');
+    else if (dictStat.status === 'error') hintCodes.push('dictionary-error');
+    if (folders.some(item => item.kind === 'external' && item.status !== 'ok')) hintCodes.push('missing-external-folder');
+    if (archives.some(item => item.status === 'missing' || item.status === 'error')) hintCodes.push('missing-archive');
+    if (format.toLowerCase() === 'mdx' && archives.length === 0) hintCodes.push('no-mdd-found');
+    if (hasVolumeNumberIssue(archives)) hintCodes.push('volume-order');
+    if (!hintCodes.length) hintCodes.push('all-ok');
+
+    return {
+      hasDictionary: true,
+      dictionary: { name: basename(mdxPath), format, status: dictStat.status, size: dictStat.size },
+      folders,
+      archives,
+      hintCodes,
+    };
+  }
 
   function forgetPreferenceWindow(win) {
     preferenceWindows.delete(win);
@@ -25,14 +166,15 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
   }
 
   function refreshWindows() {
+    const ui = activeUi(), isEn = ui.locale === 'en-US';
     for (const win of preferenceWindows) {
       try {
         if (win.closed) { forgetPreferenceWindow(win); continue; }
         const doc = win.document;
         const path = doc.getElementById('local-mdx-path');
         if (!path) { forgetPreferenceWindow(win); continue; }
-        path.textContent = getPath() || '未选择词典';
-        doc.getElementById('local-mdx-folder').textContent = getFolder() || '未选择文件夹';
+        path.textContent = getPath() || ui.t('settings-no-dictionary');
+        doc.getElementById('local-mdx-folder').textContent = getFolder() || ui.t('settings-no-folder');
         fillSelect(doc.getElementById('local-mdx-select'));
         doc.getElementById('local-mdx-status').textContent = getStatus();
         doc.getElementById('local-mdx-enabled').checked = enabled();
@@ -44,10 +186,12 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
         if (doc.getElementById('local-mdx-word-forms')) doc.getElementById('local-mdx-word-forms').checked = getPref('wordForms') !== false;
         if (doc.getElementById('local-mdx-query-mode')) doc.getElementById('local-mdx-query-mode').value = getPref('queryMode') || 'single';
         const options = resourceOptions();
-        doc.getElementById('local-mdx-resource-folder').textContent = options.folder || '使用词典同目录的资源';
-        doc.getElementById('local-mdx-extra-mdd').textContent = options.extraArchives?.length ? options.extraArchives.map(basename).join('、') : '未手动添加分卷（同名 MDD 会自动关联）';
+        doc.getElementById('local-mdx-resource-folder').textContent = options.folder || ui.t('settings-resource-folder-default');
+        doc.getElementById('local-mdx-extra-mdd').textContent = options.extraArchives?.length ? options.extraArchives.map(basename).join(isEn ? ', ' : '、') : ui.t('settings-extra-mdd-empty');
         const loadedResources = getResources();
-        doc.getElementById('local-mdx-resource-status').textContent = loadedResources ? `已关联 ${loadedResources.archives.length} 个 MDD 文件，按需读取其中资源。` : '查询时自动查找配套 MDD 和文件夹资源。';
+        doc.getElementById('local-mdx-resource-status').textContent = loadedResources
+          ? ui.t('settings-resource-status-loaded', { count: loadedResources.archives.length })
+          : ui.t('settings-resource-status-auto');
         preferencePanels.get(win)?.();
       } catch { forgetPreferenceWindow(win); }
     }
@@ -186,7 +330,18 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     if (getPath()) loadDictionary().catch(log);
     preferencePanels.set(win, mountEnhancements(win, {
       get: getPref, getSecret, getSecretState, setSecret, hostLocale: Zotero?.locale,
-      set: (key, value) => { setPref(key, value); dismissAll(); },
+      set: (key, value) => { setPref(key, value); dismissAll(); if (key === 'uiLanguage') refreshWindows(); },
+      onInspectResources: () => inspectResources(),
+      onCopyText: text => {
+        if (typeof Zotero?.Utilities?.Internal?.copyTextToClipboard === 'function') {
+          Zotero.Utilities.Internal.copyTextToClipboard(text);
+          return;
+        }
+        if (typeof win.navigator?.clipboard?.writeText === 'function') {
+          return win.navigator.clipboard.writeText(text);
+        }
+        throw new Error(activeUi().t('settings-resource-summary-copy-failed'));
+      },
       sources: getSources, onSources: sources => {
         setPref('sources', JSON.stringify(sources));
         const dictionaries = currentDictionaries();
@@ -224,5 +379,5 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
   }
 
   return { refreshWindows, clear, mountPreferences, chooseDictionary, chooseFile, chooseResources,
-    resetResources, exportWords, backupSettings, importSettings };
+    resetResources, inspectResources, exportWords, backupSettings, importSettings };
 }

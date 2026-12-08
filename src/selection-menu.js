@@ -1,10 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { element } from './render.js';
 import { plainDefinition } from './vocabulary.js';
+import { createI18n } from './i18n.js';
 
 export const ANNOTATION_COLORS = [
   ['黄色', '#ffd400'], ['红色', '#ff6666'], ['绿色', '#5fb236'], ['蓝色', '#2ea8e5'],
   ['紫色', '#a28ae5'], ['洋红', '#e56eee'], ['橙色', '#f19837'], ['灰色', '#aaaaaa'],
+];
+
+const ANNOTATION_COLOR_KEYS = [
+  'annotation-color-yellow', 'annotation-color-red', 'annotation-color-green', 'annotation-color-blue',
+  'annotation-color-purple', 'annotation-color-magenta', 'annotation-color-orange', 'annotation-color-gray',
 ];
 
 function plainComment(value, limit) {
@@ -100,19 +106,24 @@ export function replaceSelectionMenu(view, { enabled, onPopup, onError }) {
   };
 }
 
-export function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment }) {
+export function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment, i18n }) {
+  const ui = typeof i18n === 'function'
+    ? i18n()
+    : (typeof i18n === 'string' ? createI18n(i18n) : (i18n || createI18n('zh-CN')));
+  const { t } = ui;
   target.hidden = false;
   const palette = element(doc, 'div'); palette.className = 'annotation-colors';
   const buttons = [];
   let selectedColor = ANNOTATION_COLORS.some(([, value]) => value === color) ? color : ANNOTATION_COLORS[0][1];
   const update = () => buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.color === selectedColor)));
-  for (const [label, value] of ANNOTATION_COLORS) {
+  ANNOTATION_COLORS.forEach(([fallbackLabel, value], index) => {
+    const label = t(ANNOTATION_COLOR_KEYS[index]) || fallbackLabel;
     const button = element(doc, 'button'); button.type = 'button'; button.className = 'annotation-color';
     button.title = label; button.setAttribute('aria-label', label); button.dataset.color = value;
     button.style.setProperty('--annotation-color', value); button.disabled = readOnly;
     button.addEventListener('click', () => { selectedColor = value; setColor(value); update(); });
     buttons.push(button); palette.append(button);
-  }
+  });
   update();
   const actions = element(doc, 'div'); actions.className = 'annotation-actions';
   let includeComment = Boolean(attachComment);
@@ -123,15 +134,15 @@ export function renderSelectionTools(doc, target, { color, setColor, add, readOn
     includeComment = Boolean(commentInput.checked);
     setAttachComment?.(includeComment);
   });
-  commentToggle.append(commentInput, element(doc, 'span', '附带释义'));
+  commentToggle.append(commentInput, element(doc, 'span', t('annotation-attach-comment')));
   let saved = false;
-  for (const [type, label] of [['highlight', '高亮选区'], ['underline', '添加下划线']]) {
-    const button = element(doc, 'button', label); button.type = 'button'; button.disabled = readOnly;
+  for (const [type, labelKey] of [['highlight', 'annotation-highlight'], ['underline', 'annotation-underline']]) {
+    const button = element(doc, 'button', t(labelKey)); button.type = 'button'; button.disabled = readOnly;
     button.addEventListener('click', async () => {
       if (saved) return;
       saved = true; for (const action of actions.children) action.disabled = true; commentInput.disabled = true;
-      try { await add(type, selectedColor, { attachComment: includeComment }); onStatus(type === 'highlight' ? '已保存高亮批注' : '已保存下划线批注'); }
-      catch (e) { saved = false; for (const action of actions.children) action.disabled = readOnly; commentInput.disabled = readOnly; onStatus('批注保存失败：' + e.message); }
+      try { await add(type, selectedColor, { attachComment: includeComment }); onStatus(t(type === 'highlight' ? 'annotation-saved-highlight' : 'annotation-saved-underline')); }
+      catch (e) { saved = false; for (const action of actions.children) action.disabled = readOnly; commentInput.disabled = readOnly; onStatus(t('annotation-save-failed', { error: e?.message ?? String(e) })); }
     });
     actions.append(button);
   }
@@ -142,5 +153,5 @@ export function renderSelectionTools(doc, target, { color, setColor, add, readOn
     || ['input', 'label'].includes(String(node?.tagName || '').toLowerCase()));
   target.addEventListener('pointerdown', event => { if (!isToggle(event.target)) event.preventDefault(); });
   target.append(palette, actions, commentToggle);
-  if (readOnly) target.append(element(doc, 'small', '此文献只读，不能保存批注'));
+  if (readOnly) target.append(element(doc, 'small', t('annotation-read-only')));
 }

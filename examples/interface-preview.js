@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { defaultOnlineSource, ONLINE_ENGINE_IDS } from '../src/online-engine-catalog.js';
+import { defaultOnlineSource, ONLINE_ENGINE_IDS, onlineEngineName } from '../src/online-engine-catalog.js';
 import { createCard, renderDefinition, element } from '../src/render.js';
 import { queryControls, sourceShortName } from '../src/query-controls.js';
 import { queryFromText } from '../src/selection-query.js';
@@ -186,7 +186,7 @@ function show(word = history[cursor], add = false) {
     card.body.replaceChildren();
     const sections = enabledSources.map((source, index) => {
       const section = element(document, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
-      const heading = element(document, 'h3', source.name);
+      const heading = element(document, 'h3', source.kind === 'online' ? (onlineEngineName(source.engineId, ui) || source.name) : source.name);
       const status = element(document, 'p', t('source-ready')); status.className = 'source-status';
       const content = element(document, 'div');
       if (source.engineId === 'ai') {
@@ -228,6 +228,7 @@ function show(word = history[cursor], add = false) {
     renderSelectionTools(document, card.selectionTools, {
       color: '#ffd400',
       setColor() {},
+      i18n: ui,
       attachComment: lastAttachComment,
       setAttachComment: value => {
         lastAttachComment = Boolean(value);
@@ -238,7 +239,9 @@ function show(word = history[cursor], add = false) {
         lastAttachComment = Boolean(options?.attachComment);
       },
       onStatus: text => {
-        card.footer.textContent = text + (lastAttachComment ? '（含释义评论，预览）' : '（预览）');
+        card.footer.textContent = text + (isEn
+          ? (lastAttachComment ? ' (with definition comment, preview)' : ' (preview)')
+          : (lastAttachComment ? '（含释义评论，预览）' : '（预览）'));
       },
     });
   }

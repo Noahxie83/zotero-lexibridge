@@ -213,6 +213,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         readOnly: !!internal?._annotationManager?._readOnly,
         attachComment: getPref('annotationIncludeComment') === true,
         setAttachComment: value => setPref('annotationIncludeComment', !!value),
+        i18n: ui,
         add: (type, color, options) => saveSelectionAnnotation({
           view, readerWindow, Cu, annotation: snapshot, type, color,
           comment: (options?.attachComment ?? (getPref('annotationIncludeComment') === true))

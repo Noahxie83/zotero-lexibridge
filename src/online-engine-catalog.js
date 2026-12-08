@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import { createI18n } from './i18n.js';
+
 export const TARGET_LANGUAGES = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de']);
 
 const definitions = {
@@ -31,6 +33,38 @@ export const ONLINE_ENGINE_IDS = Object.freeze(Object.keys(ONLINE_ENGINE_CATALOG
 export const MAX_QUERY_SOURCES = 5000 + ONLINE_ENGINE_IDS.length;
 
 export function onlineEngine(engineId) { return ONLINE_ENGINE_CATALOG[engineId]; }
+
+function resolveTranslator(i18n) {
+  if (!i18n) return null;
+  if (typeof i18n === 'function') return i18n();
+  if (typeof i18n === 'string') return createI18n(i18n);
+  if (typeof i18n.t === 'function') return i18n;
+  return null;
+}
+
+export function onlineEngineName(engineId, i18n) {
+  const definition = onlineEngine(engineId);
+  if (!definition) return '';
+  const translator = resolveTranslator(i18n);
+  if (translator) {
+    const key = 'online-source-name-' + engineId;
+    const translated = translator.t(key);
+    if (translated && translated !== key) return translated;
+  }
+  return definition.name;
+}
+
+export function onlineEngineDisclosure(engineId, i18n) {
+  const definition = onlineEngine(engineId);
+  if (!definition) return '';
+  const translator = resolveTranslator(i18n);
+  if (translator) {
+    const key = 'online-source-disclosure-' + engineId;
+    const translated = translator.t(key);
+    if (translated && translated !== key) return translated;
+  }
+  return definition.disclosure;
+}
 
 export function defaultOnlineSource(engineId) {
   const definition = onlineEngine(engineId);

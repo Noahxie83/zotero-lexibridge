@@ -2,13 +2,145 @@
 import { element } from './render.js';
 import { preferencesCSS } from './preferences-appearance.js';
 import { validateSources } from './source-settings.js';
-import { onlineEngine } from './online-engine-catalog.js';
+import { onlineEngineName, onlineEngineDisclosure } from './online-engine-catalog.js';
 import { validateAiEndpoint, validateAiModel } from './ai-translate.js';
 import { createI18n, resolveUiLocale } from './i18n.js';
 
 const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
 const CONTROL_CHARS = /\p{Cc}/u;
 const VOCABULARY_PAGE_SIZE = 20;
+
+const safeBasename = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
+
+function inferDictionaryFormat(path) {
+  const lower = String(path || '').toLowerCase();
+  if (lower.endsWith('.mdx')) return 'MDX';
+  if (lower.endsWith('.ifo')) return 'StarDict';
+  if (lower.endsWith('.dsl') || lower.endsWith('.dsl.dz')) return 'DSL';
+  return 'unknown';
+}
+
+export function sanitizeDiagnosticText(text) {
+  return String(text || '')
+    .replace(/[A-Za-z]:[\\/][^\s,;()[\]'"<>|]+/g, '[redacted-path]')
+    .replace(/\\\\[^\s\\]+\\[^\s,;()[\]'"<>|]+/g, '[redacted-path]')
+    .replace(/(^|[\s(:：=])\/(?:[^/\s,:：;()[\]'"<>|]+\/)+[^/\s,:：;()[\]'"<>|]*/g, '$1[redacted-path]');
+}
+
+function hasVolumeNumberIssue(archives) {
+  const numbers = [];
+  for (const item of archives || []) {
+    const match = /\.(\d+)\.mdd$/i.exec(item?.name || '');
+    if (match) numbers.push(Number(match[1]));
+  }
+  if (!numbers.length) return false;
+  for (let i = 1; i < numbers.length; i++) {
+    if (numbers[i] < numbers[i - 1]) return true;
+  }
+  const unique = [...new Set(numbers)].sort((a, b) => a - b);
+  const start = unique[0];
+  if (start > 1) return true;
+  for (let i = 1; i < unique.length; i++) {
+    if (unique[i] !== unique[i - 1] + 1) return true;
+  }
+  return false;
+}
+
+function normalizeResourceReport(raw) {
+  if (!raw || raw.hasDictionary === false || !raw.dictionary) {
+    return {
+      hasDictionary: false,
+      dictionary: null,
+      folders: [],
+      archives: [],
+      hintCodes: Array.isArray(raw?.hintCodes) && raw.hintCodes.length ? [...new Set(raw.hintCodes)] : ['no-dictionary'],
+      hints: Array.isArray(raw?.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : [],
+    };
+  }
+  const folders = (Array.isArray(raw.folders) ? raw.folders : []).map((item, index) => ({
+    kind: item?.kind === 'external' || item?.kind === 'companion' ? item.kind : 'dictionary',
+    label: item?.kind === 'companion' ? safeBasename(item?.label || '') : '',
+    order: Number.isInteger(item?.order) ? item.order : index + 1,
+    status: ['ok', 'missing', 'error', 'configured'].includes(item?.status) ? item.status : 'error',
+  }));
+  const archives = (Array.isArray(raw.archives) ? raw.archives : []).map((item, index) => ({
+    name: safeBasename(item?.name || ''),
+    origin: item?.origin === 'auto' ? 'auto' : 'manual',
+    order: Number.isInteger(item?.order) ? item.order : index + 1,
+    status: ['ok', 'missing', 'error', 'configured'].includes(item?.status) ? item.status : 'error',
+  }));
+  return {
+    hasDictionary: true,
+    dictionary: {
+      name: safeBasename(raw.dictionary.name || ''),
+      format: String(raw.dictionary.format || 'unknown'),
+      status: ['ok', 'missing', 'error', 'configured'].includes(raw.dictionary.status) ? raw.dictionary.status : 'error',
+    },
+    folders,
+    archives,
+    hintCodes: Array.isArray(raw.hintCodes) ? [...new Set(raw.hintCodes)] : [],
+    hints: Array.isArray(raw.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : [],
+  };
+}
+
+function folderDisplayLabel(folder, ui) {
+  if (folder.kind === 'external') return ui.t('settings-resource-folder-external');
+  if (folder.kind === 'companion') {
+    const base = ui.t('settings-resource-folder-companion');
+    return folder.label ? `${base} (${folder.label})` : base;
+  }
+  return ui.t('settings-resource-folder-dictionary');
+}
+
+function resourceStatusLabel(status, ui) {
+  return ui.t('settings-resource-status-' + (['ok', 'missing', 'error', 'configured'].includes(status) ? status : 'error'));
+}
+
+function resourceHintText(code, ui) {
+  const key = 'settings-resource-hint-' + code;
+  const text = ui.t(key);
+  return text === key ? '' : text;
+}
+
+export function formatResourceDiagnosticsSummary(report, ui) {
+  const normalized = normalizeResourceReport(report);
+  const { t } = ui, isEn = ui.locale === 'en-US';
+  const sep = isEn ? ': ' : '：';
+  const lines = [t('settings-resource-summary-title')];
+  if (!normalized.hasDictionary || !normalized.dictionary) {
+    lines.push(`${t('settings-resource-report-dictionary')}${sep}${t('settings-no-dictionary')}`);
+  } else {
+    const dict = normalized.dictionary;
+    lines.push(`${t('settings-resource-report-dictionary')}${sep}${dict.name} [${dict.format}] - ${resourceStatusLabel(dict.status, ui)}`);
+    lines.push(`${t('settings-resource-report-folders')}${sep}`);
+    if (normalized.folders.length) {
+      for (const folder of normalized.folders) {
+        lines.push(`  ${folder.order}. ${folderDisplayLabel(folder, ui)} - ${resourceStatusLabel(folder.status, ui)}`);
+      }
+    } else {
+      lines.push(`  - ${t('settings-resource-report-none')}`);
+    }
+    lines.push(`${t('settings-resource-report-archives')}${sep}`);
+    if (normalized.archives.length) {
+      for (const archive of normalized.archives) {
+        const origin = t(archive.origin === 'auto' ? 'settings-resource-origin-auto' : 'settings-resource-origin-manual');
+        const originTag = isEn ? ` (${origin})` : `（${origin}）`;
+        lines.push(`  ${archive.order}. ${archive.name}${originTag} - ${resourceStatusLabel(archive.status, ui)}`);
+      }
+    } else {
+      lines.push(`  - ${t('settings-resource-report-none')}`);
+    }
+  }
+  const notes = [
+    ...normalized.hintCodes.map(code => resourceHintText(code, ui)).filter(Boolean),
+    ...normalized.hints,
+  ];
+  if (notes.length) {
+    lines.push(`${t('settings-resource-report-hints')}${sep}`);
+    for (const note of notes) lines.push(`  - ${note}`);
+  }
+  return sanitizeDiagnosticText(lines.join('\n'));
+}
 
 function setLabelText(control, text) {
   const label = control?.closest?.('label');
@@ -26,7 +158,7 @@ function setOptionTexts(select, entries) {
   }
 }
 
-export function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
+export function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, onInspectResources, onCopyText, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
   const doc = win.document, host = doc.getElementById('local-mdx-enhancements');
   if (!host) return () => {};
   const container = host.closest('.dictionary-settings') || host;
@@ -301,6 +433,147 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   aiSection.append(keyField, keyPrivacy);
   const resourcesSection = section(current => current.t('settings-resource-order'), true);
   const resources = element(doc, 'div'); resourcesSection.append(resources);
+  const resourceInspectActions = actionRow(resourcesSection);
+  const resourceReport = element(doc, 'div');
+  resourceReport.className = 'resource-inspect-report';
+  resourceReport.setAttribute('data-resource-report', '');
+  resourceReport.hidden = true;
+  let lastResourceReport = null, lastResourceKey = '';
+  const fallbackInspectResources = () => {
+    const path = get('path') || '';
+    if (!path) return { hasDictionary: false, dictionary: null, folders: [], archives: [], hintCodes: ['no-dictionary'] };
+    let options = {};
+    try { options = JSON.parse(get('resources') || '{}')[path] || {}; } catch {}
+    const folderRows = [];
+    if (options.folder) folderRows.push({ kind: 'external', order: 1, status: 'configured' });
+    folderRows.push({ kind: 'dictionary', order: folderRows.length + 1, status: 'configured' });
+    const archiveRows = (Array.isArray(options.extraArchives) ? options.extraArchives : []).map((item, index) => ({
+      name: safeBasename(item), origin: 'manual', order: index + 1, status: 'configured',
+    }));
+    const hintCodes = ['fallback-preview'];
+    if (hasVolumeNumberIssue(archiveRows)) hintCodes.push('volume-order');
+    return {
+      hasDictionary: true,
+      dictionary: { name: safeBasename(path), format: inferDictionaryFormat(path), status: 'configured' },
+      folders: folderRows,
+      archives: archiveRows,
+      hintCodes,
+    };
+  };
+  const renderResourceReport = (active = ui) => {
+    if (!lastResourceReport) {
+      resourceReport.hidden = true;
+      resourceReport.replaceChildren();
+      copySummaryButton.hidden = true;
+      return;
+    }
+    const { t } = active, isEn = active.locale === 'en-US';
+    const sep = isEn ? ': ' : '：';
+    resourceReport.hidden = false;
+    copySummaryButton.hidden = false;
+    resourceReport.replaceChildren();
+    const title = element(doc, 'p', t('settings-resource-summary-title'));
+    title.className = 'settings-count';
+    resourceReport.append(title);
+    if (!lastResourceReport.hasDictionary || !lastResourceReport.dictionary) {
+      empty(resourceReport, t('settings-resource-hint-no-dictionary'));
+    } else {
+      const dict = lastResourceReport.dictionary;
+      const dictRow = listRow(resourceReport, '');
+      dictRow.main.replaceChildren(
+        element(doc, 'strong', `${t('settings-resource-report-dictionary')}${sep}${dict.name}`),
+        element(doc, 'small', `[${dict.format}] · ${resourceStatusLabel(dict.status, active)}`),
+      );
+      if (dict.status === 'missing' || dict.status === 'error') dictRow.main.className = 'settings-row-main settings-danger';
+      const foldersHeader = element(doc, 'p', t('settings-resource-report-folders'));
+      foldersHeader.className = 'settings-count';
+      resourceReport.append(foldersHeader);
+      if (lastResourceReport.folders.length) {
+        for (const folder of lastResourceReport.folders) {
+          const itemRow = listRow(resourceReport, '');
+          itemRow.main.replaceChildren(
+            element(doc, 'strong', `${folder.order}. ${folderDisplayLabel(folder, active)}`),
+            element(doc, 'small', resourceStatusLabel(folder.status, active)),
+          );
+          if (folder.status === 'missing' || folder.status === 'error') itemRow.main.className = 'settings-row-main settings-danger';
+        }
+      } else {
+        empty(resourceReport, t('settings-resource-report-none'));
+      }
+      const archivesHeader = element(doc, 'p', t('settings-resource-report-archives'));
+      archivesHeader.className = 'settings-count';
+      resourceReport.append(archivesHeader);
+      if (lastResourceReport.archives.length) {
+        for (const archive of lastResourceReport.archives) {
+          const origin = t(archive.origin === 'auto' ? 'settings-resource-origin-auto' : 'settings-resource-origin-manual');
+          const itemRow = listRow(resourceReport, '');
+          itemRow.main.replaceChildren(
+            element(doc, 'strong', `${archive.order}. ${archive.name}`),
+            element(doc, 'small', `${origin} · ${resourceStatusLabel(archive.status, active)}`),
+          );
+          if (archive.status === 'missing' || archive.status === 'error') itemRow.main.className = 'settings-row-main settings-danger';
+        }
+      } else {
+        empty(resourceReport, t('settings-resource-report-none'));
+      }
+      const notes = [
+        ...lastResourceReport.hintCodes.map(code => resourceHintText(code, active)).filter(Boolean),
+        ...lastResourceReport.hints,
+      ];
+      if (notes.length) {
+        const hintsHeader = element(doc, 'p', t('settings-resource-report-hints'));
+        hintsHeader.className = 'settings-count';
+        resourceReport.append(hintsHeader);
+        for (const note of notes) {
+          const item = element(doc, 'p', note);
+          item.className = 'settings-help';
+          resourceReport.append(item);
+        }
+      }
+    }
+  };
+  const inspectButton = localizedText('button', current => current.t('settings-resource-inspect'));
+  inspectButton.type = 'button';
+  inspectButton.setAttribute('data-resource-inspect', '');
+  inspectButton.addEventListener('click', async () => {
+    const active = resolveI18n();
+    const disabled = inspectButton.disabled;
+    inspectButton.disabled = true;
+    status.className = '';
+    status.textContent = active.t('settings-working');
+    try {
+      const raw = typeof onInspectResources === 'function' ? await onInspectResources() : fallbackInspectResources();
+      lastResourceReport = normalizeResourceReport(raw);
+      renderResourceReport(resolveI18n());
+      status.textContent = resolveI18n().t('settings-done');
+    } catch (error) {
+      status.className = 'settings-danger';
+      status.textContent = error.message;
+    } finally {
+      inspectButton.disabled = disabled;
+    }
+  });
+  const copySummaryButton = localizedText('button', current => current.t('settings-resource-copy-summary'));
+  copySummaryButton.type = 'button';
+  copySummaryButton.setAttribute('data-resource-copy-summary', '');
+  copySummaryButton.hidden = true;
+  copySummaryButton.addEventListener('click', async () => {
+    if (!lastResourceReport) return;
+    const active = resolveI18n();
+    const summary = formatResourceDiagnosticsSummary(lastResourceReport, active);
+    try {
+      if (typeof onCopyText === 'function') await onCopyText(summary);
+      else if (typeof win?.navigator?.clipboard?.writeText === 'function') await win.navigator.clipboard.writeText(summary);
+      else throw new Error(active.t('settings-resource-summary-copy-failed'));
+      status.className = '';
+      status.textContent = active.t('settings-resource-summary-copied');
+    } catch (error) {
+      status.className = 'settings-danger';
+      status.textContent = error?.message || active.t('settings-resource-summary-copy-failed');
+    }
+  });
+  resourceInspectActions.append(inspectButton, copySummaryButton);
+  resourcesSection.append(resourceReport);
   const sourceSection = sources && onSources ? section(current => current.t('settings-sources')) : null;
   const sourceList = sourceSection ? element(doc, 'div') : null;
   if (sourceSection) {
@@ -369,14 +642,44 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     const { t } = current;
     const title = container.querySelector('h2');
     if (title) title.textContent = t('settings-title');
+    const intro = container.querySelector('.settings-intro');
+    if (intro) intro.textContent = t('settings-intro');
+    const directChildren = container.children ? [...container.children] : [];
+    const hasClass = (node, name) => String(node?.className || '').split(/\s+/).includes(name);
+    const staticSections = directChildren.filter(node => String(node?.tagName || '').toLowerCase() === 'section' && hasClass(node, 'settings-section'));
     const headingKeys = ['settings-lookup', 'settings-library', 'settings-query-display'];
-    const staticSections = [...container.querySelectorAll(':scope > section.settings-section')];
     staticSections.forEach((node, index) => {
-      const heading = node.querySelector('h3');
+      const heading = node.querySelector?.('h3');
       if (heading && headingKeys[index]) heading.textContent = t(headingKeys[index]);
     });
-    const resourceSummary = container.querySelector(':scope > details.settings-section > summary');
+    if (staticSections[0]) {
+      const details = staticSections[0].querySelector?.('details.settings-help');
+      const summary = details?.querySelector?.('summary');
+      if (summary) summary.textContent = t('settings-selection-help-summary');
+      const paragraphs = details?.querySelectorAll?.('p') || [];
+      ['settings-selection-help-1', 'settings-selection-help-2', 'settings-selection-help-3', 'settings-selection-help-4']
+        .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
+    }
+    if (staticSections[1]) {
+      const directHelp = (staticSections[1].children ? [...staticSections[1].children] : [])
+        .find(node => String(node?.tagName || '').toLowerCase() === 'p' && hasClass(node, 'settings-help'));
+      if (directHelp) directHelp.textContent = t('settings-library-help');
+      const details = staticSections[1].querySelector?.('details.settings-help');
+      const summary = details?.querySelector?.('summary');
+      if (summary) summary.textContent = t('settings-formats-help-summary');
+      const paragraphs = details?.querySelectorAll?.('p') || [];
+      ['settings-formats-help-1', 'settings-formats-help-2']
+        .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
+    }
+    const staticDetails = directChildren.find(node => String(node?.tagName || '').toLowerCase() === 'details' && hasClass(node, 'settings-section'));
+    const resourceSummary = staticDetails?.querySelector?.('summary');
     if (resourceSummary) resourceSummary.textContent = t('settings-resources');
+    if (staticDetails) {
+      const helpParagraphs = (staticDetails.children ? [...staticDetails.children] : [])
+        .filter(node => String(node?.tagName || '').toLowerCase() === 'p' && hasClass(node, 'settings-help'));
+      if (helpParagraphs[0]) helpParagraphs[0].textContent = t('settings-resources-help-top');
+      if (helpParagraphs[1]) helpParagraphs[1].textContent = t('settings-resources-help-bottom');
+    }
     setLabelText(doc.getElementById('local-mdx-enabled'), t('settings-enabled'));
     setLabelText(doc.getElementById('local-mdx-click-enabled'), t('settings-click-enabled'));
     setLabelText(doc.getElementById('local-mdx-selection-enabled'), t('settings-selection-enabled'));
@@ -392,6 +695,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     if (chooseFileBtn) chooseFileBtn.textContent = t('settings-choose-file');
     const refreshBtn = doc.getElementById('local-mdx-refresh');
     if (refreshBtn) refreshBtn.textContent = t('settings-refresh-dictionaries');
+    const chooseMddBtn = doc.getElementById('local-mdx-choose-mdd');
+    if (chooseMddBtn) chooseMddBtn.textContent = t('settings-choose-mdd');
+    const chooseResFolderBtn = doc.getElementById('local-mdx-choose-resource-folder');
+    if (chooseResFolderBtn) chooseResFolderBtn.textContent = t('settings-choose-resource-folder');
+    const resetResBtn = doc.getElementById('local-mdx-reset-resources');
+    if (resetResBtn) resetResBtn.textContent = t('settings-reset-resources');
     setLabelText(doc.getElementById('local-mdx-word-forms'), t('settings-word-forms'));
     setLabelText(doc.getElementById('local-mdx-query-mode'), t('settings-query-mode'));
     setOptionTexts(doc.getElementById('local-mdx-query-mode'), [
@@ -566,20 +875,28 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       activeLocale = ui.locale;
       for (const apply of localizers) apply(ui);
       applyStaticPreferences(ui);
+      if (lastResourceReport) renderResourceReport(ui);
     }
     for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
     syncSecretState(ui);
     const dicts = dictionaryList ? dictionaries() : [], directories = folders(), config = get('resources') || '{}';
+    const currentPath = get('path') || '';
+    const nextResourceKey = JSON.stringify([currentPath, config]);
+    if (lastResourceKey && nextResourceKey !== lastResourceKey && lastResourceReport) {
+      lastResourceReport = null;
+      renderResourceReport(ui);
+    }
+    lastResourceKey = nextResourceKey;
     let sourceRows = [];
     if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
-    const nextSettings = JSON.stringify([ui.locale, dicts, directories, config, get('path'), sourceRows]);
+    const nextSettings = JSON.stringify([ui.locale, dicts, directories, config, currentPath, sourceRows]);
     if (nextSettings !== settingsSignature) {
       settingsSignature = nextSettings;
       resources.replaceChildren();
-      let options = {}; try { options = JSON.parse(config)[get('path')] || {}; } catch { status.textContent = isEn ? 'Invalid resource settings format.' : '资源设置格式错误。'; }
+      let options = {}; try { options = JSON.parse(config)[currentPath] || {}; } catch { status.textContent = isEn ? 'Invalid resource settings format.' : '资源设置格式错误。'; }
       const archives = options.extraArchives || [];
       for (const [index, path] of archives.entries()) {
-        const name = path.split(/[\\/]/).pop(), { actions, main } = listRow(resources, name); main.title = path;
+        const name = safeBasename(path), { actions, main } = listRow(resources, name); main.title = path;
         ordering(actions, name, index, archives.length, onResourceOrder, ui);
         button(actions, isEn ? 'Remove' : '移除', () => onResourceOrder(index, 0));
       }
@@ -587,14 +904,16 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       if (sourceList) {
         sourceList.replaceChildren();
         sourceRows.forEach((source, index) => {
-          const name = source.name;
+          const name = source.kind === 'online'
+            ? (onlineEngineName(source.engineId, ui) || source.name)
+            : source.name;
           const { main, actions } = listRow(sourceList, '');
           if (source.kind === 'local') main.title = source.path;
           const label = element(doc, 'label'); label.className = 'settings-toggle';
           const checkbox = element(doc, 'input'); checkbox.type = 'checkbox'; checkbox.checked = source.enabled; checkbox.dataset.sourceId = source.id;
           label.append(checkbox, element(doc, 'span', t('settings-source-enable', { name })));
           if (source.kind === 'online') {
-            const disclosure = element(doc, 'small', onlineEngine(source.engineId)?.disclosure || (isEn ? 'When enabled, query text is sent to this online translation service.' : '开启后，查询文本会发送给此在线翻译服务。'));
+            const disclosure = element(doc, 'small', onlineEngineDisclosure(source.engineId, ui) || (isEn ? 'When enabled, query text is sent to this online translation service.' : '开启后，查询文本会发送给此在线翻译服务。'));
             disclosure.className = 'settings-help'; disclosure.id = 'local-mdx-' + source.engineId + '-disclosure';
             checkbox.setAttribute('aria-describedby', disclosure.id); label.append(disclosure);
           }
