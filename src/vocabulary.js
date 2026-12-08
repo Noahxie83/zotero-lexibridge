@@ -20,6 +20,11 @@ export function plainDefinition(html, limit = 4000) {
   }
   return text.replace(/\s+/g, ' ').trim().slice(0, limit);
 }
+const normalizeVocabularyText = text => text.normalize('NFC').toLowerCase();
+const vocabularyID = (word, context) => JSON.stringify([
+  context.libraryID || null, context.itemKey || '', context.pageIndex ?? -1, normalizeVocabularyText(word),
+]);
+
 export class VocabularyStore {
   constructor({ read, write, limit = 1000 }) { this.read = read; this.write = write; this.limit = limit; }
   list() {
@@ -34,7 +39,7 @@ export class VocabularyStore {
   }
   add({ word, results, context = {} }) {
     if (!word || word.length > 256 || !results?.length) throw new Error('请先查询并获得释义，再收藏。');
-    const id = JSON.stringify([context.libraryID || null, context.itemKey || '', context.pageIndex ?? -1, word.normalize('NFC').toLowerCase()]);
+    const id = vocabularyID(word, context);
     const rows = this.list(), old = rows.find(row => row.id === id);
     const row = { id, word, headwords: [...new Set(results.map(result => result.headword))],
       dictionaries: [...new Set(results.map(result => result.dictionaryName))],
@@ -67,13 +72,15 @@ export function exportVocabulary(rows, format = 'csv') {
 }
 export const escapeHTML = value => String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const notePage = context => context?.pageIndex === null ? '' : ` · 第 ${(context?.pageIndex ?? 0) + 1} 页`;
+const pdfSourcePrefix = 'zotero://open-pdf/';
 export function vocabularyNote(row) {
   const url = row.context?.sourceURL || '';
   return `<h2>${escapeHTML(row.word)}</h2><p>${escapeHTML(row.headwords.join(' / '))}</p><p>${escapeHTML(row.definition).replace(/\n/g, '<br>')}</p><blockquote>${escapeHTML(row.context?.sentence)}</blockquote><p>${escapeHTML(row.context?.title)}${notePage(row.context)}</p>`
-    + (url.startsWith('zotero://open-pdf/') ? `<p><a href="${escapeHTML(url)}">返回原文</a></p>` : '');
+    + (url.startsWith(pdfSourcePrefix) ? `<p><a href="${escapeHTML(url)}">返回原文</a></p>` : '');
 }
 const noteTitle = '词译桥生词本';
 const definitionLabel = '释义：';
+const entryIDAttribute = 'data-lexibridge-entry-id';
 const visibleNodes = node => (node.childNodes || []).filter(child => child.tagName || (child.nodeName === '#text' && child.value.trim()));
 
 function findVocabularyNote(tree) {
@@ -117,23 +124,96 @@ function findEntryBody(children, start) {
   }
 }
 
+function findPDFLink(paragraph) {
+  // The generated paragraph contains the source link. Handwritten paragraphs can cite other attachments.
+  const stack = [...(paragraph?.childNodes || [])];
+  while (stack.length) {
+    const node = stack.pop();
+    if (node.tagName === 'a') {
+      const href = node.attrs.find(attr => attr.name === 'href')?.value;
+      if (href?.startsWith(pdfSourcePrefix)) return href;
+    }
+    for (const child of node.childNodes || []) stack.push(child);
+  }
+}
+
+function pdfSource(href) {
+  if (!href?.startsWith(pdfSourcePrefix)) return;
+  try {
+    const { pathname, searchParams } = new URL(href);
+    const path = /^\/(library|groups\/\d+)\/items\/([^/]+)$/.exec(pathname);
+    if (!path) return;
+    const page = Number(searchParams.get('page'));
+    return { route: path[1], itemKey: decodeURIComponent(path[2]),
+      pageIndex: Number.isSafeInteger(page) && page > 0 ? page - 1 : undefined };
+  } catch {
+    return undefined;
+  }
+}
+
+function entryIDMatchesAttachment(id, libraryID, itemKey) {
+  try {
+    const [storedLibrary, storedKey] = JSON.parse(id);
+    return storedLibrary === (libraryID || null) && storedKey === itemKey;
+  } catch {
+    return false;
+  }
+}
+
+function matchingEntries(container, headingText, entryID, context) {
+  const target = pdfSource(context.sourceURL);
+  const itemKey = context.itemKey || target?.itemKey;
+  const { libraryID, pageIndex = 0 } = context;
+  const headingKey = normalizeVocabularyText(headingText);
+  const children = visibleNodes(container), matches = [], legacy = [];
+  let ambiguousLegacy = false;
+  for (let i = 0; i < children.length; i++) {
+    const node = children[i], location = node.sourceCodeLocation;
+    if (node.tagName !== 'h2' || !location) continue;
+    const id = node.attrs.find(attr => attr.name === entryIDAttribute)?.value;
+    const sameHeading = normalizeVocabularyText(plainNodeText(node).trim()) === headingKey;
+    const body = findEntryBody(children, i + 1);
+    if (id) {
+      if (id === entryID) matches.push({ location, body });
+      else if (sameHeading || (itemKey && !entryIDMatchesAttachment(id, libraryID, itemKey))) ambiguousLegacy = true;
+      continue;
+    }
+
+    const href = findPDFLink(body?.paragraph);
+    if (!href) {
+      if (sameHeading) legacy.push({ location, body });
+      continue;
+    }
+    const source = pdfSource(href);
+    const sameAttachment = source && source.itemKey === itemKey && (!target || target.route === source.route);
+    if (sameHeading && sameAttachment && source.pageIndex === pageIndex) {
+      matches.push({ location, body, route: source.route });
+    } else if (sameHeading || (itemKey && !sameAttachment)) {
+      ambiguousLegacy = true;
+    }
+  }
+  // With no incoming PDF route, distinct routes leave only marked matches certain.
+  if (!target && new Set(matches.map(entry => entry.route)).size > 1) return matches.filter(entry => !entry.route);
+  if (matches.length) return matches;
+  return !ambiguousLegacy && legacy.length === 1 ? legacy : [];
+}
+
 export function mergeVocabularyNoteHTML(existingHTML, row) {
   const html = existingHTML || '';
-  const headingText = row.word.trim() + notePage(row.context);
-  const heading = `<h2>${escapeHTML(headingText)}</h2>`;
-  const url = row.context?.sourceURL || '';
-  const link = url.startsWith('zotero://open-pdf/') ? `<br><a href="${escapeHTML(url)}">返回原文</a>` : '';
-  const paragraph = `<p>${definitionLabel}${escapeHTML(row.definition).replace(/\n/g, '<br>')}<br>命中词：${escapeHTML(row.headwords.join(' / '))}<br>上下文：${escapeHTML(row.context?.sentence)}<br>文献：${escapeHTML(row.context?.title)}${link}</p>`;
+  const context = row.context || {};
+  const entryID = row.id || (context.itemKey ? vocabularyID(row.word, context) : '');
+  const headingText = row.word.trim() + notePage(context);
+  const marker = entryID ? ` ${entryIDAttribute}="${escapeHTML(entryID)}"` : '';
+  const heading = `<h2${marker}>${escapeHTML(headingText)}</h2>`;
+  const url = context.sourceURL || '';
+  const link = url.startsWith(pdfSourcePrefix) ? `<br><a href="${escapeHTML(url)}">返回原文</a>` : '';
+  const paragraph = `<p>${definitionLabel}${escapeHTML(row.definition).replace(/\n/g, '<br>')}<br>命中词：${escapeHTML(row.headwords.join(' / '))}<br>上下文：${escapeHTML(context.sentence)}<br>文献：${escapeHTML(context.title)}${link}</p>`;
   const entryBody = `<blockquote>${paragraph}</blockquote>`;
   const tree = parseFragment(html, { sourceCodeLocationInfo: true });
   const container = findVocabularyNote(tree);
   if (!container) return html + `<div data-lexibridge-vocab-note="1"><h1>${noteTitle}</h1>${heading}${entryBody}</div>`;
-  const key = headingText.normalize('NFC').toLowerCase();
-  const changes = [], children = visibleNodes(container);
-  for (let i = 0; i < children.length; i++) {
-    const node = children[i], location = node.sourceCodeLocation;
-    if (node.tagName !== 'h2' || !location || plainNodeText(node).trim().normalize('NFC').toLowerCase() !== key) continue;
-    const body = findEntryBody(children, i + 1);
+  const changes = [];
+  for (const { location, body } of matchingEntries(container, headingText, entryID, context)) {
     const first = changes.length === 0;
     changes.push({ location, value: first ? heading + (body ? '' : entryBody) : '' });
     if (body) {

@@ -8,13 +8,17 @@ import * as vocabulary from '../src/vocabulary.js';
 import { FileVocabularyStore } from '../src/vocabulary-file-store.js';
 
 const backup = settings => ({ format: 'local-dictionary-settings', version: 1, settings });
-const row = (word, pageIndex = 0, definition = '释义：' + word) => ({
-  id: JSON.stringify([1, 'PDF', pageIndex, word.toLowerCase()]),
+const row = (word, pageIndex = 0, definition = '释义：' + word,
+  { itemID = 10, itemKey = 'PDF', libraryID = 1, route = 'library' } = {}) => ({
+  id: JSON.stringify([libraryID, itemKey, pageIndex ?? -1, word.normalize('NFC').toLowerCase()]),
   word, headwords: [word], dictionaries: ['Dict'], definition,
-  context: { itemID: 10, libraryID: 1, itemKey: 'PDF', pageIndex, title: 'Paper',
-    sentence: 'Usage example', sourceURL: 'zotero://open-pdf/library/items/PDF?page=' + (pageIndex + 1) },
+  context: { itemID, libraryID, itemKey, pageIndex, title: 'Paper', sentence: 'Usage example',
+    sourceURL: pageIndex === null ? '' : `zotero://open-pdf/${route}/items/${itemKey}?page=${pageIndex + 1}` },
   createdAt: '2026-01-01T00:00:00.000Z',
 });
+const sibling = { itemID: 11, itemKey: 'PDFB' };
+const stripEditorAttributes = html => html.replace(/ data-[\w-]+="[^"]*"/g, '');
+const mergedEntry = html => html.slice(html.indexOf('<h2'), html.lastIndexOf('</div>'));
 
 test('A plain optional annotation comment is present before the complete payload is cloned', async () => {
   const readerWindow = {};
@@ -76,21 +80,21 @@ test('Merged HTML updates a normalized word on the same page in place and escape
   html = mergeVocabularyNoteHTML(html, row('second', 2));
   html = mergeVocabularyNoteHTML(html, row('Élan', 3, 'other page'));
   const manual = '<p class="manual">A &amp; B</p>';
-  html = html.replace(/<h2>second/, manual + '<h2>second').replace(/ data-lexibridge-[\w-]+="[^"]*"/g, '');
+  html = stripEditorAttributes(html).replace('<h2>second', manual + '<h2>second');
   html = '<div data-schema-version="9">' + html + '</div>';
   const dangerous = row('E\u0301LAN', 2, '<script>alert(1)</script> & "text"');
   dangerous.context.title = '<em>title</em>';
   dangerous.context.sentence = 'An <example>';
   dangerous.context.sourceURL = 'javascript:alert(1)';
   const updated = mergeVocabularyNoteHTML(html, dangerous);
-  assert.equal(updated.match(/<h2>/g).length, 3);
+  assert.equal(updated.match(/<h2\b/g).length, 3);
   assert.equal(updated.match(/<h1>词译桥生词本<\/h1>/g).length, 1);
   assert.doesNotMatch(updated, /old definition|<script>|javascript:/);
   assert.match(updated, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;text&quot;/);
   assert.match(updated, /An &lt;example&gt;/);
   assert.match(updated, /&lt;em&gt;title&lt;\/em&gt;/);
   assert.ok(updated.indexOf('alert(1)') < updated.indexOf(manual));
-  assert.ok(updated.indexOf(manual) < updated.indexOf('<h2>second'));
+  assert.ok(updated.indexOf(manual) < updated.indexOf('>second · 第 3 页</h2>'));
   assert.match(updated, /other page/);
   assert.match(updated, /href="zotero:\/\/open-pdf\/library\/items\/PDF\?page=4"/);
 });
@@ -101,10 +105,10 @@ test('Deduplication preserves handwritten paragraphs around and inside establish
   const inside = '<p class="manual">inside the quote</p>';
   const after = '<p class="manual">after duplicate</p>';
   const generated = mergeVocabularyNoteHTML('', row('research', 0, 'stale text'));
-  const entry = generated.slice(generated.indexOf('<h2>'), generated.lastIndexOf('</div>'));
+  const entry = mergedEntry(generated);
   const html = generated.replace(entry, entry.replace('<blockquote>', first + '<blockquote>').replace('</blockquote>', inside + '</blockquote>') + entry + after);
   const updated = mergeVocabularyNoteHTML(html, row('research', 0, 'new text'));
-  assert.equal(updated.match(/<h2>/g).length, 1);
+  assert.equal(updated.match(/<h2\b/g).length, 1);
   assert.equal(updated.match(/new text/g).length, 1);
   assert.doesNotMatch(updated, /stale text/);
   assert.ok(updated.indexOf(first) < updated.indexOf('new text'));
@@ -112,14 +116,98 @@ test('Deduplication preserves handwritten paragraphs around and inside establish
   assert.ok(updated.includes(after));
 });
 
+test('Saving the same attachment updates the entry in place and preserves handwritten paragraphs', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const record = row('research', 2, 'Old definition');
+  const before = '<p><em>My introduction</em></p>';
+  const after = '<p>My follow-up with <strong>formatting</strong></p>';
+  const original = mergeVocabularyNoteHTML('', record)
+    .replace('research · 第 3 页</h2>', 'My heading</h2>')
+    .replace('<blockquote>', '<blockquote>' + before)
+    .replace('</blockquote>', after + '</blockquote>');
+  const updated = mergeVocabularyNoteHTML(original, { ...record, definition: 'New definition' });
+  assert.equal(updated.match(/<h2\b/g).length, 1);
+  assert.doesNotMatch(updated, /Old definition/);
+  assert.ok(updated.includes(`<blockquote>${before}<p>释义：New definition`));
+  assert.ok(updated.includes(`${after}</blockquote>`));
+});
+
+test('PDF links identify each attachment after Zotero strips entry attributes', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const group = { libraryID: 3, route: 'groups/123' };
+  const a = row('Élan', 2, 'First attachment old definition', group);
+  const b = row('Élan', 2, 'Second attachment old definition', { ...group, ...sibling });
+  const original = mergeVocabularyNoteHTML(mergeVocabularyNoteHTML('', a), b);
+  const edited = stripEditorAttributes(original).replaceAll('?page=3"', '?with=0&amp;page=3"');
+  const updatedA = mergeVocabularyNoteHTML(edited, { ...a, word: 'E\u0301LAN', definition: 'First attachment new definition' });
+  assert.match(updatedA, /First attachment new definition/);
+  assert.match(updatedA, /Second attachment old definition/);
+  assert.doesNotMatch(updatedA, /First attachment old definition/);
+  const updatedBoth = mergeVocabularyNoteHTML(stripEditorAttributes(updatedA), { ...b, definition: 'Second attachment new definition' });
+  assert.equal(updatedBoth.match(/<h2\b/g).length, 2);
+  assert.match(updatedBoth, /First attachment new definition[^]*?href="zotero:\/\/open-pdf\/groups\/123\/items\/PDF\?page=3"/);
+  assert.match(updatedBoth, /Second attachment new definition[^]*?href="zotero:\/\/open-pdf\/groups\/123\/items\/PDFB\?page=3"/);
+  assert.doesNotMatch(updatedBoth, /old definition/);
+});
+
+const legacyNoteTitle = '<h1>词译桥生词本</h1>';
+const legacyEntryTitle = '<h2>research · 第 3 页</h2>';
+const legacyEntryBody = '<blockquote><p>释义：Legacy definition<br>命中词：research<br>上下文：Usage example<br>文献：Paper</p></blockquote>';
+
+test('A single unmarked legacy entry or heading gains a stable identity in place', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const record = row('research', 2, 'Upgraded definition');
+  for (const body of ['', legacyEntryBody]) {
+    const updated = mergeVocabularyNoteHTML(legacyNoteTitle + legacyEntryTitle + body, record);
+    assert.equal(updated.match(/<h2\b/g).length, 1);
+    assert.match(updated, /data-lexibridge-entry-id="\[1,&quot;PDF&quot;,2,&quot;research&quot;\]"/);
+    assert.match(updated, /Upgraded definition/);
+    assert.doesNotMatch(updated, /Legacy definition/);
+  }
+});
+
+test('A legacy entry stays intact when a different attachment is already in the note', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const record = row('research', 2, 'New attachment definition');
+  for (const word of ['research', 'network']) {
+    const other = row(word, 2, 'Other attachment definition', sibling);
+    const otherEntry = stripEditorAttributes(mergedEntry(mergeVocabularyNoteHTML('', other)));
+    const html = legacyNoteTitle + legacyEntryTitle + legacyEntryBody + otherEntry;
+    const updated = mergeVocabularyNoteHTML(html, record);
+    assert.ok(updated.startsWith(html));
+    assert.equal(updated.match(/<h2\b/g).length, 3);
+    assert.match(updated, /New attachment definition/);
+  }
+});
+
+test('Pageless EPUB and Snapshot entries each keep their identity alongside PDF page one', () => {
+  const { mergeVocabularyNoteHTML } = vocabulary;
+  const pdf = row('research', 0, 'PDF definition');
+  const epub = row('research', null, 'EPUB definition', { itemID: 11, itemKey: 'EPUB' });
+  const snapshot = row('research', null, 'Snapshot definition', { itemID: 12, itemKey: 'SNAPSHOT' });
+  const initial = [pdf, epub, snapshot].reduce(mergeVocabularyNoteHTML, '');
+  const updated = mergeVocabularyNoteHTML(initial, { ...epub, definition: 'Updated ebook definition' });
+  assert.equal(updated.match(/<h2\b/g).length, 3);
+  assert.equal(updated.match(/第 1 页<\/h2>/g).length, 1);
+  assert.match(updated, /PDF definition/);
+  assert.match(updated, /Snapshot definition/);
+  assert.match(updated, /Updated ebook definition/);
+  assert.doesNotMatch(updated, /EPUB definition/);
+});
+
 function noteHost({ parentID = 20, getNotes = true } = {}) {
   const notes = [];
   const library = { editable: true };
   const attachment = { key: 'PDF', libraryID: 1, parentItemID: parentID, isEditable: () => true };
+  const otherAttachment = { ...attachment, key: sibling.itemKey };
   const parent = getNotes ? { getNotes: () => notes.filter(note => note.parentID === parentID).map(note => note.id) } : {};
   let id = 30;
   const Zotero = {
-    Items: { get: key => key === 10 ? attachment : key === 20 ? parent : notes.find(note => key === note.id) },
+    Items: { get(key) {
+      if (key === 10) return attachment;
+      if (key === sibling.itemID) return otherAttachment;
+      return key === 20 ? parent : notes.find(note => key === note.id);
+    } },
     Libraries: { get: () => library },
     Item: class {
       constructor(type) { assert.equal(type, 'note'); this.id = id++; }
@@ -153,13 +241,27 @@ test('Concurrent child note saves share a single note, replace duplicate entries
   assert.equal(notes.length, 3);
   assert.equal(notes[2].parentID, 20);
   await vocabulary.saveVocabularyNote(Zotero, { ...first, definition: 'after' });
-  assert.equal(notes[2].html.match(/<h2>/g).length, 2);
+  assert.equal(notes[2].html.match(/<h2\b/g).length, 2);
   assert.match(notes[2].html, /after[\s\S]*network/);
   assert.doesNotMatch(notes[2].html, /before/);
   await vocabulary.saveVocabularyNote(Zotero, first, { merge: false });
   await vocabulary.saveVocabularyNote(Zotero, first, { merge: false });
   assert.equal(notes.length, 5);
   assert.match(notes[3].html, /^<h2>research<\/h2>/);
+});
+
+test('Concurrent child note saves keep the same word and page from both attachments', async () => {
+  const { Zotero, notes } = noteHost();
+  const [one, two] = await Promise.all([
+    vocabulary.saveVocabularyNote(Zotero, row('research', 2, 'First attachment definition')),
+    vocabulary.saveVocabularyNote(Zotero, row('research', 2, 'Second attachment definition', sibling)),
+  ]);
+  assert.equal(one, two);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].parentID, 20);
+  assert.equal(notes[0].html.match(/>research · 第 3 页<\/h2>/g).length, 2);
+  assert.match(notes[0].html, /First attachment definition[^]*?href="zotero:\/\/open-pdf\/library\/items\/PDF\?page=3"/);
+  assert.match(notes[0].html, /Second attachment definition[^]*?href="zotero:\/\/open-pdf\/library\/items\/PDFB\?page=3"/);
 });
 
 test('Vocabulary notes preserve read-only and identity checks and fall back when a parent cannot be queried', async () => {
