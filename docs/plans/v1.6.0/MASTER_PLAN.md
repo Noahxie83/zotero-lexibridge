@@ -31,6 +31,7 @@
 3. **限流与诊断纪律**：在线请求维持全局单通道，遇 429 按引擎独立冷却、绝不自动重试；正常查词结果维持诊断区零高度。
 4. **版本冻结**：在用户明确指示发版前，不得改动 `package.json`、`addon/manifest.json` 版本号或 `updates.json`。
 5. **TDD 优先**：所有缺陷修复与性能优化必须附带可复现/可回归的自动化单测或离线基准校验。
+6. **真机收尾**：真机 Zotero `10.0.10` 实测新增 **Phase 6**（见 [PHASE_6_ZOTERO_10_I18N_AND_BUILD_SYNC.md](PHASE_6_ZOTERO_10_I18N_AND_BUILD_SYNC.md)），修复后推送 `dev/v1.6.0-roadmap` 并复验。
 
 ---
 
@@ -43,6 +44,7 @@
 | **Phase 3** | [PHASE_3_VOCAB_STORE_AND_PANEL_PERF.md](PHASE_3_VOCAB_STORE_AND_PANEL_PERF.md) | 3A：生词存储修订号、文献分组缓存、只读分页查询、待写合并快照；筛选导出与 Anki 语境首列 | 3B：设置页生词搜索局部刷新（不重建全页/来源区）、接入分页、支持筛选导出与 Anki 模板选项 | `[x]` 已完成 (`38a69ac`, `e8e2d5e`) |
 | **Phase 4** | [PHASE_4_LAZY_AUDIO_AND_RENDER_PERF.md](PHASE_4_LAZY_AUDIO_AND_RENDER_PERF.md) | 4A：共享只读 parse5 片段解析；原生 `<audio>`/`<source>` 编译为惰性播放描述（首屏 0 解码） | 4B：释义视图接入惰性音频触发、首条优先挂载与其余分帧渲染、自动朗读权限静默回归 | `[x]` 已完成 (`516b16b`, `69656db`) |
 | **Phase 5** | [PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md](PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md) | 5A：PDF caret / 单词划选真实邻句上下文、原拼写优先与有限末词变形；更新 `docs/USER_GUIDE.md` + 新增英文指南 `docs/USER_GUIDE_EN.md` | 5B：英文设置页隐私披露/来源名/批注标签全量本地化、设置页词典手动资源完整性检查与英文渲染单测 | `[x]` 已完成 (`1beb998`, `f41554b`) |
+| **Phase 6** | [PHASE_6_ZOTERO_10_I18N_AND_BUILD_SYNC.md](PHASE_6_ZOTERO_10_I18N_AND_BUILD_SYNC.md) | 6A：`main.js` 词典状态惰性本地化、`preferences-controller.js` 选择器/错误提示双语、`definition-view.js` / `native-render.js` 弹窗与音频状态双语（保持自动朗读静默） | 6B：修复 `preferences-panel.js` 在真实 Zotero 10 XUL DOM（`html:` 前缀标签）静态区英文不生效与 `status` 残留缺陷，补 XUL 回归单测并执行 `npm run build:site` 同步预览页 | `[ ]` 待执行（Windows Zotero 10.0.10 实测发现） |
 
 ---
 
