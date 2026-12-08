@@ -22,6 +22,35 @@ export const NATIVE_CSP = "default-src 'none'; script-src 'none'; style-src 'uns
 // Show the already-resolved image of a playable link without running that script.
 const CONTROLS_STYLE = `
   a[data-mdx-audio] img { display: inline-block !important; }
+  span[data-mdx-audio-candidates] {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 4px 2px 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid #c5cdd6;
+    background: #f4f6f8;
+    color: #1f2937;
+    font-size: 0.85em;
+    line-height: 1.4;
+    white-space: nowrap;
+    vertical-align: middle;
+    user-select: none;
+    cursor: pointer;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  span[data-mdx-audio-candidates]:hover {
+    background: #e8eef5;
+    border-color: #8fa3b8;
+  }
+  span[data-mdx-audio-candidates]:active {
+    background: #dce6f0;
+  }
+  span[data-mdx-audio-candidates]:focus-visible {
+    outline: 2px solid #0077cc;
+    outline-offset: 2px;
+  }
   ol[data-mdx-native-number]::before { content: none !important; display: none !important; }
   ol[data-mdx-native-number] > li::marker {
     color: var(--mdx-number-color, currentColor);
