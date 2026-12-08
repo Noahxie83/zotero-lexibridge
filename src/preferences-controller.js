@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { basename, dirname } from './local-path.js';
 import { exportVocabulary } from './vocabulary.js';
-import { VOCABULARY_MAX_BYTES } from './vocabulary-file-store.js';
+import { VOCABULARY_MAX_BYTES, VOCABULARY_MAX_ROWS } from './vocabulary-file-store.js';
 import { mountEnhancements } from './preferences-panel.js';
 import { folderList, scanDirectories, orderedDictionaries } from './directory-library.js';
 import { SETTING_KEYS, settingsBackup, validateSettings, relocateSettings } from './settings-backup.js';
@@ -101,10 +101,13 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     picker.appendFilter(extension.toUpperCase(), '*.' + extension); if (save) picker.defaultString = 'local-dictionary-' + (extension === 'json' ? 'settings' : 'vocabulary') + '.' + extension;
     const response = await picker.show(); if (response !== picker.returnOK && response !== picker.returnReplace) return null; return picker.file;
   }
-  async function exportWords(parent, format) {
+  async function exportWords(parent, format, { search = '', title = '', uniqueContextKey = false } = {}) {
     await vocabulary.flush?.();
-    const rows = vocabulary.list(); if (!rows.length) throw new Error('还没有生词记录。');
-    const path = await pick(parent, '导出生词', format === 'anki' ? 'tsv' : 'csv'); if (path && !isStopped()) await IOUtils.writeUTF8(path, exportVocabulary(rows, format));
+    const filtering = Boolean(search.trim() || title.trim());
+    const rows = filtering ? vocabulary.query({ search, title, limit: VOCABULARY_MAX_ROWS }).rows : vocabulary.list();
+    if (!rows.length) throw new Error(filtering ? '当前筛选条件下没有可导出的生词记录。' : '还没有生词记录。');
+    const path = await pick(parent, '导出生词', format === 'anki' ? 'tsv' : 'csv');
+    if (path && !isStopped()) await IOUtils.writeUTF8(path, exportVocabulary(rows, format, { uniqueContextKey }));
   }
   async function backupSettings(parent) {
     const path = await pick(parent, '备份设置与生词', 'json'); if (!path || isStopped()) return;
@@ -192,7 +195,7 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
         setPref('dictionaryOrder', JSON.stringify(dictionaries.map(dictionary => dictionary.path)));
         dismissAll(); updateUI();
       },
-      vocabulary, onExport: format => exportWords(win, format), onBackup: () => backupSettings(win), onImport: () => importSettings(win),
+      vocabulary, onExport: (format, options) => exportWords(win, format, options), onBackup: () => backupSettings(win), onImport: () => importSettings(win),
       dictionaries: () => currentDictionaries().slice(), folders: getFolders, onFolders: () => chooseDictionary(win),
       onRemoveFolder: path => scanLibrary(getFolders().filter(folder => folder !== path)), onRefresh: () => scanLibrary(),
       onOrder: (index, delta) => {
