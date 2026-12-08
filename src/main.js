@@ -66,7 +66,15 @@ export function createApp(env, pluginID) {
   const enabled = () => getPref('enabled') !== false;
   const clickEnabled = () => getPref('clickEnabled') !== false;
   const getSources = () => resolveSources(getPref('sources'), dictionaries);
-  const selectedSource = () => getSources().find(source => source.id === getPref('selectedSource') && source.enabled) || getSources().find(source => source.kind === 'local' && source.path === getPath() && source.enabled) || getSources().find(source => source.enabled);
+  const selectedSource = resolvedSources => {
+    const sources = Array.isArray(resolvedSources) ? resolvedSources : getSources();
+    const preferredId = getPref('selectedSource');
+    const byId = sources.find(source => source.id === preferredId && source.enabled);
+    if (byId) return byId;
+    const preferredPath = getPath();
+    return sources.find(source => source.kind === 'local' && source.path === preferredPath && source.enabled)
+      || sources.find(source => source.enabled);
+  };
   const translate = createOnlineTranslator(Zotero, { getAiConfig });
   const selectionEnabled = () => getPref('selectionEnabled') !== false;
   const integratedMenu = () => getPref('selectionMenu') !== 'native';
@@ -136,7 +144,7 @@ export function createApp(env, pluginID) {
       if (!sources.length) select.append(element(select.ownerDocument, 'option', t('source-enable-first')));
       select.dataset.list = signature;
     }
-    select.value = selectedSource()?.id || '';
+    select.value = selectedSource(sources)?.id || '';
     select.disabled = !sources.length;
   }
 
