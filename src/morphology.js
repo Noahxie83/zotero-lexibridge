@@ -70,12 +70,13 @@ export function wordForms(value) {
   return forms.slice(0, 8);
 }
 
-export async function lookupWithForms(dictionary, query, { forms = true, cancelled = () => false } = {}) {
+export async function lookupWithForms(dictionary, query, { forms = true, cancelled = () => false, yieldControl } = {}) {
   const results = new Map(), attempts = [], errors = [];
+  const options = { cancelled, yieldControl };
   const lookup = async (candidate, kind) => {
     if (cancelled()) return;
     try {
-      const found = await dictionary.lookup(candidate);
+      const found = await dictionary.lookup(candidate, options);
       if (cancelled()) return;
       attempts.push({ word: candidate, kind, found: found.length > 0 });
       for (const entry of found) {
@@ -84,7 +85,9 @@ export async function lookupWithForms(dictionary, query, { forms = true, cancell
         if (previous) { if (!previous.matches.includes(candidate)) previous.matches.push(candidate); }
         else results.set(key, { ...entry, matches: [candidate], kind });
       }
-    } catch (error) { errors.push(candidate + '：' + String(error.message || error)); }
+    } catch (error) {
+      if (!cancelled()) errors.push(candidate + '：' + String(error.message || error));
+    }
   };
   for (const candidate of query.candidates) await lookup(candidate, 'original');
   // Exact dictionary hits always win, including aliases and real compounds.

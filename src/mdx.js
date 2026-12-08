@@ -13,6 +13,26 @@ const MAX_CACHE_BYTES = 8 * 1024 * 1024;
 const MAX_STYLE_RULES = 1024;
 const MAX_STYLE_FRAGMENT = 4096;
 const STRIPPED_HEADWORD_CHARACTERS = "()., '-&/\\@_$";
+const SCAN_BATCH_SIZE = 16;
+const SCAN_CANCELLED = Symbol("MDict scan cancelled");
+const stripHeadword = word => word.replace(/[()., '\-&/\\@_$]/g, "");
+
+function checkCancelled(cancelled) {
+  if (cancelled?.()) throw SCAN_CANCELLED;
+}
+
+const yieldToEventLoop = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function blockScan({ cancelled, yieldControl = yieldToEventLoop }) {
+  let blocks = 0;
+  return () => {
+    checkCancelled(cancelled);
+    const position = blocks++;
+    if (position && position % SCAN_BATCH_SIZE === 0) {
+      return Promise.resolve(yieldControl()).then(() => checkCancelled(cancelled));
+    }
+  };
+}
 
 function ensure(ok, message) {
   if (!ok) throw new Error(`MDX: ${message}`);
@@ -212,7 +232,7 @@ class MDictContainer {
   _normalize(word) {
     let value = String(word).normalize("NFC").trim();
     if (!this._caseSensitive) value = value.toLowerCase();
-    if (this._stripKey) value = value.replace(/[()., '\-&/\\@_$]/g, "");
+    if (this._stripKey) value = stripHeadword(value);
     return value;
   }
 
@@ -317,8 +337,14 @@ class MDictContainer {
       this._headBounds = blockBounds(keyBlocks, value => this._normalize(value));
       if (this._stripKey) {
         this._rawBounds = blockBounds(keyBlocks, rawHeadword);
-        if (this._rawBounds.monotonic && !this._headBounds.monotonic && !this._caseSensitive) {
-          this._browseFloors = this._rawBounds.ranges.map(range => this._normalize(rawRangeFloor(range)));
+        if (this._rawBounds.monotonic && !this._caseSensitive) {
+          // StripKey can reorder a raw-sorted block's interior even when its
+          // normalized endpoints happen to line up with those of its neighbors.
+          const strippedBounds = this._rawBounds.ranges.some(({ firstKey, lastKey }, index) => {
+            const normalized = this._headBounds.ranges[index];
+            return firstKey !== normalized.firstKey || lastKey !== normalized.lastKey;
+          });
+          if (strippedBounds || !this._headBounds.monotonic) this._rawBrowseBounds = this._rawBounds.ranges.map(rawBrowseRange);
         }
       }
       return;
@@ -446,7 +472,9 @@ class MDictContainer {
     try { return await job; } finally { if (this._pending.get(index) === job) this._pending.delete(index); }
   }
 
-  async _entryBytes(entry, limit = MAX_ENTRY) {
+  async _entryBytes(entry, limit = MAX_ENTRY, options = {}) {
+    const { cancelled } = options;
+    checkCancelled(cancelled);
     const length = entry.end - entry.start;
     ensure(length >= 0 && length <= limit, "单个词条或资源超过读取大小限制");
     let lo = 0;
@@ -458,9 +486,13 @@ class MDictContainer {
     }
     const result = new Uint8Array(length);
     let written = 0;
+    const beforeBlock = blockScan(options);
     for (let i = lo; i < this._records.length && this._records[i].start < entry.end; i++) {
+      const pause = beforeBlock();
+      if (pause) await pause;
       const block = this._records[i];
       const bytes = await this._recordBlock(i);
+      checkCancelled(cancelled);
       const slice = bytes.subarray(Math.max(0, entry.start - block.start), Math.min(bytes.length, entry.end - block.start));
       result.set(slice, written);
       written += slice.length;
@@ -469,14 +501,20 @@ class MDictContainer {
     return result;
   }
 
-  async _entryHTML(entry) {
-    return this._decoder.decode(await this._entryBytes(entry)).replace(/\0+$/, "");
+  async _entryHTML(entry, options) {
+    return this._decoder.decode(await this._entryBytes(entry, MAX_ENTRY, options)).replace(/\0+$/, "");
   }
 
-  async lookup(word) {
+  async lookup(word, options = {}) {
     const started = Date.now();
     this.lookupStats.lookups++;
-    try { return await this._lookup(String(word).trim(), new Set(), 0); }
+    try {
+      const results = await this._lookup(String(word).trim(), new Set(), 0, options);
+      return options.cancelled?.() ? [] : results;
+    } catch (error) {
+      if (error === SCAN_CANCELLED || options.cancelled?.()) return [];
+      throw error;
+    }
     finally { this.lookupStats.totalLookupMs += Math.max(0, Date.now() - started); }
   }
   browseWords(prefix = '', offset = 0, limit = 30) {
@@ -490,11 +528,14 @@ class MDictContainer {
     return { words, more: at < keys.length && keys[at].startsWith(normalized) };
   }
 
-  async _lookup(word, visited, depth) {
+  async _lookup(word, visited, depth, options = {}) {
+    const { cancelled } = options;
+    checkCancelled(cancelled);
     if (!word) return [];
     const key = this._normalize(word);
     ensure(depth < 20, "词典内部跳转形成循环或跳转过多");
-    let entries = this._lazy ? await this._lazyEntries(word, key) : this._keys.get(key) || [];
+    let entries = this._lazy ? await this._lazyEntries(word, key, options) : this._keys.get(key) || [];
+    checkCancelled(cancelled);
     // Prefer the word as written: "be" should not also show "Be" or "be-".
     // Duplicate exact headwords remain available because MDX uses them for senses.
     const exact = entries.filter(entry => entry.headword.normalize("NFC") === word.normalize("NFC"));
@@ -506,6 +547,7 @@ class MDictContainer {
     const results = [];
     const seenOffsets = new Set();
     for (const entry of entries) {
+      checkCancelled(cancelled);
       if (seenOffsets.has(entry.start)) continue;
       seenOffsets.add(entry.start);
       // Normalization merges valid spellings such as Apple/apple or be-/be.
@@ -513,9 +555,10 @@ class MDictContainer {
       // local to this branch so different aliases may share a terminal entry.
       ensure(!visited.has(entry.start), "词典内部跳转形成循环或跳转过多");
       const nextVisited = new Set(visited); nextVisited.add(entry.start);
-      const html = await this._entryHTML(entry);
+      const html = await this._entryHTML(entry, options);
+      checkCancelled(cancelled);
       const link = html.trim().match(/^@@@LINK=([^\r\n\0]+)\s*$/);
-      if (link) results.push(...await this._lookup(link[1].trim(), nextVisited, depth + 1));
+      if (link) results.push(...await this._lookup(link[1].trim(), nextVisited, depth + 1, options));
       else results.push({ headword: entry.headword, html: expandStyleSheet(html, this._styleSheet) });
     }
     const unique = new Map();
@@ -538,6 +581,7 @@ export class MDXDictionary extends MDictContainer {
   constructor(source, { lazyThreshold = 50_000 } = {}) {
     super(source);
     this._lazyThreshold = lazyThreshold;
+    this._browseCursors = new WeakMap();
     this.lookupStats = { lookups: 0, cacheHits: 0, blocksInspected: 0, keyBlocksDecompressed: 0, keyBytesUnpacked: 0, sourceReads: 0, bytesRead: 0, totalLookupMs: 0 };
   }
 
@@ -546,15 +590,16 @@ export class MDXDictionary extends MDictContainer {
     return this._keys.get(key)?.[0]?.headword;
   }
 
-  _headwordBlocks(word, key, prefix = false) {
-    const select = (bounds, value) => matchingBlocks(bounds, value, prefix ? prefixEnd(value) ?? null : value, prefix);
-    const blocks = select(this._headBounds, key);
+  _headwordBlocks(word, key) {
+    const blocks = matchingBlocks(this._headBounds, key);
     if (!this._rawBounds) return blocks;
-    const raw = select(this._rawBounds, rawHeadword(word));
+    const raw = matchingBlocks(this._rawBounds, rawHeadword(word));
     return [...new Set([...blocks, ...raw])].sort((a, b) => a - b);
   }
 
-  async _lazyEntries(word, key) {
+  async _lazyEntries(word, key, options = {}) {
+    const { cancelled } = options;
+    checkCancelled(cancelled);
     const epoch = this._cacheEpoch;
     const raw = rawHeadword(word);
     // In a raw-sorted dictionary a folded hit can leave other spellings of
@@ -568,22 +613,29 @@ export class MDXDictionary extends MDictContainer {
       return cached.entry || [];
     }
     const candidates = this._headwordBlocks(word, key), found = [], ends = new Map();
+    const beforeBlock = blockScan(options);
     const inspect = async indices => {
       for (const index of indices) {
+        const pause = beforeBlock();
+        if (pause) await pause;
         if (this._filters.has(index) && !blockMayContain(this._filters.get(index), key)) continue;
         this.lookupStats.blocksInspected++;
+        // The block read and its cache are shared with other queries.
         const block = await this._readKeyBlock(index, epoch);
+        checkCancelled(cancelled);
         for (const entry of block.indexByKey.get(key) || []) {
-          if (!ends.has(entry.start)) ends.set(entry.start, await this._recordEnd(index, entry.start, block.entries, epoch));
+          if (!ends.has(entry.start)) ends.set(entry.start, await this._recordEnd(index, entry.start, block.entries, epoch, options));
           found.push({ index, entry: { ...entry, end: ends.get(entry.start) } });
         }
       }
     };
     await inspect(candidates);
+    checkCancelled(cancelled);
     // Nonstandard ordering can scatter equal normalized headwords.
     const foldedHit = rawSorted && found.some(({ entry }) => rawHeadword(entry.headword) === raw);
     if (!found.length || (!this._headBounds.monotonic && !foldedHit)) {
       await inspect(remainingBlocks(this._keyBlocks.length, candidates));
+      checkCancelled(cancelled);
       found.sort((a, b) => a.index - b.index);
     }
     const locations = found.map(item => item.entry);
@@ -591,52 +643,168 @@ export class MDXDictionary extends MDictContainer {
     return locations;
   }
 
-  async _recordEnd(index, start, entries, epoch) {
+  async _recordEnd(index, start, entries, epoch, options = {}) {
+    const { cancelled } = options;
+    checkCancelled(cancelled);
     let end = nextRecordOffset(entries, start);
+    const beforeBlock = blockScan(options);
     for (let next = index + 1; end === undefined && next < this._keyBlocks.length; next++) {
+      const pause = beforeBlock();
+      if (pause) await pause;
       const block = await this._readKeyBlock(next, epoch);
+      checkCancelled(cancelled);
       ensure(!block.entries.length || block.entries[0].start >= start, "释义偏移无效或未按顺序排列");
       end = nextRecordOffset(block.entries, start);
     }
     return end ?? this._rawTotal;
   }
 
-  async browseWordsAsync(prefix = '', offset = 0, limit = 30, { maxBlocks = 64 } = {}) {
-    if (!this._lazy) return this.browseWords(prefix, offset, limit);
-    const text = String(prefix).slice(0, 256), key = this._normalize(text);
-    const start = Math.max(0, Math.floor(Number(offset)) || 0);
+  clearCache() {
+    super.clearCache();
+    this._browseCursors = new WeakMap();
+  }
+
+  _browsePage(words, progress, budgetReached = false) {
+    const nextCursor = progress ? Object.freeze({}) : null;
+    if (nextCursor) this._browseCursors.set(nextCursor, progress);
+    return { words, more: !!nextCursor, nextCursor, exhausted: !nextCursor, budgetReached };
+  }
+
+  // Pass nextCursor unchanged to continue after the last emitted word or
+  // budget pause. Offset starts a fresh scan when the cursor is absent or stale.
+  async browseWordsAsync(prefix = '', offset = 0, limit = 30, { cursor, maxBlocks = 64, cancelled, yieldControl } = {}) {
+    const key = this._normalize(String(prefix).slice(0, 256));
+    const previous = this._browseCursors.get(cursor);
+    const skip = Math.max(0, Math.floor(Number(offset)) || 0);
     const size = Math.min(8000, Math.max(1, Math.floor(Number(limit)) || 30));
     const budget = Math.max(0, Math.floor(Number(maxBlocks)) || 0);
-    const candidates = this._headwordBlocks(text, key, true), matches = new Map();
-    const monotonic = this._headBounds.monotonic;
-    const rawSorted = this._rawBounds?.monotonic;
-    function* indices(count) {
-      yield* candidates;
-      if (!monotonic && !rawSorted) yield* remainingBlocks(count, candidates);
+    const epoch = this._cacheEpoch;
+    const stopped = () => epoch !== this._cacheEpoch || cancelled?.();
+    try {
+      checkCancelled(stopped);
+      const progress = previous?.key === key ? { ...previous } : { key, skip };
+      if (!this._lazy) {
+        const { words, more } = this.browseWords(prefix, progress.skip, size);
+        return this._browsePage(words, more ? { key, skip: progress.skip + words.length } : null);
+      }
+      const options = { cancelled: stopped, yieldControl };
+      const page = this._headBounds.monotonic || this._rawBrowseBounds ?
+        await this._browseBoundedPage(progress, size, budget, epoch, options) :
+        await this._browseUnorderedPage(progress, size, budget, epoch, options);
+      checkCancelled(stopped);
+      return page;
+    } catch (error) {
+      if (error !== SCAN_CANCELLED && !stopped()) throw error;
+      return { words: [], more: false, nextCursor: null, exhausted: false, budgetReached: false };
     }
-    let inspected = 0, truncated = false;
-    let pageEnd;
-    for (const index of indices(this._keyBlocks.length)) {
-      if (inspected >= budget) { truncated = true; break; }
-      if (matches.size > start + size) {
-        if (monotonic) break;
-        if (this._browseFloors) {
-          pageEnd ??= [...matches.keys()].sort()[start + size];
-          // A raw-sorted block can still precede the current page after
-          // stripping punctuation. Skip only blocks with a higher bound.
-          if (this._browseFloors[index] > pageEnd) continue;
+  }
+
+  async _browseUnorderedPage(progress, size, budget, epoch, options) {
+    const { key } = progress;
+    if (!progress.ordered) {
+      let blockAt = progress.blockAt ?? 0;
+      const end = Math.min(blockAt + budget, this._keyBlocks.length);
+      const batch = new Map(), beforeBlock = blockScan(options);
+      for (; blockAt < end; blockAt++) {
+        const pause = beforeBlock();
+        if (pause) await pause;
+        const { entries } = await this._readKeyBlock(blockAt, epoch);
+        checkCancelled(options.cancelled);
+        for (const entry of entries) {
+          if (entry.key.startsWith(key) && !batch.has(entry.key)) batch.set(entry.key, entry.headword);
         }
       }
-      inspected++;
-      const { entries } = await this._readKeyBlock(index);
-      for (const entry of entries) {
-        if (entry.key.startsWith(key) && !matches.has(entry.key)) matches.set(entry.key, entry.headword);
+      if (batch.size) progress.batches = { batch, previous: progress.batches };
+      // With no trustworthy bounds, later blocks can sort before an entire
+      // decoded batch. Keep the batches until their global order is known.
+      if (blockAt < this._keyBlocks.length) {
+        progress.blockAt = blockAt;
+        return this._browsePage([], progress, true);
       }
-      pageEnd = undefined;
+      const matches = new Map();
+      for (let cursor = progress.batches; cursor; cursor = cursor.previous) {
+        for (const [word, headword] of cursor.batch) matches.set(word, headword);
+      }
+      progress.ordered = [...matches.keys()].sort().map(word => matches.get(word));
+      progress.batches = undefined;
     }
-    const ordered = [...matches.keys()].sort();
-    const words = ordered.slice(start, start + size).map(word => matches.get(word));
-    return { words, more: ordered.length > start + size || (words.length === size && truncated) };
+    const words = progress.ordered.slice(progress.skip, progress.skip + size);
+    progress.skip += words.length;
+    return this._browsePage(words, progress.skip < progress.ordered.length ? progress : null);
+  }
+
+  async _browseBoundedPage(progress, size, budget, epoch, options) {
+    const { key } = progress;
+    const { ranges } = this._headBounds;
+    const monotonic = !this._rawBrowseBounds;
+    const upper = prefixEnd(key);
+    if (progress.blockAt === undefined) {
+      progress.blockAt = monotonic ? firstMatchingBlock(ranges, key) : 0;
+      progress.buffer = [];
+      progress.wordAt = 0;
+      if (this._rawBrowseBounds) {
+        // Raw-sorted blocks can interleave after StripKey normalization.
+        // Their raw common prefixes still bound which normalized keys can fit.
+        progress.plan = this._rawBrowseBounds.flatMap(({ prefix, floor }, index) =>
+          (upper === undefined || floor < upper) && (key.startsWith(prefix) || prefix.startsWith(key)) ? [{ index, floor }] : []);
+        progress.plan.sort((a, b) => a.floor < b.floor ? -1 : a.floor > b.floor ? 1 : a.index - b.index);
+      }
+    }
+
+    const beforeBlock = blockScan(options), words = [];
+    let matches, leastKey;
+    const sortMatches = () => {
+      progress.buffer = [...matches].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+      progress.wordAt = 0;
+      matches = undefined;
+    };
+    for (let inspected = 0; ; inspected++) {
+      const next = progress.plan?.[progress.blockAt];
+      const index = progress.plan ? next?.index : progress.blockAt;
+      const range = monotonic ? ranges[index] : undefined;
+      const unread = index !== undefined && index < ranges.length && (!range || upper === undefined || range.firstKey < upper);
+      // A raw-sorted block at the same floor can still contain an earlier spelling.
+      const floor = unread ? range?.firstKey ?? next.floor : undefined;
+      const stable = word => floor === undefined || word < floor || (monotonic && word === floor);
+      if (matches && stable(leastKey)) sortMatches();
+      while (progress.wordAt < progress.buffer.length && stable(progress.buffer[progress.wordAt][0])) {
+        if (!progress.skip && words.length === size) return this._browsePage(words, progress);
+        const [word, { headword }] = progress.buffer[progress.wordAt++];
+        progress.after = word;
+        if (progress.skip) progress.skip--;
+        else words.push(headword);
+      }
+      if (!unread) return this._browsePage(words, null);
+      if (range && words.length === size && (
+        (range.firstKey > progress.after && range.firstKey.startsWith(key)) ||
+        (range.lastKey > progress.after && range.lastKey.startsWith(key))
+      )) {
+        if (matches) sortMatches();
+        return this._browsePage(words, progress);
+      }
+      if (inspected >= budget) {
+        if (matches) sortMatches();
+        return this._browsePage(words, progress, true);
+      }
+
+      const pause = beforeBlock();
+      if (pause) await pause;
+      const { entries } = await this._readKeyBlock(index, epoch);
+      checkCancelled(options.cancelled);
+      for (const entry of entries) {
+        if (!entry.key.startsWith(key) || (progress.after !== undefined && entry.key <= progress.after)) continue;
+        if (!matches) {
+          matches = new Map(progress.buffer.slice(progress.wordAt));
+          leastKey = progress.buffer[progress.wordAt]?.[0];
+          progress.buffer = [];
+          progress.wordAt = 0;
+        }
+        const previous = matches.get(entry.key);
+        if (!previous || index < previous.index) matches.set(entry.key, { index, headword: entry.headword });
+        if (leastKey === undefined || entry.key < leastKey) leastKey = entry.key;
+      }
+      progress.blockAt++;
+    }
   }
 }
 
@@ -649,12 +817,15 @@ export function resourceKey(path) {
 
 const rawHeadword = word => word.normalize("NFC").trim().toLowerCase();
 
-function rawRangeFloor({ firstKey, lastKey }) {
+function rawBrowseRange({ firstKey, lastKey }) {
   let at = 0;
   while (at < firstKey.length && firstKey[at] === lastKey[at]) at++;
   const first = firstKey[at], last = lastKey[at];
   const couldStrip = [...STRIPPED_HEADWORD_CHARACTERS].some(char => char >= first && char <= last);
-  return firstKey.slice(0, first && !couldStrip ? at + 1 : at);
+  return {
+    prefix: stripHeadword(firstKey.slice(0, at)),
+    floor: stripHeadword(firstKey.slice(0, first && !couldStrip ? at + 1 : at)),
+  };
 }
 
 function prefixEnd(prefix) {
@@ -670,23 +841,26 @@ function blockBounds(blocks, normalize) {
     firstKey <= lastKey && (!i || ranges[i - 1].lastKey <= firstKey)) };
 }
 
-function matchingBlocks({ ranges, monotonic }, lower, upper = lower, includeReversed = false) {
-  const matches = [];
-  if (!monotonic) {
-    for (let i = 0; i < ranges.length; i++) {
-      let { firstKey, lastKey } = ranges[i];
-      if (includeReversed && firstKey > lastKey) [firstKey, lastKey] = [lastKey, firstKey];
-      if (lower <= lastKey && (upper === null || firstKey <= upper)) matches.push(i);
-    }
-    return matches;
-  }
+function firstMatchingBlock(ranges, key) {
   let lo = 0, hi = ranges.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (ranges[mid].lastKey < lower) lo = mid + 1;
+    if (ranges[mid].lastKey < key) lo = mid + 1;
     else hi = mid;
   }
-  for (; lo < ranges.length && (upper === null || ranges[lo].firstKey <= upper); lo++) matches.push(lo);
+  return lo;
+}
+
+function matchingBlocks({ ranges, monotonic }, key) {
+  const matches = [];
+  if (!monotonic) {
+    for (let i = 0; i < ranges.length; i++) {
+      const { firstKey, lastKey } = ranges[i];
+      if (firstKey <= key && key <= lastKey) matches.push(i);
+    }
+    return matches;
+  }
+  for (let i = firstMatchingBlock(ranges, key); i < ranges.length && ranges[i].firstKey <= key; i++) matches.push(i);
   return matches;
 }
 
@@ -724,20 +898,28 @@ export class MDDArchive extends MDictContainer {
     this._blocksMonotonic = this._blockBounds.monotonic;
   }
 
-  async lookupBytes(path, { phase = 'all' } = {}) {
+  async lookupBytes(path, { phase = 'all', cancelled, yieldControl } = {}) {
     const key = resourceKey(path);
     const started = Date.now(), epoch = this._cacheEpoch;
     if (phase !== 'fallback') this.lookupStats.lookups++;
-    try { return await this._lookupBytesKey(key, epoch, phase); }
+    try {
+      const bytes = await this._lookupBytesKey(key, epoch, phase, { cancelled, yieldControl });
+      return cancelled?.() ? null : bytes;
+    } catch (error) {
+      if (error === SCAN_CANCELLED || cancelled?.()) return null;
+      throw error;
+    }
     finally { this.lookupStats.totalLookupMs += Math.max(0, Date.now() - started); }
   }
 
-  async _lookupBytesKey(key, epoch, phase = 'all') {
+  async _lookupBytesKey(key, epoch, phase = 'all', options = {}) {
+    const { cancelled } = options;
+    checkCancelled(cancelled);
     if (this._lookupCache.has(key)) {
       const cached = this._lookupCache.get(key);
       this._lookupCache.delete(key); this._lookupCache.set(key, cached);
       this.lookupStats.cacheHits++;
-      return cached.entry ? await this._entryBytes(cached.entry, 64 * 1024 * 1024) : null;
+      return cached.entry ? this._entryBytes(cached.entry, 64 * 1024 * 1024, options) : null;
     }
     // Bounds prioritize likely blocks. A second pass also supports archives
     // whose producer uses a different collation from JavaScript string order.
@@ -748,24 +930,38 @@ export class MDDArchive extends MDictContainer {
       if (phase !== 'fallback') yield* candidates;
       if (phase !== 'candidates') yield* remainingBlocks(count, candidates);
     }
+    const beforeBlock = blockScan(options);
     for (const index of indices()) {
+      const pause = beforeBlock();
+      if (pause) await pause;
       if (this._filters.has(index) && !blockMayContain(this._filters.get(index), key)) {
         this.lookupStats.filterSkips = (this.lookupStats.filterSkips || 0) + 1; continue;
       }
       this.lookupStats.blocksInspected++;
       const entries = await this._resourceKeys(index, epoch);
+      checkCancelled(cancelled);
       const entry = entries.find(item => item.key === key);
       if (!entry) continue;
       let end = nextRecordOffset(entries, entry.start);
       for (let next = index + 1; end == null && next < this._keyBlocks.length; next++) {
-        end = nextRecordOffset(await this._resourceKeys(next, epoch), entry.start);
+        const probePause = beforeBlock();
+        if (probePause) await probePause;
+        const nextEntries = await this._resourceKeys(next, epoch);
+        checkCancelled(cancelled);
+        end = nextRecordOffset(nextEntries, entry.start);
       }
       const location = { ...entry, end: end ?? this._rawTotal };
-      const bytes = await this._entryBytes(location, 64 * 1024 * 1024);
+      const bytes = await this._entryBytes(location, 64 * 1024 * 1024, options);
+      checkCancelled(cancelled);
       if (epoch === this._cacheEpoch) this._rememberLookup(key, location);
       return bytes;
     }
-    if (epoch === this._cacheEpoch && (phase !== 'candidates' || candidates.length === count)) this._rememberLookup(key, null);
+    checkCancelled(cancelled);
+    // A staged miss needs evidence that the blocks omitted from this pass
+    // also cannot contain the key.
+    const complete = phase === 'candidates' ? candidates.length === count : phase !== 'fallback' ||
+      candidates.every(index => this._filters.has(index) && !blockMayContain(this._filters.get(index), key));
+    if (epoch === this._cacheEpoch && complete) this._rememberLookup(key, null);
     return null;
   }
 }

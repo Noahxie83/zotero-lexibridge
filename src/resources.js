@@ -72,13 +72,13 @@ export class LocalResources {
     this.closeCallbacks = new Set();
   }
 
-  _checkActive() {
-    if (this.closed) throw new ResourceCancelledError();
+  _checkActive(cancelled) {
+    if (this.closed || cancelled?.()) throw new ResourceCancelledError();
     this.fs.guard?.();
   }
 
-  _failure(path, error) {
-    this._checkActive();
+  _failure(path, error, cancelled) {
+    this._checkActive(cancelled);
     if (error?.name === 'AbortError' || error?.code === 'LOCAL_MDX_CANCELLED') throw error;
     this._errorCount++;
     this.errors.add(path + '：' + String(error?.message || error));
@@ -129,13 +129,13 @@ export class LocalResources {
     }
   }
 
-  async _loose(folder, key) {
+  async _loose(folder, key, cancelled) {
     // Resolve one directory at a time, including case differences on systems
     // whose filesystem is case sensitive. Do not scan unrelated subfolders.
     let directory = folder;
     const segments = key.split('/');
     for (let i = 0; i < segments.length; i++) {
-      this._checkActive();
+      this._checkActive(cancelled);
       if (!this.directoryMaps.has(directory)) {
         const pending = Promise.resolve().then(() => this.fs.list(directory)).then(paths => {
           this._checkActive(); return new Map(paths.map(path => [this.fs.basename(path).normalize('NFC').toLowerCase(), path]));
@@ -144,16 +144,18 @@ export class LocalResources {
       }
       const pending = this.directoryMaps.get(directory);
       let names;
-      try { names = await pending; this._checkActive(); }
+      try { names = await pending; }
       catch (e) {
         if (this.directoryMaps.get(directory) === pending) this.directoryMaps.delete(directory);
-        this._failure(directory, e); return null;
+        this._failure(directory, e, cancelled); return null;
       }
+      this._checkActive(cancelled);
       const path = names.get(segments[i].normalize('NFC').toLowerCase());
       if (!path) return null;
       let stat;
-      try { stat = await this.fs.stat(path); this._checkActive(); }
-      catch (e) { this._failure(path, e); return null; }
+      try { stat = await this.fs.stat(path); }
+      catch (e) { this._failure(path, e, cancelled); return null; }
+      this._checkActive(cancelled);
       if (i === segments.length - 1) {
         if (stat.type !== 'regular' || stat.size > MAX_RESOURCE) return null;
         return path;
@@ -164,60 +166,71 @@ export class LocalResources {
     return null;
   }
 
-  async read(key) {
-    this._checkActive();
+  async read(key, options = {}) {
+    const { cancelled } = options;
+    this._checkActive(cancelled);
     const normalized = resourceKey(key);
     const failedBefore = this._errorCount, tried = new Set();
     if (this.locations.has(normalized)) {
       const location = this.locations.get(normalized);
       if (!location) return null;
       tried.add(location.file ? 'file:' + location.file : 'archive:' + location.archive);
-      const resource = await this._readLocation(location, key);
+      const resource = await this._readLocation(location, key, options);
+      this._checkActive(cancelled);
       if (resource) return resource;
-      this.locations.delete(normalized);
+      if (this.locations.get(normalized) === location) this.locations.delete(normalized);
     }
     for (const folder of this.folders) {
-      const path = await this._loose(folder, key);
-      this._checkActive();
+      const path = await this._loose(folder, key, cancelled);
+      this._checkActive(cancelled);
       if (!path || tried.has('file:' + path)) continue;
       tried.add('file:' + path);
-      const location = { file: path }, resource = await this._readLocation(location, key);
+      const location = { file: path }, resource = await this._readLocation(location, key, options);
+      this._checkActive(cancelled);
       if (resource) { this._remember(normalized, location); return resource; }
     }
     const volumes = this.archives.filter(path => !tried.has('archive:' + path));
     const fallback = [];
     for (const path of volumes) {
       const location = { archive: path };
-      const resource = volumes.length === 1 ? await this._readLocation(location, key) :
-        await this._readLocation(location, key, 'candidates', fallback);
+      const resource = volumes.length === 1 ? await this._readLocation(location, key, options) :
+        await this._readLocation(location, key, options, 'candidates', fallback);
+      this._checkActive(cancelled);
       if (resource) { this._remember(normalized, location); return resource; }
     }
     for (const location of fallback) {
-      const resource = await this._readLocation(location, key, 'fallback');
+      const resource = await this._readLocation(location, key, options, 'fallback');
+      this._checkActive(cancelled);
       if (resource) { this._remember(normalized, location); return resource; }
     }
-    this._checkActive();
+    this._checkActive(cancelled);
     // Transient I/O failures should be retried rather than cached as absence.
     if (failedBefore === this._errorCount) this._remember(normalized, null);
     return null;
   }
 
-  async _readLocation(location, key, phase, fallback) {
+  async _readLocation(location, key, { cancelled, yieldControl }, phase, fallback) {
     const path = location.file || location.archive;
     try {
-      this._checkActive();
+      this._checkActive(cancelled);
       const archive = location.file ? undefined : await this._archive(path);
+      this._checkActive(cancelled);
       const staged = phase && archive instanceof MDDArchive;
       const bytes = location.file ? await this.fs.readFile(path) :
-        staged ? await archive.lookupBytes(key, { phase }) : await archive?.lookupBytes(key);
-      this._checkActive();
+        await archive?.lookupBytes(key, {
+          phase: staged ? phase : undefined,
+          // Resource consumers must distinguish a cancelled read from a miss.
+          cancelled: () => { this._checkActive(cancelled); return false; },
+          yieldControl,
+        });
+      this._checkActive(cancelled);
       if (!bytes) {
         if (staged && fallback) fallback.push(location);
         return null;
       }
       if (bytes.byteLength > MAX_RESOURCE) throw new Error('资源文件超过读取大小限制。');
       return { key, bytes, mime: mimeType(key) };
-    } catch (e) { this._failure(path, e); return null; }
+    } catch (e) { this._failure(path, e, cancelled); return null; }
   }
 
   _remember(key, location) {
