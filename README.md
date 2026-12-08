@@ -11,10 +11,13 @@
 
 <p align="center">
   <a href="https://github.com/Noahxie83/zotero-lexibridge/releases/latest"><img alt="最新版本" src="https://img.shields.io/badge/release-v1.5.0-246a96?style=flat-square"></a>
+  <a href="https://zoteroplugins.org/p/zotero-lexibridge"><img alt="Zotero Plugins Atlas 评级 A（推荐）" src="https://zoteroplugins.org/badge/zotero-lexibridge.svg"></a>
+  <a href="https://github.com/Noahxie83/zotero-lexibridge/releases"><img alt="GitHub 发布文件累计下载次数（含更新）" src="https://img.shields.io/github/downloads/Noahxie83/zotero-lexibridge/total?style=flat-square&color=246a96&label=downloads"></a>
+  <a href="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml"><img alt="构建状态" src="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml/badge.svg"></a>
+  <br>
   <img alt="支持 Zotero 10 系列" src="https://img.shields.io/badge/Zotero-10.*-536575?style=flat-square">
   <img alt="支持阅读器" src="https://img.shields.io/badge/Reader-PDF%20%C2%B7%20EPUB%20%C2%B7%20Snapshot-536575?style=flat-square">
   <img alt="双语界面" src="https://img.shields.io/badge/UI-中文%20%C2%B7%20English-536575?style=flat-square">
-  <a href="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml"><img alt="构建状态" src="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="GPL 3.0 or later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-536575?style=flat-square"></a>
 </p>
 
@@ -217,6 +220,7 @@
 
 - **兼容范围**：支持 **Zotero 10 系列**（`strict_min_version: "10.0"`, `strict_max_version: "10.*"`）；PDF 需包含文字层（扫描件请先 OCR）。
 - **验证记录**：`1.5.0` 通过 296 项自动化单测，并于 2026-11-28 在 Linux **Zotero 10.0.8** 全新隔离配置中完成 54 步实机验证（含批注评论、合并笔记、文件生词迁移、Speex 懒加载、EPUB / 快照、AI 离线 mock 与双语热切换）。详见 [1.5.0 验证清单](docs/UPGRADE_1.5.0.md#验证清单)、[隔离实测报告](docs/verification/zotero-integration-1.5.0.json) 与 [合成基准](docs/verification/query-performance.json)。
+- **第三方安全评级**：`1.5.0` 已被 [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) 收录并评为 **A（Recommended / 推荐）**（2026-12-07 代码安全检查各项均为低风险；更新源指向本仓库 GitHub Releases，可选在线翻译域名全部可识别且默认关闭）。页面同步展示插件安全报告与 GitHub 发布文件累计下载统计（含版本更新，非独立用户数）。
 
 ## 开发与构建
 
