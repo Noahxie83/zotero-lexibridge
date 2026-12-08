@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "LexiBridge · 词译桥",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Zotero PDF、EPUB 与网页快照查词：MDX、StarDict、DSL 本地词典，在线翻译与可选 BYOK/Ollama 语境释义，中英双语界面。",
   "author": "Noahxie83",
   "icons": {

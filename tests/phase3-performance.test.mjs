@@ -192,10 +192,12 @@ test('Sorted lazy MDX looks up and paginates using bounded key-block reads', asy
   assert.equal((await dictionary.lookup('term090'))[0].html, 'definition90');
   assert.ok(dictionary.lookupStats.keyBlocksDecompressed <= 2);
   const before = dictionary.lookupStats.keyBlocksDecompressed;
-  assert.deepEqual(await dictionary.browseWordsAsync('term0', 3, 2, { maxBlocks: 2 }),
-    { words: ['term003', 'term004'], more: true });
+  const { nextCursor, ...page } = await dictionary.browseWordsAsync('term0', 3, 2, { maxBlocks: 2 });
+  assert.deepEqual(page, { words: ['term003', 'term004'], more: true, exhausted: false, budgetReached: false });
+  assert.ok(nextCursor);
   assert.ok(dictionary.lookupStats.keyBlocksDecompressed - before <= 2);
-  assert.deepEqual(await dictionary.browseWordsAsync('term119', 0, 1), { words: ['term119'], more: false });
+  assert.deepEqual(await dictionary.browseWordsAsync('term119', 0, 1),
+    { words: ['term119'], more: false, nextCursor: null, exhausted: true, budgetReached: false });
 });
 
 test('Lazy spelling never probes synchronous Edit-1, restricts both prefix scans and aborts after awaiting', async () => {
@@ -318,9 +320,11 @@ test('Raw sorted StripKey MDX avoids scanning unrelated key blocks for a folded 
   assert.ok(lazy.lookupStats.keyBlocksDecompressed <= 2);
   for (const word of ['a-z', 'az', 'aa']) assert.deepEqual(await lazy.lookup(word), await eager.lookup(word));
   lazy.clearCache();
-  assert.deepEqual(await lazy.browseWordsAsync('term', 3, 2), eager.browseWords('term', 3, 2));
+  const { words, more } = await lazy.browseWordsAsync('term', 3, 2);
+  assert.deepEqual({ words, more }, eager.browseWords('term', 3, 2));
   assert.ok(lazy._keyCache.size <= 4);
-  assert.deepEqual(await lazy.browseWordsAsync('a', 0, 3), eager.browseWords('a', 0, 3));
+  const prefix = await lazy.browseWordsAsync('a', 0, 3);
+  assert.deepEqual({ words: prefix.words, more: prefix.more }, eager.browseWords('a', 0, 3));
 });
 
 test('Raw sorted browsing checks a later block that sorts earlier after stripping punctuation', async () => {
@@ -328,6 +332,7 @@ test('Raw sorted browsing checks a later block that sorts earlier after strippin
   const bytes = makeDictionary(rows, { keyBlockSize: 3 });
   const eager = await api.MDXDictionary.open(source(bytes));
   const lazy = await api.MDXDictionary.open(source(bytes), { lazyThreshold: 0 });
-  assert.deepEqual(await lazy.browseWordsAsync('a', 0, 2), eager.browseWords('a', 0, 2));
+  const { words, more } = await lazy.browseWordsAsync('a', 0, 2);
+  assert.deepEqual({ words, more }, eager.browseWords('a', 0, 2));
   for (const word of ['a-z0', 'az0', 'a-z0']) assert.deepEqual(await lazy.lookup(word), await eager.lookup(word));
 });

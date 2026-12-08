@@ -2,15 +2,168 @@
 import { element } from './render.js';
 import { preferencesCSS } from './preferences-appearance.js';
 import { validateSources } from './source-settings.js';
-import { onlineEngine } from './online-engine-catalog.js';
+import { onlineEngineName, onlineEngineDisclosure } from './online-engine-catalog.js';
 import { validateAiEndpoint, validateAiModel } from './ai-translate.js';
 import { createI18n, resolveUiLocale } from './i18n.js';
 
 const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
 const CONTROL_CHARS = /\p{Cc}/u;
+const VOCABULARY_PAGE_SIZE = 20;
+
+const safeBasename = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
+const tagNameOf = node => String(node?.localName || node?.tagName || '').replace(/^html:/i, '').toLowerCase();
+
+function findAncestorByTag(node, tag) {
+  for (let current = node?.parentNode; current; current = current.parentNode) {
+    if (tagNameOf(current) === tag) return current;
+  }
+  return null;
+}
+
+function findDescendantsByTag(root, tag) {
+  const matched = [];
+  const walk = parent => {
+    for (const child of parent?.children || []) {
+      if (tagNameOf(child) === tag) matched.push(child);
+      walk(child);
+    }
+  };
+  walk(root);
+  return matched;
+}
+
+function inferDictionaryFormat(path) {
+  const lower = String(path || '').toLowerCase();
+  if (lower.endsWith('.mdx')) return 'MDX';
+  if (lower.endsWith('.ifo')) return 'StarDict';
+  if (lower.endsWith('.dsl') || lower.endsWith('.dsl.dz')) return 'DSL';
+  return 'unknown';
+}
+
+export function sanitizeDiagnosticText(text) {
+  return String(text || '')
+    .replace(/[A-Za-z]:[\\/][^\s,;()[\]'"<>|]+/g, '[redacted-path]')
+    .replace(/\\\\[^\s\\]+\\[^\s,;()[\]'"<>|]+/g, '[redacted-path]')
+    .replace(/(^|[\s(:：=])\/(?:[^/\s,:：;()[\]'"<>|]+\/)+[^/\s,:：;()[\]'"<>|]*/g, '$1[redacted-path]');
+}
+
+function hasVolumeNumberIssue(archives) {
+  const numbers = [];
+  for (const item of archives || []) {
+    const match = /\.(\d+)\.mdd$/i.exec(item?.name || '');
+    if (match) numbers.push(Number(match[1]));
+  }
+  if (!numbers.length) return false;
+  for (let i = 1; i < numbers.length; i++) {
+    if (numbers[i] < numbers[i - 1]) return true;
+  }
+  const unique = [...new Set(numbers)].sort((a, b) => a - b);
+  const start = unique[0];
+  if (start > 1) return true;
+  for (let i = 1; i < unique.length; i++) {
+    if (unique[i] !== unique[i - 1] + 1) return true;
+  }
+  return false;
+}
+
+function normalizeResourceReport(raw) {
+  if (!raw || raw.hasDictionary === false || !raw.dictionary) {
+    return {
+      hasDictionary: false,
+      dictionary: null,
+      folders: [],
+      archives: [],
+      hintCodes: Array.isArray(raw?.hintCodes) && raw.hintCodes.length ? [...new Set(raw.hintCodes)] : ['no-dictionary'],
+      hints: Array.isArray(raw?.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : [],
+    };
+  }
+  const folders = (Array.isArray(raw.folders) ? raw.folders : []).map((item, index) => ({
+    kind: item?.kind === 'external' || item?.kind === 'companion' ? item.kind : 'dictionary',
+    label: item?.kind === 'companion' ? safeBasename(item?.label || '') : '',
+    order: Number.isInteger(item?.order) ? item.order : index + 1,
+    status: ['ok', 'missing', 'error', 'configured'].includes(item?.status) ? item.status : 'error',
+  }));
+  const archives = (Array.isArray(raw.archives) ? raw.archives : []).map((item, index) => ({
+    name: safeBasename(item?.name || ''),
+    origin: item?.origin === 'auto' ? 'auto' : 'manual',
+    order: Number.isInteger(item?.order) ? item.order : index + 1,
+    status: ['ok', 'missing', 'error', 'configured'].includes(item?.status) ? item.status : 'error',
+  }));
+  return {
+    hasDictionary: true,
+    dictionary: {
+      name: safeBasename(raw.dictionary.name || ''),
+      format: String(raw.dictionary.format || 'unknown'),
+      status: ['ok', 'missing', 'error', 'configured'].includes(raw.dictionary.status) ? raw.dictionary.status : 'error',
+    },
+    folders,
+    archives,
+    hintCodes: Array.isArray(raw.hintCodes) ? [...new Set(raw.hintCodes)] : [],
+    hints: Array.isArray(raw.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : [],
+  };
+}
+
+function folderDisplayLabel(folder, ui) {
+  if (folder.kind === 'external') return ui.t('settings-resource-folder-external');
+  if (folder.kind === 'companion') {
+    const base = ui.t('settings-resource-folder-companion');
+    return folder.label ? `${base} (${folder.label})` : base;
+  }
+  return ui.t('settings-resource-folder-dictionary');
+}
+
+function resourceStatusLabel(status, ui) {
+  return ui.t('settings-resource-status-' + (['ok', 'missing', 'error', 'configured'].includes(status) ? status : 'error'));
+}
+
+function resourceHintText(code, ui) {
+  const key = 'settings-resource-hint-' + code;
+  const text = ui.t(key);
+  return text === key ? '' : text;
+}
+
+export function formatResourceDiagnosticsSummary(report, ui) {
+  const normalized = normalizeResourceReport(report);
+  const { t } = ui, isEn = ui.locale === 'en-US';
+  const sep = isEn ? ': ' : '：';
+  const lines = [t('settings-resource-summary-title')];
+  if (!normalized.hasDictionary || !normalized.dictionary) {
+    lines.push(`${t('settings-resource-report-dictionary')}${sep}${t('settings-no-dictionary')}`);
+  } else {
+    const dict = normalized.dictionary;
+    lines.push(`${t('settings-resource-report-dictionary')}${sep}${dict.name} [${dict.format}] - ${resourceStatusLabel(dict.status, ui)}`);
+    lines.push(`${t('settings-resource-report-folders')}${sep}`);
+    if (normalized.folders.length) {
+      for (const folder of normalized.folders) {
+        lines.push(`  ${folder.order}. ${folderDisplayLabel(folder, ui)} - ${resourceStatusLabel(folder.status, ui)}`);
+      }
+    } else {
+      lines.push(`  - ${t('settings-resource-report-none')}`);
+    }
+    lines.push(`${t('settings-resource-report-archives')}${sep}`);
+    if (normalized.archives.length) {
+      for (const archive of normalized.archives) {
+        const origin = t(archive.origin === 'auto' ? 'settings-resource-origin-auto' : 'settings-resource-origin-manual');
+        const originTag = isEn ? ` (${origin})` : `（${origin}）`;
+        lines.push(`  ${archive.order}. ${archive.name}${originTag} - ${resourceStatusLabel(archive.status, ui)}`);
+      }
+    } else {
+      lines.push(`  - ${t('settings-resource-report-none')}`);
+    }
+  }
+  const notes = [
+    ...normalized.hintCodes.map(code => resourceHintText(code, ui)).filter(Boolean),
+    ...normalized.hints,
+  ];
+  if (notes.length) {
+    lines.push(`${t('settings-resource-report-hints')}${sep}`);
+    for (const note of notes) lines.push(`  - ${note}`);
+  }
+  return sanitizeDiagnosticText(lines.join('\n'));
+}
 
 function setLabelText(control, text) {
-  const label = control?.closest?.('label');
+  const label = control?.closest?.('label') || findAncestorByTag(control, 'label');
   if (!label?.childNodes) return;
   for (const node of [...label.childNodes]) {
     if (node.nodeType === 3 && node.nodeValue?.trim()) { node.nodeValue = text; return; }
@@ -18,14 +171,16 @@ function setLabelText(control, text) {
 }
 
 function setOptionTexts(select, entries) {
-  if (!select?.querySelectorAll) return;
+  if (!select) return;
+  const queried = select.querySelectorAll ? [...select.querySelectorAll('option')] : [];
+  const options = queried.length ? queried : findDescendantsByTag(select, 'option');
   for (const [value, text] of entries) {
-    const option = [...select.querySelectorAll('option')].find(item => item.value === value);
+    const option = options.find(item => item.value === value);
     if (option) option.textContent = text;
   }
 }
 
-export function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
+export function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, onInspectResources, onCopyText, dictionaries, onOrder, onFolders, onRemoveFolder, folders, onRefresh, sources, onSources, i18n, hostLocale }) {
   const doc = win.document, host = doc.getElementById('local-mdx-enhancements');
   if (!host) return () => {};
   const container = host.closest('.dictionary-settings') || host;
@@ -46,15 +201,35 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const localizers = [];
   const registerLocalizer = fn => { localizers.push(fn); fn(ui); };
   const status = element(doc, 'p'); status.setAttribute('role', 'status');
+  let statusResolver = null;
+  let statusLocale = ui.locale;
+  const clearStatus = () => {
+    statusResolver = null;
+    statusLocale = ui.locale;
+    status.className = '';
+    status.textContent = '';
+  };
+  const setStatus = (resolverOrText, { danger = false, active = resolveI18n() } = {}) => {
+    status.className = danger ? 'settings-danger' : '';
+    if (typeof resolverOrText === 'function') {
+      statusResolver = resolverOrText;
+      statusLocale = active.locale;
+      status.textContent = resolverOrText(active);
+      return;
+    }
+    statusResolver = null;
+    statusLocale = active.locale;
+    status.textContent = String(resolverOrText ?? '');
+  };
   const fields = new Map();
-  const button = (parent, label, action) => {
+  const button = (parent, label, action, onAfter) => {
     const node = element(doc, 'button', textOf(label)); node.type = 'button';
     if (typeof label === 'function') registerLocalizer(current => { node.textContent = label(current); });
     node.addEventListener('click', async () => {
-      const active = resolveI18n();
-      const disabled = node.disabled; node.disabled = true; status.className = ''; status.textContent = active.t('settings-working');
-      try { await action(); status.textContent = resolveI18n().t('settings-done'); refresh(); }
-      catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
+      const disabled = node.disabled; node.disabled = true;
+      setStatus(current => current.t('settings-working'));
+      try { await action(); setStatus(current => current.t('settings-done')); (onAfter || refresh)(); }
+      catch (error) { setStatus(error?.message || '', { danger: true }); }
       finally { node.disabled = disabled; }
     });
     parent.append(node); return node;
@@ -175,19 +350,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   endpointInput.placeholder = DEFAULT_OLLAMA_ENDPOINT;
   endpointInput.spellcheck = false;
   endpointInput.addEventListener('change', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = endpointInput.value.trim();
     if (!validateAiEndpoint(value)) {
       endpointInput.setAttribute('aria-invalid', 'true');
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Invalid AI endpoint URL. Use https:// or a local loopback address (http://localhost, http://127.0.0.1, or http://[::1]) without embedded credentials.'
-        : 'AI 接口地址无效：仅支持 https:// 或本机地址（http://localhost / http://127.0.0.1 / http://[::1]），且不能包含用户名或密码。';
+        : 'AI 接口地址无效：仅支持 https:// 或本机地址（http://localhost / http://127.0.0.1 / http://[::1]），且不能包含用户名或密码。', { danger: true, active });
       return;
     }
     endpointInput.removeAttribute?.('aria-invalid');
     endpointInput.value = value;
-    status.className = ''; status.textContent = '';
+    clearStatus();
     set('aiEndpoint', value);
     syncSecretState(active);
   });
@@ -198,19 +372,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   modelInput.placeholder = 'qwen2.5:7b / gpt-4o-mini / deepseek-chat';
   modelInput.maxLength = 128; modelInput.spellcheck = false;
   modelInput.addEventListener('change', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = modelInput.value.trim();
     if (!validateAiModel(value)) {
       modelInput.setAttribute('aria-invalid', 'true');
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Invalid AI model name. Use up to 128 characters without control characters.'
-        : 'AI 模型名称无效：最多 128 个字符，不能包含控制字符。';
+        : 'AI 模型名称无效：最多 128 个字符，不能包含控制字符。', { danger: true, active });
       return;
     }
     modelInput.removeAttribute?.('aria-invalid');
     modelInput.value = value;
-    status.className = ''; status.textContent = '';
+    clearStatus();
     set('aiModel', value);
   });
   field(current => current.t('settings-ai-model'), 'aiModel', modelInput, '', undefined, aiGrid);
@@ -218,15 +391,14 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const ollamaButton = localizedText('button', current => current.t('settings-ai-use-ollama'));
   ollamaButton.type = 'button'; ollamaButton.setAttribute('data-ai-preset', 'ollama');
   ollamaButton.addEventListener('click', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     endpointInput.value = DEFAULT_OLLAMA_ENDPOINT;
     endpointInput.removeAttribute?.('aria-invalid');
     set('aiEndpoint', DEFAULT_OLLAMA_ENDPOINT);
     syncSecretState(active);
-    status.className = '';
-    status.textContent = isEn
+    setStatus(current => current.locale === 'en-US'
       ? 'Filled the local Ollama endpoint URL. Enter a model name.'
-      : '已填入本地 Ollama 接口地址，请填写模型名称。';
+      : '已填入本地 Ollama 接口地址，请填写模型名称。', { active });
     modelInput.focus?.();
   });
   aiPresetActions.append(ollamaButton);
@@ -257,42 +429,38 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     keyStatus.textContent = active.t('settings-ai-key-status-' + state);
   };
   saveKeyButton.addEventListener('click', async () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = keyInput.value.trim();
     if (!value) {
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Enter an API key, or select Clear API key to remove the saved key.'
-        : '请输入 API 密钥，或点击“清除密钥”移除已保存密钥。';
+        : '请输入 API 密钥，或点击“清除密钥”移除已保存密钥。', { danger: true, active });
       return;
     }
     if (CONTROL_CHARS.test(value)) {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'The API key cannot contain control characters.' : 'API 密钥不能包含控制字符。';
+      setStatus(current => current.locale === 'en-US'
+        ? 'The API key cannot contain control characters.'
+        : 'API 密钥不能包含控制字符。', { danger: true, active });
       return;
     }
     try {
       await setSecret?.('aiApiKey', value);
       keyInput.value = '';
       syncSecretState(active);
-      status.className = '';
-      status.textContent = isEn ? 'API key saved locally.' : 'API 密钥已保存在本机。';
+      setStatus(current => current.locale === 'en-US' ? 'API key saved locally.' : 'API 密钥已保存在本机。', { active });
     } catch {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'Failed to save API key.' : '保存 API 密钥失败。';
+      setStatus(current => current.locale === 'en-US' ? 'Failed to save API key.' : '保存 API 密钥失败。', { danger: true, active });
     }
   });
   clearKeyButton.addEventListener('click', async () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     try {
       await setSecret?.('aiApiKey', '');
       keyInput.value = '';
       syncSecretState(active);
-      status.className = '';
-      status.textContent = isEn ? 'Cleared the locally saved API key.' : '已清除本机保存的 API 密钥。';
+      setStatus(current => current.locale === 'en-US' ? 'Cleared the locally saved API key.' : '已清除本机保存的 API 密钥。', { active });
     } catch {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'Failed to clear API key.' : '清除 API 密钥失败。';
+      setStatus(current => current.locale === 'en-US' ? 'Failed to clear API key.' : '清除 API 密钥失败。', { danger: true, active });
     }
   });
   keyControls.append(keyInput, saveKeyButton, clearKeyButton);
@@ -300,6 +468,147 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   aiSection.append(keyField, keyPrivacy);
   const resourcesSection = section(current => current.t('settings-resource-order'), true);
   const resources = element(doc, 'div'); resourcesSection.append(resources);
+  const resourceInspectActions = actionRow(resourcesSection);
+  const resourceReport = element(doc, 'div');
+  resourceReport.className = 'resource-inspect-report';
+  resourceReport.setAttribute('data-resource-report', '');
+  resourceReport.hidden = true;
+  let lastResourceReport = null, lastResourceKey = '';
+  const fallbackInspectResources = () => {
+    const path = get('path') || '';
+    if (!path) return { hasDictionary: false, dictionary: null, folders: [], archives: [], hintCodes: ['no-dictionary'] };
+    let options = {};
+    try { options = JSON.parse(get('resources') || '{}')[path] || {}; } catch {}
+    const folderRows = [];
+    if (options.folder) folderRows.push({ kind: 'external', order: 1, status: 'configured' });
+    folderRows.push({ kind: 'dictionary', order: folderRows.length + 1, status: 'configured' });
+    const archiveRows = (Array.isArray(options.extraArchives) ? options.extraArchives : []).map((item, index) => ({
+      name: safeBasename(item), origin: 'manual', order: index + 1, status: 'configured',
+    }));
+    const hintCodes = ['fallback-preview'];
+    if (hasVolumeNumberIssue(archiveRows)) hintCodes.push('volume-order');
+    return {
+      hasDictionary: true,
+      dictionary: { name: safeBasename(path), format: inferDictionaryFormat(path), status: 'configured' },
+      folders: folderRows,
+      archives: archiveRows,
+      hintCodes,
+    };
+  };
+  const renderResourceReport = (active = ui) => {
+    if (!lastResourceReport) {
+      resourceReport.hidden = true;
+      resourceReport.replaceChildren();
+      copySummaryButton.hidden = true;
+      return;
+    }
+    const { t } = active, isEn = active.locale === 'en-US';
+    const sep = isEn ? ': ' : '：';
+    resourceReport.hidden = false;
+    copySummaryButton.hidden = false;
+    resourceReport.replaceChildren();
+    const title = element(doc, 'p', t('settings-resource-summary-title'));
+    title.className = 'settings-count';
+    resourceReport.append(title);
+    if (!lastResourceReport.hasDictionary || !lastResourceReport.dictionary) {
+      empty(resourceReport, t('settings-resource-hint-no-dictionary'));
+    } else {
+      const dict = lastResourceReport.dictionary;
+      const dictRow = listRow(resourceReport, '');
+      dictRow.main.replaceChildren(
+        element(doc, 'strong', `${t('settings-resource-report-dictionary')}${sep}${dict.name}`),
+        element(doc, 'small', `[${dict.format}] · ${resourceStatusLabel(dict.status, active)}`),
+      );
+      if (dict.status === 'missing' || dict.status === 'error') dictRow.main.className = 'settings-row-main settings-danger';
+      const foldersHeader = element(doc, 'p', t('settings-resource-report-folders'));
+      foldersHeader.className = 'settings-count';
+      resourceReport.append(foldersHeader);
+      if (lastResourceReport.folders.length) {
+        for (const folder of lastResourceReport.folders) {
+          const itemRow = listRow(resourceReport, '');
+          itemRow.main.replaceChildren(
+            element(doc, 'strong', `${folder.order}. ${folderDisplayLabel(folder, active)}`),
+            element(doc, 'small', resourceStatusLabel(folder.status, active)),
+          );
+          if (folder.status === 'missing' || folder.status === 'error') itemRow.main.className = 'settings-row-main settings-danger';
+        }
+      } else {
+        empty(resourceReport, t('settings-resource-report-none'));
+      }
+      const archivesHeader = element(doc, 'p', t('settings-resource-report-archives'));
+      archivesHeader.className = 'settings-count';
+      resourceReport.append(archivesHeader);
+      if (lastResourceReport.archives.length) {
+        for (const archive of lastResourceReport.archives) {
+          const origin = t(archive.origin === 'auto' ? 'settings-resource-origin-auto' : 'settings-resource-origin-manual');
+          const itemRow = listRow(resourceReport, '');
+          itemRow.main.replaceChildren(
+            element(doc, 'strong', `${archive.order}. ${archive.name}`),
+            element(doc, 'small', `${origin} · ${resourceStatusLabel(archive.status, active)}`),
+          );
+          if (archive.status === 'missing' || archive.status === 'error') itemRow.main.className = 'settings-row-main settings-danger';
+        }
+      } else {
+        empty(resourceReport, t('settings-resource-report-none'));
+      }
+      const notes = [
+        ...lastResourceReport.hintCodes.map(code => resourceHintText(code, active)).filter(Boolean),
+        ...lastResourceReport.hints,
+      ];
+      if (notes.length) {
+        const hintsHeader = element(doc, 'p', t('settings-resource-report-hints'));
+        hintsHeader.className = 'settings-count';
+        resourceReport.append(hintsHeader);
+        for (const note of notes) {
+          const item = element(doc, 'p', note);
+          item.className = 'settings-help';
+          resourceReport.append(item);
+        }
+      }
+    }
+  };
+  const inspectButton = localizedText('button', current => current.t('settings-resource-inspect'));
+  inspectButton.type = 'button';
+  inspectButton.setAttribute('data-resource-inspect', '');
+  inspectButton.addEventListener('click', async () => {
+    const active = resolveI18n();
+    const disabled = inspectButton.disabled;
+    inspectButton.disabled = true;
+    setStatus(current => current.t('settings-working'), { active });
+    try {
+      const raw = typeof onInspectResources === 'function' ? await onInspectResources() : fallbackInspectResources();
+      lastResourceReport = normalizeResourceReport(raw);
+      renderResourceReport(resolveI18n());
+      setStatus(current => current.t('settings-done'));
+    } catch (error) {
+      setStatus(error?.message || '', { danger: true });
+    } finally {
+      inspectButton.disabled = disabled;
+    }
+  });
+  const copySummaryButton = localizedText('button', current => current.t('settings-resource-copy-summary'));
+  copySummaryButton.type = 'button';
+  copySummaryButton.setAttribute('data-resource-copy-summary', '');
+  copySummaryButton.hidden = true;
+  copySummaryButton.addEventListener('click', async () => {
+    if (!lastResourceReport) return;
+    const active = resolveI18n();
+    const summary = formatResourceDiagnosticsSummary(lastResourceReport, active);
+    try {
+      if (typeof onCopyText === 'function') await onCopyText(summary);
+      else if (typeof win?.navigator?.clipboard?.writeText === 'function') await win.navigator.clipboard.writeText(summary);
+      else {
+        setStatus(current => current.t('settings-resource-summary-copy-failed'), { danger: true, active });
+        return;
+      }
+      setStatus(current => current.t('settings-resource-summary-copied'), { active });
+    } catch (error) {
+      if (error?.message) setStatus(error.message, { danger: true, active });
+      else setStatus(current => current.t('settings-resource-summary-copy-failed'), { danger: true, active });
+    }
+  });
+  resourceInspectActions.append(inspectButton, copySummaryButton);
+  resourcesSection.append(resourceReport);
   const sourceSection = sources && onSources ? section(current => current.t('settings-sources')) : null;
   const sourceList = sourceSection ? element(doc, 'div') : null;
   if (sourceSection) {
@@ -330,13 +639,28 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   registerLocalizer(current => { paperSelect.setAttribute('aria-label', current.t('settings-vocabulary-filter')); });
   vocabularyFilters.append(searchInput, paperSelect);
   const records = element(doc, 'div'); vocabularySection.append(vocabularyFilters, records);
+  let offset = 0, searchQuery = '', selectedPaper = '', ankiContextKey = false;
+  const exportOptions = () => ({ search: searchQuery, title: selectedPaper, uniqueContextKey: ankiContextKey });
   const exports = actionRow(vocabularySection);
-  button(exports, current => current.t('settings-export-csv'), () => onExport('csv'));
-  button(exports, current => current.t('settings-export-anki'), () => onExport('anki'));
+  const exportCsvButton = button(exports, ui.t('settings-export-csv'), () => onExport('csv', exportOptions()), () => refreshVocabulary());
+  exportCsvButton.setAttribute('data-vocab-export', 'csv');
+  const exportAnkiButton = button(exports, ui.t('settings-export-anki'), () => onExport('anki', exportOptions()), () => refreshVocabulary());
+  exportAnkiButton.setAttribute('data-vocab-export', 'anki');
+  const ankiContextLabel = element(doc, 'label'); ankiContextLabel.className = 'settings-toggle';
+  const ankiContextCheckbox = element(doc, 'input');
+  ankiContextCheckbox.type = 'checkbox'; ankiContextCheckbox.setAttribute('type', 'checkbox');
+  ankiContextCheckbox.checked = false;
+  ankiContextCheckbox.setAttribute('data-vocab-anki-context-key', '');
+  ankiContextCheckbox.dataset.vocabAnkiContextKey = '';
+  ankiContextCheckbox.addEventListener('change', () => {
+    ankiContextKey = Boolean(ankiContextCheckbox.checked);
+    refreshVocabulary();
+  });
+  ankiContextLabel.append(ankiContextCheckbox, localizedText('span', current => current.t('settings-export-anki-context-key')));
   const exportHelp = localizedText('p', current => current.locale === 'en-US'
     ? 'When importing Anki TSV, choose Tab as separator and disable HTML interpretation.'
     : 'Anki TSV 导入时选择制表符分隔，并关闭 HTML 字段解释。', 'settings-help');
-  vocabularySection.append(exportHelp);
+  vocabularySection.append(ankiContextLabel, exportHelp);
   const migration = section(current => current.t('settings-backup'), true), backupActions = actionRow(migration);
   button(backupActions, current => current.t('settings-export-backup'), onBackup);
   button(backupActions, current => current.t('settings-import-backup'), onImport);
@@ -351,16 +675,50 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const applyStaticPreferences = current => {
     if (container === host || !container.querySelectorAll) return;
     const { t } = current;
-    const title = container.querySelector('h2');
+    const title = container.querySelector('h2') || findDescendantsByTag(container, 'h2')[0];
     if (title) title.textContent = t('settings-title');
+    const intro = container.querySelector('.settings-intro');
+    if (intro) intro.textContent = t('settings-intro');
+    const directChildren = container.children ? [...container.children] : [];
+    const hasClass = (node, name) => String(node?.className || '').split(/\s+/).includes(name);
+    const staticSections = directChildren.filter(node => tagNameOf(node) === 'section' && hasClass(node, 'settings-section'));
     const headingKeys = ['settings-lookup', 'settings-library', 'settings-query-display'];
-    const staticSections = [...container.querySelectorAll(':scope > section.settings-section')];
     staticSections.forEach((node, index) => {
-      const heading = node.querySelector('h3');
+      const heading = node.querySelector?.('h3') || findDescendantsByTag(node, 'h3')[0];
       if (heading && headingKeys[index]) heading.textContent = t(headingKeys[index]);
     });
-    const resourceSummary = container.querySelector(':scope > details.settings-section > summary');
+    if (staticSections[0]) {
+      const details = staticSections[0].querySelector?.('details.settings-help')
+        || findDescendantsByTag(staticSections[0], 'details').find(node => hasClass(node, 'settings-help'));
+      const summary = details?.querySelector?.('summary') || findDescendantsByTag(details, 'summary')[0];
+      if (summary) summary.textContent = t('settings-selection-help-summary');
+      const queried = details?.querySelectorAll ? [...details.querySelectorAll('p')] : [];
+      const paragraphs = queried.length ? queried : findDescendantsByTag(details, 'p');
+      ['settings-selection-help-1', 'settings-selection-help-2', 'settings-selection-help-3', 'settings-selection-help-4']
+        .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
+    }
+    if (staticSections[1]) {
+      const directHelp = (staticSections[1].children ? [...staticSections[1].children] : [])
+        .find(node => tagNameOf(node) === 'p' && hasClass(node, 'settings-help'));
+      if (directHelp) directHelp.textContent = t('settings-library-help');
+      const details = staticSections[1].querySelector?.('details.settings-help')
+        || findDescendantsByTag(staticSections[1], 'details').find(node => hasClass(node, 'settings-help'));
+      const summary = details?.querySelector?.('summary') || findDescendantsByTag(details, 'summary')[0];
+      if (summary) summary.textContent = t('settings-formats-help-summary');
+      const queried = details?.querySelectorAll ? [...details.querySelectorAll('p')] : [];
+      const paragraphs = queried.length ? queried : findDescendantsByTag(details, 'p');
+      ['settings-formats-help-1', 'settings-formats-help-2']
+        .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
+    }
+    const staticDetails = directChildren.find(node => tagNameOf(node) === 'details' && hasClass(node, 'settings-section'));
+    const resourceSummary = staticDetails?.querySelector?.('summary') || findDescendantsByTag(staticDetails, 'summary')[0];
     if (resourceSummary) resourceSummary.textContent = t('settings-resources');
+    if (staticDetails) {
+      const helpParagraphs = (staticDetails.children ? [...staticDetails.children] : [])
+        .filter(node => tagNameOf(node) === 'p' && hasClass(node, 'settings-help'));
+      if (helpParagraphs[0]) helpParagraphs[0].textContent = t('settings-resources-help-top');
+      if (helpParagraphs[1]) helpParagraphs[1].textContent = t('settings-resources-help-bottom');
+    }
     setLabelText(doc.getElementById('local-mdx-enabled'), t('settings-enabled'));
     setLabelText(doc.getElementById('local-mdx-click-enabled'), t('settings-click-enabled'));
     setLabelText(doc.getElementById('local-mdx-selection-enabled'), t('settings-selection-enabled'));
@@ -376,6 +734,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     if (chooseFileBtn) chooseFileBtn.textContent = t('settings-choose-file');
     const refreshBtn = doc.getElementById('local-mdx-refresh');
     if (refreshBtn) refreshBtn.textContent = t('settings-refresh-dictionaries');
+    const chooseMddBtn = doc.getElementById('local-mdx-choose-mdd');
+    if (chooseMddBtn) chooseMddBtn.textContent = t('settings-choose-mdd');
+    const chooseResFolderBtn = doc.getElementById('local-mdx-choose-resource-folder');
+    if (chooseResFolderBtn) chooseResFolderBtn.textContent = t('settings-choose-resource-folder');
+    const resetResBtn = doc.getElementById('local-mdx-reset-resources');
+    if (resetResBtn) resetResBtn.textContent = t('settings-reset-resources');
     setLabelText(doc.getElementById('local-mdx-word-forms'), t('settings-word-forms'));
     setLabelText(doc.getElementById('local-mdx-query-mode'), t('settings-query-mode'));
     setOptionTexts(doc.getElementById('local-mdx-query-mode'), [
@@ -415,12 +779,129 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     ];
     return values.some(value => typeof value === 'string' && value.toLowerCase().includes(needle));
   };
-  let signature = '', paperSignature = '', activeLocale = ui.locale, offset = 0, searchQuery = '', selectedPaper = '';
+  let settingsSignature = '', vocabSignature = '', paperSignature = '', activeLocale = ui.locale;
+  let lastTitlesRef = null, lastPaperLocale = '', lastPaperSelected = '';
+  const queryVocabulary = () => {
+    if (typeof vocabulary?.query === 'function') {
+      const result = vocabulary.query({ search: searchQuery, title: selectedPaper, offset, limit: VOCABULARY_PAGE_SIZE });
+      return {
+        mode: 'query',
+        revision: result.revision,
+        total: result.total,
+        filteredTotal: result.filteredTotal,
+        offset: result.offset,
+        limit: result.limit || VOCABULARY_PAGE_SIZE,
+        rows: result.rows,
+        titles: Array.isArray(result.titles) ? result.titles : [],
+      };
+    }
+    const allRows = vocabulary.list();
+    const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+    const titles = [], seenPapers = new Set();
+    for (const record of allRows) {
+      const title = recordPaper(record);
+      if (title && !seenPapers.has(title)) { seenPapers.add(title); titles.push(title); }
+    }
+    const filtered = filtering ? allRows.filter(record => matchesVocabulary(record, needle, selectedPaper)) : allRows;
+    const clampedOffset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / VOCABULARY_PAGE_SIZE) - 1) * VOCABULARY_PAGE_SIZE));
+    return {
+      mode: 'legacy',
+      allRows,
+      total: allRows.length,
+      filteredTotal: filtered.length,
+      offset: clampedOffset,
+      limit: VOCABULARY_PAGE_SIZE,
+      rows: filtered.slice(clampedOffset, clampedOffset + VOCABULARY_PAGE_SIZE),
+      titles,
+    };
+  };
+  const refreshVocabulary = (active = ui) => {
+    const { t } = active, isEn = active.locale === 'en-US';
+    let result;
+    try { result = queryVocabulary(); }
+    catch (error) {
+      setStatus(error?.message || '', { active });
+      result = {
+        mode: 'error',
+        revision: 'error:' + error.message,
+        total: 0,
+        filteredTotal: 0,
+        offset: 0,
+        limit: VOCABULARY_PAGE_SIZE,
+        rows: [],
+        titles: [],
+      };
+    }
+    const pageSize = result.limit || VOCABULARY_PAGE_SIZE;
+    offset = result.offset;
+    const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+    const sameTitlesRef = result.mode === 'query' && result.titles === lastTitlesRef;
+    if (!(sameTitlesRef && active.locale === lastPaperLocale && selectedPaper === lastPaperSelected)) {
+      const papers = !selectedPaper || result.titles.includes(selectedPaper)
+        ? result.titles
+        : [...result.titles, selectedPaper];
+      const nextPaperSignature = JSON.stringify([active.locale, papers]);
+      if (nextPaperSignature !== paperSignature) {
+        paperSignature = nextPaperSignature;
+        paperSelect.replaceChildren();
+        const allOption = element(doc, 'option', t('settings-vocabulary-all')); allOption.value = ''; paperSelect.append(allOption);
+        for (const title of papers) { const option = element(doc, 'option', title); option.value = title; paperSelect.append(option); }
+        paperSelect.value = selectedPaper;
+      } else if (doc.activeElement !== paperSelect) {
+        paperSelect.value = selectedPaper;
+      }
+      lastTitlesRef = result.mode === 'query' ? result.titles : null;
+      lastPaperLocale = active.locale;
+      lastPaperSelected = selectedPaper;
+    } else if (doc.activeElement !== paperSelect) {
+      paperSelect.value = selectedPaper;
+    }
+    const nextVocabSignature = result.mode === 'legacy'
+      ? JSON.stringify([active.locale, 'legacy', result.allRows, offset, needle, selectedPaper, ankiContextKey])
+      : JSON.stringify([active.locale, result.revision, offset, needle, selectedPaper, ankiContextKey]);
+    if (nextVocabSignature === vocabSignature) return;
+    vocabSignature = nextVocabSignature;
+    exportCsvButton.textContent = filtering
+      ? t('settings-export-csv-filtered', { count: result.filteredTotal })
+      : t('settings-export-csv');
+    exportAnkiButton.textContent = filtering
+      ? t('settings-export-anki-filtered', { count: result.filteredTotal })
+      : t('settings-export-anki');
+    records.replaceChildren();
+    const countText = isEn
+      ? (filtering
+        ? (result.filteredTotal > pageSize
+          ? `${result.filteredTotal} matched of ${result.total} · showing ${offset + 1}-${Math.min(offset + pageSize, result.filteredTotal)}`
+          : `${result.filteredTotal} matched of ${result.total}`)
+        : `${result.total} total · showing ${result.total ? offset + 1 : 0}-${Math.min(offset + pageSize, result.total)}`)
+      : (filtering
+        ? (result.filteredTotal > pageSize
+          ? `匹配 ${result.filteredTotal} / 共 ${result.total} 条；显示 ${offset + 1}-${Math.min(offset + pageSize, result.filteredTotal)} 条`
+          : `匹配 ${result.filteredTotal} / 共 ${result.total} 条`)
+        : `共 ${result.total} 条；显示 ${result.total ? offset + 1 : 0}-${Math.min(offset + pageSize, result.total)} 条`);
+    const count = element(doc, 'p', countText); count.className = 'settings-count'; records.append(count);
+    if (!result.total) empty(records, isEn ? 'No saved words yet. Click Save word after a lookup to keep the word and context.' : '还没有生词。查到释义后点击“收藏”，即可保留单词和文献上下文。');
+    else if (!result.filteredTotal) empty(records, isEn ? 'No matching vocabulary entries. Adjust the search or publication filter.' : '没有匹配的生词记录。可修改搜索词或切换文献筛选。');
+    for (const record of result.rows) {
+      const { row, main, actions } = listRow(records, ''); main.replaceChildren(element(doc, 'strong', record.word));
+      main.append(element(doc, 'small', (record.context?.title || (isEn ? 'Manual lookup' : '手动查询')) + (record.context?.pageIndex == null ? '' : (isEn ? ` · Page ${record.context.pageIndex + 1}` : ` · 第 ${record.context.pageIndex + 1} 页`))));
+      row.title = record.definition + '\n' + (record.context?.sentence || '');
+      if (record.context?.sourceURL?.startsWith('zotero://open-pdf/')) { const link = element(doc, 'a', isEn ? 'Source' : '原文'); link.href = record.context.sourceURL; actions.append(link); }
+      button(actions, isEn ? 'Delete' : '删除记录', () => vocabulary.remove(record.id), () => refreshVocabulary()).className = 'settings-danger';
+    }
+    if (result.filteredTotal > pageSize) {
+      const pagination = actionRow(records);
+      const previous = button(pagination, isEn ? 'Previous' : '上一页', () => { offset = Math.max(0, offset - pageSize); }, () => refreshVocabulary());
+      previous.disabled = offset === 0;
+      const nextPage = button(pagination, isEn ? 'Next' : '下一页', () => { offset += pageSize; }, () => refreshVocabulary());
+      nextPage.disabled = offset + pageSize >= result.filteredTotal;
+    }
+  };
   const onFilterChange = () => {
     const nextQuery = searchInput.value || '';
     const nextPaper = paperSelect.value || '';
     if (nextQuery === searchQuery && nextPaper === selectedPaper) return;
-    searchQuery = nextQuery; selectedPaper = nextPaper; offset = 0; refresh();
+    searchQuery = nextQuery; selectedPaper = nextPaper; offset = 0; refreshVocabulary();
   };
   searchInput.addEventListener('input', onFilterChange);
   searchInput.addEventListener('search', onFilterChange);
@@ -433,113 +914,86 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       activeLocale = ui.locale;
       for (const apply of localizers) apply(ui);
       applyStaticPreferences(ui);
+      if (lastResourceReport) renderResourceReport(ui);
+      if (statusResolver) {
+        statusLocale = ui.locale;
+        status.textContent = statusResolver(ui);
+      } else if (status.textContent && statusLocale !== ui.locale) {
+        clearStatus();
+      }
     }
     for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
     syncSecretState(ui);
     const dicts = dictionaryList ? dictionaries() : [], directories = folders(), config = get('resources') || '{}';
+    const currentPath = get('path') || '';
+    const nextResourceKey = JSON.stringify([currentPath, config]);
+    if (lastResourceKey && nextResourceKey !== lastResourceKey && lastResourceReport) {
+      lastResourceReport = null;
+      renderResourceReport(ui);
+    }
+    lastResourceKey = nextResourceKey;
     let sourceRows = [];
-    if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
-    let rows;
-    try { rows = vocabulary.list(); } catch (error) { status.textContent = error.message; rows = []; }
-    const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
-    const papers = [], seenPapers = new Set();
-    for (const record of rows) {
-      const title = recordPaper(record);
-      if (title && !seenPapers.has(title)) { seenPapers.add(title); papers.push(title); }
-    }
-    if (selectedPaper && !seenPapers.has(selectedPaper)) papers.push(selectedPaper);
-    const nextPaperSignature = JSON.stringify([ui.locale, papers]);
-    if (nextPaperSignature !== paperSignature) {
-      paperSignature = nextPaperSignature;
-      paperSelect.replaceChildren();
-      const allOption = element(doc, 'option', t('settings-vocabulary-all')); allOption.value = ''; paperSelect.append(allOption);
-      for (const title of papers) { const option = element(doc, 'option', title); option.value = title; paperSelect.append(option); }
-      paperSelect.value = selectedPaper;
-    } else if (doc.activeElement !== paperSelect) {
-      paperSelect.value = selectedPaper;
-    }
-    const filtered = filtering ? rows.filter(record => matchesVocabulary(record, needle, selectedPaper)) : rows;
-    offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / 20) - 1) * 20));
-    const next = JSON.stringify([ui.locale, dicts, directories, config, get('path'), sourceRows, rows, offset, needle, selectedPaper]);
-    if (next === signature) return; signature = next;
-    resources.replaceChildren();
-    let options = {}; try { options = JSON.parse(config)[get('path')] || {}; } catch { status.textContent = isEn ? 'Invalid resource settings format.' : '资源设置格式错误。'; }
-    const archives = options.extraArchives || [];
-    for (const [index, path] of archives.entries()) {
-      const name = path.split(/[\\/]/).pop(), { actions, main } = listRow(resources, name); main.title = path;
-      ordering(actions, name, index, archives.length, onResourceOrder, ui);
-      button(actions, isEn ? 'Remove' : '移除', () => onResourceOrder(index, 0));
-    }
-    if (!archives.length) empty(resources, isEn ? 'No manual MDD files added. Auto-linked volumes are ordered by number.' : '未手动添加 MDD。自动关联的分卷按编号排序。');
-    if (sourceList) {
-      sourceList.replaceChildren();
-      sourceRows.forEach((source, index) => {
-        const name = source.name;
-        const { main, actions } = listRow(sourceList, '');
-        if (source.kind === 'local') main.title = source.path;
-        const label = element(doc, 'label'); label.className = 'settings-toggle';
-        const checkbox = element(doc, 'input'); checkbox.type = 'checkbox'; checkbox.checked = source.enabled; checkbox.dataset.sourceId = source.id;
-        label.append(checkbox, element(doc, 'span', t('settings-source-enable', { name })));
-        if (source.kind === 'online') {
-          const disclosure = element(doc, 'small', onlineEngine(source.engineId)?.disclosure || (isEn ? 'When enabled, query text is sent to this online translation service.' : '开启后，查询文本会发送给此在线翻译服务。'));
-          disclosure.className = 'settings-help'; disclosure.id = 'local-mdx-' + source.engineId + '-disclosure';
-          checkbox.setAttribute('aria-describedby', disclosure.id); label.append(disclosure);
-        }
-        main.replaceChildren(label);
-        checkbox.addEventListener('change', async () => {
-          checkbox.disabled = true;
-          try {
-            const next = validateSources(sources()).map(item => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
-            await onSources(next); status.className = ''; status.textContent = resolveI18n().locale === 'en-US' ? 'Query sources updated.' : '查询来源已更新。'; refresh();
-          } catch (error) { checkbox.checked = source.enabled; status.className = 'settings-danger'; status.textContent = error.message; }
-          finally { checkbox.disabled = false; }
+    if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { setStatus(error?.message || '', { danger: true, active: ui }); }
+    const nextSettings = JSON.stringify([ui.locale, dicts, directories, config, currentPath, sourceRows]);
+    if (nextSettings !== settingsSignature) {
+      settingsSignature = nextSettings;
+      resources.replaceChildren();
+      let options = {}; try { options = JSON.parse(config)[currentPath] || {}; } catch { setStatus(current => current.locale === 'en-US' ? 'Invalid resource settings format.' : '资源设置格式错误。', { active: ui }); }
+      const archives = options.extraArchives || [];
+      for (const [index, path] of archives.entries()) {
+        const name = safeBasename(path), { actions, main } = listRow(resources, name); main.title = path;
+        ordering(actions, name, index, archives.length, onResourceOrder, ui);
+        button(actions, isEn ? 'Remove' : '移除', () => onResourceOrder(index, 0));
+      }
+      if (!archives.length) empty(resources, isEn ? 'No manual MDD files added. Auto-linked volumes are ordered by number.' : '未手动添加 MDD。自动关联的分卷按编号排序。');
+      if (sourceList) {
+        sourceList.replaceChildren();
+        sourceRows.forEach((source, index) => {
+          const name = source.kind === 'online'
+            ? (onlineEngineName(source.engineId, ui) || source.name)
+            : source.name;
+          const { main, actions } = listRow(sourceList, '');
+          if (source.kind === 'local') main.title = source.path;
+          const label = element(doc, 'label'); label.className = 'settings-toggle';
+          const checkbox = element(doc, 'input'); checkbox.type = 'checkbox'; checkbox.checked = source.enabled; checkbox.dataset.sourceId = source.id;
+          label.append(checkbox, element(doc, 'span', t('settings-source-enable', { name })));
+          if (source.kind === 'online') {
+            const disclosure = element(doc, 'small', onlineEngineDisclosure(source.engineId, ui) || (isEn ? 'When enabled, query text is sent to this online translation service.' : '开启后，查询文本会发送给此在线翻译服务。'));
+            disclosure.className = 'settings-help'; disclosure.id = 'local-mdx-' + source.engineId + '-disclosure';
+            checkbox.setAttribute('aria-describedby', disclosure.id); label.append(disclosure);
+          }
+          main.replaceChildren(label);
+          checkbox.addEventListener('change', async () => {
+            checkbox.disabled = true;
+            try {
+              const next = validateSources(sources()).map(item => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
+              await onSources(next);
+              setStatus(current => current.locale === 'en-US' ? 'Query sources updated.' : '查询来源已更新。');
+              refresh();
+            } catch (error) { checkbox.checked = source.enabled; setStatus(error?.message || '', { danger: true }); }
+            finally { checkbox.disabled = false; }
+          });
+          ordering(actions, name, index, sourceRows.length, async (_index, delta) => {
+            const next = validateSources(sources()), current = next.findIndex(item => item.id === source.id), target = current + delta;
+            if (current < 0 || target < 0 || target >= next.length) return;
+            [next[current], next[target]] = [next[target], next[current]]; await onSources(next);
+          }, ui);
         });
-        ordering(actions, name, index, sourceRows.length, async (_index, delta) => {
-          const next = validateSources(sources()), current = next.findIndex(item => item.id === source.id), target = current + delta;
-          if (current < 0 || target < 0 || target >= next.length) return;
-          [next[current], next[target]] = [next[target], next[current]]; await onSources(next);
-        }, ui);
-      });
-      if (!sourceRows.length) empty(sourceList, isEn ? 'No query sources available yet. Refresh the dictionary list.' : '还没有可用查询来源。请刷新词典列表。');
+        if (!sourceRows.length) empty(sourceList, isEn ? 'No query sources available yet. Refresh the dictionary list.' : '还没有可用查询来源。请刷新词典列表。');
+      }
+      if (dictionaryList) {
+        dictionaryList.replaceChildren();
+        dicts.forEach((dictionary, index) => {
+          const { main, actions } = listRow(dictionaryList, dictionary.name); main.title = dictionary.path;
+          ordering(actions, dictionary.name, index, dicts.length, onOrder, ui);
+        });
+        if (!dicts.length) empty(dictionaryList, isEn ? 'No dictionaries yet. Choose a dictionary file or folder first.' : '还没有词典。请先选择词典文件或文件夹。');
+      }
+      folderList.replaceChildren();
+      directories.forEach(path => { const { actions } = listRow(folderList, path); button(actions, isEn ? 'Remove from list' : '从列表移除', () => onRemoveFolder(path)); });
+      if (!directories.length) empty(folderList, isEn ? 'No dictionary folders yet. Add a folder to refresh all dictionaries together.' : '还没有词典目录。添加目录后可统一刷新词典列表。');
     }
-    if (dictionaryList) {
-      dictionaryList.replaceChildren();
-      dicts.forEach((dictionary, index) => {
-        const { main, actions } = listRow(dictionaryList, dictionary.name); main.title = dictionary.path;
-        ordering(actions, dictionary.name, index, dicts.length, onOrder, ui);
-      });
-      if (!dicts.length) empty(dictionaryList, isEn ? 'No dictionaries yet. Choose a dictionary file or folder first.' : '还没有词典。请先选择词典文件或文件夹。');
-    }
-    folderList.replaceChildren();
-    directories.forEach(path => { const { actions } = listRow(folderList, path); button(actions, isEn ? 'Remove from list' : '从列表移除', () => onRemoveFolder(path)); });
-    if (!directories.length) empty(folderList, isEn ? 'No dictionary folders yet. Add a folder to refresh all dictionaries together.' : '还没有词典目录。添加目录后可统一刷新词典列表。');
-    records.replaceChildren();
-    const countText = isEn
-      ? (filtering
-        ? (filtered.length > 20
-          ? `${filtered.length} matched of ${rows.length} · showing ${offset + 1}-${Math.min(offset + 20, filtered.length)}`
-          : `${filtered.length} matched of ${rows.length}`)
-        : `${rows.length} total · showing ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)}`)
-      : (filtering
-        ? (filtered.length > 20
-          ? `匹配 ${filtered.length} / 共 ${rows.length} 条；显示 ${offset + 1}-${Math.min(offset + 20, filtered.length)} 条`
-          : `匹配 ${filtered.length} / 共 ${rows.length} 条`)
-        : `共 ${rows.length} 条；显示 ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} 条`);
-    const count = element(doc, 'p', countText); count.className = 'settings-count'; records.append(count);
-    if (!rows.length) empty(records, isEn ? 'No saved words yet. Click Save word after a lookup to keep the word and context.' : '还没有生词。查到释义后点击“收藏”，即可保留单词和文献上下文。');
-    else if (!filtered.length) empty(records, isEn ? 'No matching vocabulary entries. Adjust the search or publication filter.' : '没有匹配的生词记录。可修改搜索词或切换文献筛选。');
-    for (const record of filtered.slice(offset, offset + 20)) {
-      const { row, main, actions } = listRow(records, ''); main.replaceChildren(element(doc, 'strong', record.word));
-      main.append(element(doc, 'small', (record.context?.title || (isEn ? 'Manual lookup' : '手动查询')) + (record.context?.pageIndex == null ? '' : (isEn ? ` · Page ${record.context.pageIndex + 1}` : ` · 第 ${record.context.pageIndex + 1} 页`))));
-      row.title = record.definition + '\n' + (record.context?.sentence || '');
-      if (record.context?.sourceURL?.startsWith('zotero://open-pdf/')) { const link = element(doc, 'a', isEn ? 'Source' : '原文'); link.href = record.context.sourceURL; actions.append(link); }
-      button(actions, isEn ? 'Delete' : '删除记录', () => vocabulary.remove(record.id)).className = 'settings-danger';
-    }
-    if (filtered.length > 20) {
-      const pagination = actionRow(records);
-      const previous = button(pagination, isEn ? 'Previous' : '上一页', () => { offset -= 20; signature = ''; }); previous.disabled = offset === 0;
-      const nextPage = button(pagination, isEn ? 'Next' : '下一页', () => { offset += 20; signature = ''; }); nextPage.disabled = offset + 20 >= filtered.length;
-    }
+    refreshVocabulary(ui);
   };
   refresh(); return refresh;
 }

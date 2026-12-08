@@ -12,7 +12,13 @@ const STATUS_KEYS = {
   error: 'source-error',
   cooldown: 'source-cooldown',
   cancelled: 'source-cancelled',
+  skipped: 'source-skipped',
 };
+const COMPLETED_STATUSES = new Set(['ready', 'empty', 'error', 'cooldown']);
+
+export function isCompletedSourceStatus(status) {
+  return COMPLETED_STATUSES.has(status);
+}
 
 export function shouldShowQueryDiagnostics(group) {
   return !!group && ['empty', 'error', 'cooldown'].includes(group.status);

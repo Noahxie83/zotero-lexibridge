@@ -12,7 +12,9 @@ export function parseVocabularyPayload(text) {
 }
 
 function checkPayloadSize(text) {
-  if (text.length > VOCABULARY_MAX_BYTES || new TextEncoder().encode(text).length > VOCABULARY_MAX_BYTES) {
+  // Each UTF-16 code unit can account for at most three bytes in UTF-8.
+  if (text.length > VOCABULARY_MAX_BYTES
+      || (text.length * 3 > VOCABULARY_MAX_BYTES && new TextEncoder().encode(text).length > VOCABULARY_MAX_BYTES)) {
     throw new Error('生词记录超过 16 MiB，请先导出或删除部分记录。');
   }
 }
@@ -36,8 +38,9 @@ export class FileVocabularyStore extends VocabularyStore {
     this.io = IOUtils;
     this.legacyRead = legacyRead;
     this.legacyClear = legacyClear;
-    this._writeQueue = Promise.resolve();
   }
+
+  get revision() { return this._revision; }
 
   init() {
     return this._initPromise ??= this._load().catch(error => {
@@ -53,13 +56,13 @@ export class FileVocabularyStore extends VocabularyStore {
     const legacy = this.legacyRead();
     const oldRows = this._parseLegacy(legacy);
     if (!oldRows.length) {
-      this._rows = rows;
+      this._replaceRows(rows);
       return;
     }
     const merged = mergeVocabularyRows(rows, oldRows);
     await this._enqueue(this._encode(merged));
     await this._clearLegacy(legacy);
-    this._rows = merged;
+    this._replaceRows(merged);
   }
 
   _parseLegacy(legacy) {
@@ -95,10 +98,12 @@ export class FileVocabularyStore extends VocabularyStore {
     if (!this._rows) throw new Error('生词本尚未就绪。');
   }
 
-  list() {
+  _getRows() {
     this._requireReady();
-    return JSON.parse(JSON.stringify(this._rows));
+    return this._rows;
   }
+
+  list() { return JSON.parse(JSON.stringify(this._getRows())); }
 
   _encode(rows) {
     validateRows(rows);
@@ -107,10 +112,10 @@ export class FileVocabularyStore extends VocabularyStore {
     return text;
   }
 
-  save(rows) {
+  _saveRows(rows, { owned = false } = {}) {
     this._requireReady();
     const text = this._encode(rows);
-    this._rows = JSON.parse(text);
+    this._replaceRows(owned ? rows : JSON.parse(text));
     return this._enqueue(text);
   }
 
@@ -123,20 +128,39 @@ export class FileVocabularyStore extends VocabularyStore {
   }
 
   _enqueue(text) {
-    const write = async () => {
-      await this.io.makeDirectory(this.dir, { ignoreExisting: true });
-      await this.io.writeUTF8(this.filePath, text, { tmpPath: this.filePath + '.tmp' });
-    };
-    const pending = this._writeQueue.then(write, write);
-    // Existing synchronous add() callers receive the record. flush() reports
-    // a disk error, and every later mutation writes a complete new snapshot.
-    pending.catch(() => {});
-    this._writeQueue = pending;
-    return pending;
+    if (this._pendingWrite) {
+      // The pending callers share the outcome of the newest snapshot in this batch.
+      this._pendingWrite.text = text;
+      return this._latestWrite;
+    }
+    let resolve, reject;
+    const completion = new Promise((accept, fail) => { resolve = accept; reject = fail; });
+    // Synchronous add() callers receive the record and observe disk errors through flush().
+    completion.catch(() => {});
+    this._latestWrite = completion;
+    this._pendingWrite = { text, resolve, reject };
+    if (!this._writing) void this._drainWrites();
+    return completion;
+  }
+
+  async _drainWrites() {
+    this._writing = true;
+    while (this._pendingWrite) {
+      const { text, resolve, reject } = this._pendingWrite;
+      this._pendingWrite = undefined;
+      try {
+        await this.io.makeDirectory(this.dir, { ignoreExisting: true });
+        await this.io.writeUTF8(this.filePath, text, { tmpPath: this.filePath + '.tmp' });
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    }
+    this._writing = false;
   }
 
   async flush() {
-    await this.ready();
-    return this._writeQueue;
+    // Capture the current write before yielding so a later save cannot mask its error.
+    return this._rows ? this._latestWrite : this.ready();
   }
 }

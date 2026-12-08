@@ -90,7 +90,7 @@ export function orderQuerySources(query, sources, { mode = 'single', smartRoutin
 }
 
 export async function querySources(query, sources, { load, mode = 'single', forms = true, smartRouting = true,
-  targetLanguage = 'zh-CN', context, scope = createQueryScope(), onUpdate, translate } = {}) {
+  targetLanguage = 'zh-CN', context, scope = createQueryScope(), onUpdate, translate, yieldControl } = {}) {
   const selected = orderQuerySources(query, sources, { mode, smartRouting });
   const groups = selected.map(source => ({ queryId: scope.id, sourceId: source.id, source: { ...source }, kind: source.kind,
     capabilities: source.kind === 'local' ? LOCAL_CAPABILITIES : ONLINE_CAPABILITIES,
@@ -120,7 +120,7 @@ export async function querySources(query, sources, { load, mode = 'single', form
         lease = await load(source.path);
         if (scope.cancelled()) return;
         const dictionary = lease?.dictionary || lease;
-        const found = await lookupWithForms(dictionary, query, { forms, cancelled: scope.cancelled });
+        const found = await lookupWithForms(dictionary, query, { forms, cancelled: scope.cancelled, yieldControl });
         if (scope.cancelled()) return;
         group.results = found.results.map(result => ({ ...result, type: 'local', sourceId: source.id, dictionaryPath: source.path, dictionaryName: source.name }));
         group.attempts = found.attempts;

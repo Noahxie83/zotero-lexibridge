@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { defaultOnlineSource, ONLINE_ENGINE_IDS } from '../src/online-engine-catalog.js';
+import { defaultOnlineSource, ONLINE_ENGINE_IDS, onlineEngineName } from '../src/online-engine-catalog.js';
 import { createCard, renderDefinition, element } from '../src/render.js';
 import { queryControls, sourceShortName } from '../src/query-controls.js';
 import { queryFromText } from '../src/selection-query.js';
@@ -72,12 +72,27 @@ let current, pinned = false, history = ['research'], cursor = 0, refreshSettings
 const activeI18n = () => createI18n(resolveUiLocale(preferences.get('uiLanguage')));
 const notice = text => { document.getElementById('preview-notice').textContent = text; };
 
+function syncPreviewStatus() {
+  const isEn = activeI18n().locale === 'en-US';
+  const currentPath = preferences.get('path') || '/dictionaries/English.mdx';
+  const entriesStatus = [
+    ['local-mdx-folder', isEn ? 'Dictionary folder: /dictionaries' : '词典目录：/dictionaries'],
+    ['local-mdx-path', (isEn ? 'Current file: ' : '当前文件：') + currentPath],
+    ['local-mdx-status', isEn ? `Found ${dictionaries.length} sample dictionaries.` : `已找到 ${dictionaries.length} 部示例词典。`],
+  ];
+  for (const [id, text] of entriesStatus) {
+    const node = document.getElementById(id);
+    if (node) node.textContent = text;
+  }
+}
+
 function syncPreviewLanguage() {
   const ui = activeI18n();
   document.documentElement.lang = ui.locale;
   if (previewLangSelect && previewLangSelect.value !== preferences.get('uiLanguage')) {
     previewLangSelect.value = preferences.get('uiLanguage') || 'auto';
   }
+  syncPreviewStatus();
 }
 
 function show(word = history[cursor], add = false) {
@@ -186,7 +201,7 @@ function show(word = history[cursor], add = false) {
     card.body.replaceChildren();
     const sections = enabledSources.map((source, index) => {
       const section = element(document, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
-      const heading = element(document, 'h3', source.name);
+      const heading = element(document, 'h3', source.kind === 'online' ? (onlineEngineName(source.engineId, ui) || source.name) : source.name);
       const status = element(document, 'p', t('source-ready')); status.className = 'source-status';
       const content = element(document, 'div');
       if (source.engineId === 'ai') {
@@ -228,6 +243,7 @@ function show(word = history[cursor], add = false) {
     renderSelectionTools(document, card.selectionTools, {
       color: '#ffd400',
       setColor() {},
+      i18n: ui,
       attachComment: lastAttachComment,
       setAttachComment: value => {
         lastAttachComment = Boolean(value);
@@ -238,7 +254,9 @@ function show(word = history[cursor], add = false) {
         lastAttachComment = Boolean(options?.attachComment);
       },
       onStatus: text => {
-        card.footer.textContent = text + (lastAttachComment ? '（含释义评论，预览）' : '（预览）');
+        card.footer.textContent = text + (isEn
+          ? (lastAttachComment ? ' (with definition comment, preview)' : ' (preview)')
+          : (lastAttachComment ? '（含释义评论，预览）' : '（预览）'));
       },
     });
   }
@@ -286,11 +304,22 @@ refreshSettings = mountEnhancements(window, {
   sources: () => previewSources, onSources: next => { previewSources = next; refreshSettings(); show(); },
   dictionaries: () => dictionaries.slice(), folders: () => folders.slice(),
   onFolders: () => { if (!folders.includes('/additional-dictionaries')) folders.push('/additional-dictionaries'); },
-  onRemoveFolder: path => { folders.splice(folders.indexOf(path), 1); }, onRefresh: () => notice('预览目录列表已刷新。'),
+  onRemoveFolder: path => { folders.splice(folders.indexOf(path), 1); },
+  onRefresh: () => notice(activeI18n().locale === 'en-US' ? 'Preview folder list refreshed.' : '预览目录列表已刷新。'),
   onOrder: (index, delta) => { const target = index + delta; if (target >= 0 && target < dictionaries.length) [dictionaries[index], dictionaries[target]] = [dictionaries[target], dictionaries[index]]; },
-  onResourceOrder: () => {}, onExport: format => notice(`预览包含 ${records.length} 条记录；实际插件可导出 ${format === 'csv' ? 'CSV' : 'Anki TSV'}。`),
-  onBackup: () => notice('实际插件会保存设置与生词备份（绝不包含 API 密钥）。此预览不访问本机词典文件。'),
-  onImport: () => notice('实际插件可选择备份文件。此预览不访问本机词典文件。')
+  onResourceOrder: () => {},
+  onExport: format => {
+    const label = format === 'csv' ? 'CSV' : 'Anki TSV';
+    notice(activeI18n().locale === 'en-US'
+      ? `Preview has ${records.length} records; the extension exports ${label}.`
+      : `预览包含 ${records.length} 条记录；实际插件可导出 ${label}。`);
+  },
+  onBackup: () => notice(activeI18n().locale === 'en-US'
+    ? 'The extension saves settings and vocabulary backups (API keys are never included). This preview does not access local files.'
+    : '实际插件会保存设置与生词备份（绝不包含 API 密钥）。此预览不访问本机词典文件。'),
+  onImport: () => notice(activeI18n().locale === 'en-US'
+    ? 'The extension opens a file picker to import a backup. This preview does not access local files.'
+    : '实际插件可选择备份文件。此预览不访问本机词典文件。')
 });
 
 const controlsBar = document.querySelector('.preview-controls');
@@ -311,14 +340,18 @@ function setTheme(theme) {
   preferences.set('theme', theme); document.documentElement.dataset.theme = theme;
   document.getElementById('preview-theme').value = theme; refreshSettings(); show();
 }
-for (const [id, text] of [['local-mdx-folder', '词典目录：/dictionaries'], ['local-mdx-path', '当前文件：/dictionaries/English.mdx'], ['local-mdx-status', '已找到 3 部示例词典。']]) document.getElementById(id).textContent = text;
+syncPreviewStatus();
 document.getElementById('local-mdx-enabled').checked = true;
 document.getElementById('local-mdx-click-enabled').checked = true;
 document.getElementById('local-mdx-selection-enabled').checked = true;
 for (const dictionary of dictionaries) { const option = element(document, 'option', dictionary.name); option.value = dictionary.path; document.getElementById('local-mdx-select').append(option); }
-document.getElementById('local-mdx-select').onchange = event => { preferences.set('path', event.target.value); refreshSettings(); show(); };
+document.getElementById('local-mdx-select').onchange = event => { preferences.set('path', event.target.value); syncPreviewStatus(); refreshSettings(); show(); };
 document.getElementById('settings-preview').addEventListener('click', event => {
-  if (event.target.id?.startsWith('local-mdx-') && event.target.tagName === 'BUTTON') notice('此按钮在 Zotero 中打开本地文件选择窗口。');
+  if (event.target.id?.startsWith('local-mdx-') && event.target.tagName === 'BUTTON') {
+    notice(activeI18n().locale === 'en-US'
+      ? 'This button opens a local file picker inside Zotero.'
+      : '此按钮在 Zotero 中打开本地文件选择窗口。');
+  }
 });
 document.getElementById('preview-view').onchange = event => {
   const settings = event.target.value === 'settings';

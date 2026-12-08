@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Noahxie83/zotero-lexibridge/releases/latest"><img alt="最新版本" src="https://img.shields.io/badge/release-v1.5.0-246a96?style=flat-square"></a>
+  <a href="https://github.com/Noahxie83/zotero-lexibridge/releases/latest"><img alt="最新版本" src="https://img.shields.io/badge/release-v1.6.0-246a96?style=flat-square"></a>
   <a href="https://zoteroplugins.org/p/zotero-lexibridge"><img alt="Zotero Plugins Atlas 评级 A（推荐）" src="https://zoteroplugins.org/badge/zotero-lexibridge.svg"></a>
   <a href="https://github.com/Noahxie83/zotero-lexibridge/releases"><img alt="GitHub 发布文件累计下载次数（含更新）" src="https://img.shields.io/github/downloads/Noahxie83/zotero-lexibridge/total?style=flat-square&color=246a96&label=downloads"></a>
   <a href="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml"><img alt="构建状态" src="https://github.com/Noahxie83/zotero-lexibridge/actions/workflows/build.yml/badge.svg"></a>
@@ -30,20 +30,21 @@
 </p>
 
 <p align="center">
-  <a href="#150-核心亮点">1.5.0 亮点</a> ·
+  <a href="#160-核心亮点">1.6.0 亮点</a> ·
   <a href="#实际操作演示">交互演示</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#查询方式与在线翻译">翻译与 AI</a> ·
   <a href="#本地能力与词典格式">本地词典</a> ·
   <a href="#常见问题">常见问题</a> ·
-  <a href="RELEASE_NOTES.md">发布说明</a>
+  <a href="RELEASE_NOTES.md">发布说明</a> ·
+  <a href="docs/USER_GUIDE_EN.md">English User Guide</a>
 </p>
 
 ---
 
 **LexiBridge（词译桥）** 在 Zotero 的 **PDF、EPUB 与网页快照** 阅读器中连接 **MDX、StarDict、DSL** 本地词典与可选的在线翻译 / **BYOK & 本地 Ollama** 语境释义。所有在线来源默认关闭，可完全离线使用；覆盖升级无缝保留词典路径、生词与资源配置。
 
-## 1.5.0 核心亮点
+## 1.6.0 核心亮点
 
 <table>
   <tr>
@@ -51,37 +52,37 @@
       <h4>多阅读器与学术查词</h4>
       <ul>
         <li>支持 Zotero 10 系列的 <b>PDF、EPUB 与网页快照</b>，点击与划选独立开关。</li>
-        <li>补强 <b>PDF 跨行连字符自动拼接</b>、学术英语词形还原、MDX <code>&lt;StyleSheet&gt;</code> 宏与 Damerau–Levenshtein 拼写建议。</li>
+        <li>补强 <b>PDF 邻句上下文提取、连字符原拼写优先</b>、短语末词变形、MDX <code>&lt;StyleSheet&gt;</code> 宏与 Damerau–Levenshtein 拼写建议。</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h4>在线翻译与 BYOK / Ollama</h4>
       <ul>
-        <li>在线查询上限放宽至 <b>1200 字符</b>，支持 <b>7 种目标语言</b>、长句自动优先在线与单来源手动重试。</li>
+        <li>在线查询上限放宽至 <b>1200 字符</b>，支持 <b>7 种目标语言</b>、长句自动优先在线、终态来源计数与单来源手动重试。</li>
         <li>可选 <b>AI 语境释义</b>（OpenAI 兼容接口或本地 Ollama），结合上下文句与文献标题释义，密钥仅本机保存且不入备份。</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>批注、笔记与生词本</h4>
+      <h4>批注、多附件笔记与生词本</h4>
       <ul>
         <li>PDF 高亮与下划线可选附带释义或译文评论，写回原生 Zotero 批注。</li>
-        <li>生词可<b>按文献原地合并</b>写入 Zotero 笔记；旧生词自动迁出偏好至 <code>lexibridge/vocabulary.json</code>，支持关键词搜索、文献筛选与 CSV / Anki 导出。</li>
+        <li>生词按文献与<b>附件稳定标识隔离合并</b>写入笔记（双 PDF 同页不覆盖）；设置页生词搜索<b>局部刷新</b>、支持筛选导出及 <b>Anki 同词区分文献/页码</b>。</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h4>紧凑交互、性能与双语</h4>
+      <h4>大词典性能、惰性音频与双语</h4>
       <ul>
-        <li>紧凑弹窗支持来源胶囊、标题拖动、边角缩放记忆、词条内双击链式查词、保色深色模式与自动朗读首选发音。</li>
-        <li>大 MDX 纯内存懒索引、多卷 MDD 两阶段查找、独立按需加载 Speex WASM，并支持<b>简体中文 / English</b> 双语热切换。</li>
+        <li>支持 MDX/MDD 查询取消穿透、安全负缓存、<code>browseWordsAsync</code> 续页游标深分页与首条优先分帧渲染。</li>
+        <li>原生 <code>&lt;audio&gt;</code>/<code>.spx</code> 点击按需解码、全链路 <b>简体中文 / English</b> 热切换（含 Zotero 10 XUL 设置页）与路径脱敏资源自检。</li>
       </ul>
     </td>
   </tr>
 </table>
 
 > [!TIP]
-> 从 `1.3.x` 覆盖升级至 `1.5.0` 会保留原有词典目录、资源配置与查询设置，旧偏好生词在首次启动时自动原子迁移。详见 [1.5.0 升级说明](docs/UPGRADE_1.5.0.md) 与 [完整版本变更](docs/CHANGES.md)。
+> 从 `1.3.x` / `1.5.0` 覆盖升级至 `1.6.0` 会保留原有词典目录、资源配置与查询设置（从 `1.3.x` 升级时旧偏好生词在首次启动自动原子迁移）。详见 [迁移与密钥说明](docs/UPGRADE_1.5.0.md) 与 [完整版本变更](docs/CHANGES.md)。
 
 ## 实际操作演示
 
@@ -90,7 +91,7 @@
 </p>
 
 > 动图录自网页中的**实际插件解析与排版组件**，使用项目原创词条；不代表真实在线请求或 Zotero 宿主录像。
-> 在线体验：[交互查词示例](https://noahxie83.github.io/zotero-lexibridge/lexibridge/) · [1.5.0 完整弹窗与设置页实时预览](https://noahxie83.github.io/zotero-lexibridge/interface-preview.html)（含 AI 配置与中英切换）。
+> 在线体验：[交互查词示例](https://noahxie83.github.io/zotero-lexibridge/lexibridge/) · [1.6.0 完整弹窗与设置页实时预览](https://noahxie83.github.io/zotero-lexibridge/interface-preview.html)（含 AI 配置与中英切换）。
 
 <details>
 <summary>展开查看静态截图与深色展示页</summary>
@@ -112,7 +113,7 @@
 
 ## 快速开始
 
-1. **安装插件**：从 [GitHub Releases](https://github.com/Noahxie83/zotero-lexibridge/releases/latest) 下载 `lexibridge-1.5.0.xpi`。在 Zotero 中打开 **工具 → 插件 → 齿轮 → 从文件安装插件** 选择安装包；若提示重启则重启 Zotero。
+1. **安装插件**：从 [GitHub Releases](https://github.com/Noahxie83/zotero-lexibridge/releases/latest) 下载 `lexibridge-1.6.0.xpi`。在 Zotero 中打开 **工具 → 插件 → 齿轮 → 从文件安装插件** 选择安装包；若提示重启则重启 Zotero。
 2. **添加来源**：打开 **设置 → 词译桥**，选择本地词典目录或入口文件，启用需要的来源并拖动/调整顺序。仅使用在线翻译或 Ollama 时无需添加本地词典（插件不附带商业词典）。
 3. **开始查词**：在「查词方式」中独立配置点击与划选开关。打开有文字层的 PDF、EPUB 或网页快照即可点击取词或划选翻译；工具栏「查询」按钮或 **Ctrl/⌘+Alt+D** 支持随时手动输入。
 4. **顺手阅读**：拖动弹窗标题栏或标题文字移动位置，拖动边角调节尺寸并自动记忆；需要常驻时点「固定」，按 `Esc` 或 `×` 关闭。成功结果保持干净零诊断，失败时按来源展开排查并支持单来源手动重试。
@@ -184,7 +185,7 @@
 <details>
 <summary>升级会丢失设置或旧生词记录吗？</summary>
 
-不会。覆盖升级会保留词典目录、资源配置、查询设置与全部生词记录；`1.5.0` 首次启动时会自动将旧偏好里的生词原子迁移至 Zotero 数据目录的 `lexibridge/vocabulary.json`。建议升级前仍通过「设置迁移」导出一份 Backup v1 备份留存。
+不会。覆盖升级会保留词典目录、资源配置、查询设置与全部生词记录；从 `1.3.x` 升级时首次启动会自动将旧偏好里的生词原子迁移至 Zotero 数据目录的 `lexibridge/vocabulary.json`。建议升级前仍通过「设置迁移」导出一份 Backup v1 备份留存。
 
 </details>
 
@@ -219,7 +220,7 @@
 ## 兼容与验证
 
 - **兼容范围**：支持 **Zotero 10 系列**（`strict_min_version: "10.0"`, `strict_max_version: "10.*"`）；PDF 需包含文字层（扫描件请先 OCR）。
-- **验证记录**：`1.5.0` 通过 296 项自动化单测，并于 2026-11-28 在 Linux **Zotero 10.0.8** 全新隔离配置中完成 54 步实机验证（含批注评论、合并笔记、文件生词迁移、Speex 懒加载、EPUB / 快照、AI 离线 mock 与双语热切换）。详见 [1.5.0 验证清单](docs/UPGRADE_1.5.0.md#验证清单)、[隔离实测报告](docs/verification/zotero-integration-1.5.0.json) 与 [合成基准](docs/verification/query-performance.json)。
+- **验证记录**：`1.6.0` 通过 388 项自动化单测，并于发布前在 Windows **Zotero 10.0.10** 独立隔离配置中完成 8 项端到端实机验证（含双附件第 3 页合并笔记隔离、真实大型 MDX 词典快速切词与深分页、`.spx` 惰性音频、生词局部刷新与 Anki 语境导出、英文设置页与划选菜单零中文泄露、路径脱敏检查与 PDF 邻句提取）。历史版本记录见 [1.5.0 隔离实测报告](docs/verification/zotero-integration-1.5.0.json) 与 [合成基准](docs/verification/query-performance.json)。
 - **第三方安全评级**：`1.5.0` 已被 [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) 收录并评为 **A（Recommended / 推荐）**（2026-12-07 代码安全检查各项均为低风险；更新源指向本仓库 GitHub Releases，可选在线翻译域名全部可识别且默认关闭）。页面同步展示插件安全报告与 GitHub 发布文件累计下载统计（含版本更新，非独立用户数）。
 
 ## 开发与构建

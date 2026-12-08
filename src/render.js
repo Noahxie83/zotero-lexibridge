@@ -52,11 +52,16 @@ export function element(doc, tag, text) {
   return node;
 }
 
+// Both renderers treat the returned parse5 fragment as read-only.
+export function parseDefinitionFragment(html, { parsed } = {}) {
+  if (html.length > 4_000_000) throw new Error('词条过大，暂不能显示。');
+  return parsed ?? parseFragment(html);
+}
+
 // parse5 has no DOM or network access. Only freshly created neutral HTML nodes
 // reach Zotero's privileged document; no dictionary attributes or scripts do.
-export function renderDefinition(doc, html) {
-  if (html.length > 4_000_000) throw new Error('词条过大，暂不能显示。');
-  const parsed = parseFragment(html);
+export function renderDefinition(doc, html, options = {}) {
+  const parsed = parseDefinitionFragment(html, options);
   const fragment = doc.createDocumentFragment();
   const stack = [{ source: parsed, target: fragment, depth: 0 }];
   let count = 0;

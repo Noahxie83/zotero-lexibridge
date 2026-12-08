@@ -4,7 +4,7 @@
  * The optional view argument is Zotero's _primaryView or _secondaryView.
  * No selection, annotation, page state, or DOM style is changed.
  */
-import { isReaderBodyContent } from './selection-query.js';
+import { isReaderBodyContent, sentenceAround } from './selection-query.js';
 
 const WORD = /[\p{L}\p{M}\p{N}\u00ad\u200b]+(?:['’\u2010\u2011-][\p{L}\p{M}\p{N}\u00ad\u200b]+)*/gu;
 const TOKEN_CHARACTER = /^[\p{L}\p{M}\p{N}'’\u2010\u2011\u00ad\u200b-]+$/u;
@@ -48,7 +48,7 @@ function caretAtPoint(doc, x, y) {
   return {};
 }
 
-function fromCaret(doc, x, y, acceptsNode, onContext) {
+function fromCaret(doc, x, y, acceptsNode, onContext, pageIndex) {
   const { node, offset } = caretAtPoint(doc, x, y);
   if (node?.nodeType !== 3 || !acceptsNode(node)) return "";
 
@@ -63,12 +63,9 @@ function fromCaret(doc, x, y, acceptsNode, onContext) {
     if (Array.from(range.getClientRects()).some(rect => contains(rect, x, y))) {
       const word = normalizeWord(match[0]);
       if (word && onContext) {
-        const boundary = /(?:[.!?](?=\s|$)|[。！？])/u;
-        const before = node.data.slice(Math.max(0, match.index - 300), match.index).split(boundary).at(-1);
-        const after = node.data.slice(end, end + 300);
-        const last = boundary.exec(after);
-        const sentence = before + match[0] + (last ? after.slice(0, last.index + last[0].length) : after);
-        onContext({ sentence: sentence.trim() });
+        const context = { sentence: sentenceAround(node.data, match.index, end) };
+        if (Number.isInteger(pageIndex) && pageIndex >= 0) context.pageIndex = pageIndex;
+        onContext(context);
       }
       return word;
     }
@@ -196,8 +193,7 @@ function wrappedWord(chars, hyphen, viewport, hit) {
   if (first && second && word.length <= MAX_WORD_LENGTH) return { word, start, end };
 }
 
-function fromCharacterGeometry(win, page, view, x, y, onContext) {
-  const pageIndex = Number(page.dataset.pageNumber) - 1;
+function fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext) {
   if (!Number.isInteger(pageIndex) || pageIndex < 0) return "";
   const chars = view?._pdfPages?.[pageIndex]?.chars;
   if (!Array.isArray(chars) || !chars.length) return "";
@@ -268,15 +264,17 @@ export function wordAtPoint(win, x, y, view, onContext, { readerType = 'pdf' } =
     }
     const page = pageAtPoint(win.document, x, y);
     if (!page) return "";
+    const pageIndex = Number(page.dataset?.pageNumber) - 1;
     // Cached character geometry can join a word fragmented across font spans
     // and still works when an annotation overlay blocks the DOM caret API.
     try {
-      const geometricWord = fromCharacterGeometry(win, page, view, x, y, onContext);
+      const geometricWord = fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext);
       if (geometricWord) return geometricWord;
     } catch {
       // Internal reader fields can disappear while a tab is being closed.
     }
-    return fromCaret(win.document, x, y, node => page.contains(node) && node.parentElement?.closest(".textLayer"));
+    return fromCaret(win.document, x, y, node => page.contains(node) && node.parentElement?.closest(".textLayer"),
+      onContext, pageIndex);
   } catch {
     return "";
   }

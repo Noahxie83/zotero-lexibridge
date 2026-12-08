@@ -24,6 +24,8 @@ export function createApp(env, pluginID) {
   const secretEndpointKey = 'aiApiKeyEndpoint';
   const isPrivate = key => key === secretKey || key === secretEndpointKey;
   const getPref = key => !isPrivate(key) ? Zotero.Prefs.get(pref + key) : undefined;
+  const uiLocale = () => resolveUiLocale(getPref('uiLanguage'), Zotero?.locale);
+  const activeUi = () => createI18n(uiLocale());
   const setPref = (key, value) => { if (!isPrivate(key)) Zotero.Prefs.set(pref + key, value); };
   const getSecret = key => key === secretKey ? Zotero.Prefs.get(pref + key) : undefined;
   const getSecretState = key => {
@@ -49,7 +51,7 @@ export function createApp(env, pluginID) {
   };
   let stopped = false, timer, dictionaryPromise, dictionaryPath, generation = 0, resourceGeneration = 0, folderEpoch = 0;
   let dictionaries = [], loadedDictionary, loadedResources, resourcesPromise;
-  let status = '尚未选择词典。';
+  let status = ui => ui.t('dictionary-status-unselected');
   let selectionEpoch = 0, writingPopupSize = false;
   const dictionaryPool = new DictionaryPool(IOUtils, 6);
   const resourcePool = new ResourcePool(openResources);
@@ -66,11 +68,24 @@ export function createApp(env, pluginID) {
   const enabled = () => getPref('enabled') !== false;
   const clickEnabled = () => getPref('clickEnabled') !== false;
   const getSources = () => resolveSources(getPref('sources'), dictionaries);
-  const selectedSource = () => getSources().find(source => source.id === getPref('selectedSource') && source.enabled) || getSources().find(source => source.kind === 'local' && source.path === getPath() && source.enabled) || getSources().find(source => source.enabled);
+  const selectedSource = resolvedSources => {
+    const sources = Array.isArray(resolvedSources) ? resolvedSources : getSources();
+    const preferredId = getPref('selectedSource');
+    const byId = sources.find(source => source.id === preferredId && source.enabled);
+    if (byId) return byId;
+    const preferredPath = getPath();
+    return sources.find(source => source.kind === 'local' && source.path === preferredPath && source.enabled)
+      || sources.find(source => source.enabled);
+  };
   const translate = createOnlineTranslator(Zotero, { getAiConfig });
   const selectionEnabled = () => getPref('selectionEnabled') !== false;
   const integratedMenu = () => getPref('selectionMenu') !== 'native';
   const errorText = e => String(e?.message || e);
+  const failureStatus = (key, error, hint) => {
+    const detail = errorText(error);
+    return ui => ui.t(key, { error: ui.locale === 'en-US' && /\p{Script=Han}/u.test(detail) ? ui.t(hint) : detail });
+  };
+  const getStatus = () => status(activeUi());
   const log = e => Zotero.logError(e);
   const getMode = () => getPref('displayMode') === 'text' ? 'text' : 'original';
   const configurations = () => {
@@ -89,7 +104,7 @@ export function createApp(env, pluginID) {
   });
   const preferences = createPreferencesController(env, {
     isStopped, getPref, setPref, getSecret, getSecretState, setSecret, getPath, getFolder, getFolders, getMode, enabled, clickEnabled, selectionEnabled, integratedMenu,
-    fillSelect, getStatus: () => status, getResources: () => loadedResources, configurations, resourceOptions,
+    fillSelect, getStatus, getResources: () => loadedResources, configurations, resourceOptions,
     currentDictionaries: () => dictionaries, getSources, vocabulary, log, updateUI, setEnabled, selectSource, selectDictionary,
     loadDictionary, scanLibrary, beginLibraryImport, importVocabulary, refreshResources, dismissAll, refreshMenus: readers.refreshMenus,
   });
@@ -123,7 +138,7 @@ export function createApp(env, pluginID) {
 
   function fillSelect(select) {
     const sources = getSources().filter(source => source.enabled);
-    const locale = resolveUiLocale(getPref('uiLanguage'), Zotero?.locale);
+    const locale = uiLocale();
     const signature = JSON.stringify([locale, sources]);
     if (select.dataset.list !== signature) {
       const { t } = createI18n(locale);
@@ -136,14 +151,14 @@ export function createApp(env, pluginID) {
       if (!sources.length) select.append(element(select.ownerDocument, 'option', t('source-enable-first')));
       select.dataset.list = signature;
     }
-    select.value = selectedSource()?.id || '';
+    select.value = selectedSource(sources)?.id || '';
     select.disabled = !sources.length;
   }
 
   async function selectSource(id, keepSession) {
     const epoch = ++selectionEpoch;
     const source = getSources().find(source => source.id === id && source.enabled);
-    if (!source) throw new Error('该来源不可用。');
+    if (!source) throw new Error(activeUi().t('source-unavailable'));
     if (source.kind === 'local' && !await selectDictionary(source.path, keepSession, { selectionEpoch: epoch })) return false;
     if (stopped || epoch !== selectionEpoch) return false;
     setPref('selectedSource', id);
@@ -182,16 +197,18 @@ export function createApp(env, pluginID) {
 
   async function loadDictionary() {
     const path = getPath();
-    if (!path) throw new Error('请先在“设置 → 词译桥”选择词典文件夹。');
+    if (!path) throw new Error(activeUi().t('dictionary-choose-first'));
     if (dictionaryPromise && dictionaryPath === path) return dictionaryPromise;
     dictionaryPath = path;
     const token = generation;
-    status = '正在建立词目索引…'; updateUI();
+    status = ui => ui.t('dictionary-status-indexing');
+    updateUI();
     const pending = (async () => {
       const result = await dictionaryPool.load(path);
       if (!stopped && token === generation && dictionaryPath === path) {
         loadedDictionary = result;
-        status = `词典已就绪（${result.count ?? result.stats?.entries ?? ''} 个词目）。`;
+        const count = result.count ?? result.stats?.entries ?? '';
+        status = ui => ui.t('dictionary-status-ready', { count });
         updateUI();
       }
       return result;
@@ -200,7 +217,8 @@ export function createApp(env, pluginID) {
     pending.catch(e => {
       if (!stopped && dictionaryPromise === pending) {
         dictionaryPromise = undefined;
-        status = '读取失败：' + errorText(e); updateUI();
+        status = failureStatus('dictionary-status-read-failed', e, 'dictionary-check-file');
+        updateUI();
       }
     });
     return pending;
@@ -216,13 +234,20 @@ export function createApp(env, pluginID) {
 
   async function selectDictionary(path, keepSession, options = {}) {
     const list = options.list || dictionaries;
-    if (path && !list.some(d => d.path === path)) throw new Error('该词典不在当前文件夹列表中，请刷新词典列表。');
+    if (path && !list.some(d => d.path === path)) throw new Error(activeUi().t('dictionary-refresh-first'));
     const epoch = options.selectionEpoch ?? ++selectionEpoch;
     let prepared;
     try {
-      if (path) { status = '正在验证词典并建立索引…'; updateUI(); prepared = await dictionaryPool.load(path, { reload: !!options.reload }); }
+      if (path) {
+        status = ui => ui.t('dictionary-status-validating');
+        updateUI();
+        prepared = await dictionaryPool.load(path, { reload: !!options.reload });
+      }
     } catch (error) {
-      if (!stopped && epoch === selectionEpoch) { status = '切换失败，保留原词典：' + errorText(error); updateUI(); }
+      if (!stopped && epoch === selectionEpoch) {
+        status = failureStatus('dictionary-status-switch-failed', error, 'dictionary-check-file');
+        updateUI();
+      }
       throw error;
     }
     const cancelled = () => stopped || epoch !== selectionEpoch || (options.folderEpoch != null && options.folderEpoch !== folderEpoch);
@@ -244,7 +269,12 @@ export function createApp(env, pluginID) {
     setPref('path', path || '');
     readers.closeOthers(keepSession);
     if (options.settings) readers.refreshMenus();
-    status = path ? `词典已就绪（${prepared.stats.format} · ${prepared.count} 个词目）。` : '此文件夹未找到支持的词典。';
+    if (path) {
+      const { stats: { format }, count } = prepared;
+      status = ui => ui.t('dictionary-status-ready-format', { format, count });
+    } else {
+      status = ui => ui.t('dictionary-status-no-supported-files');
+    }
     updateUI();
     return true;
   }
@@ -264,9 +294,11 @@ export function createApp(env, pluginID) {
   }
   async function scanLibrary(folders = getFolders(), preferredPath = getPath()) {
     const epoch = ++folderEpoch;
-    status = '正在读取词典文件夹…'; updateUI();
+    status = ui => ui.t('dictionary-status-scanning');
+    updateUI();
+    const tooManyFolders = folders?.length > 32;
     try {
-      if (folders.length > 32) throw new Error('最多管理 32 个词典目录。');
+      if (tooManyFolders) throw new Error(activeUi().t('dictionary-folder-limit'));
       const found = orderedDictionaries(await scanDirectories(IOUtils, folders, { recursive: getPref('recursive') === true, cancelled: () => stopped || epoch !== folderEpoch }), getPref('dictionaryOrder'));
       if (stopped || epoch !== folderEpoch) return dictionaries.slice();
       const next = found.find(d => d.path === preferredPath) || found[0];
@@ -277,7 +309,10 @@ export function createApp(env, pluginID) {
       if (!stopped && epoch === folderEpoch) {
         // Nothing was committed before a complete scan. Keep the last valid
         // folder, list, selected MDX and its index when a new scan fails.
-        status = '无法读取文件夹：' + errorText(e); updateUI();
+        status = tooManyFolders
+          ? ui => ui.t('dictionary-status-folder-failed', { error: ui.t('dictionary-folder-limit') })
+          : failureStatus('dictionary-status-folder-failed', e, 'dictionary-check-folder');
+        updateUI();
       }
       throw e;
     }
@@ -297,7 +332,7 @@ export function createApp(env, pluginID) {
           if (key === 'uiLanguage') updateUI();
         }));
       }
-      await Zotero.PreferencePanes.register({ pluginID, id: 'local-mdx-click-preferences', label: '词译桥', src: 'content/preferences.xhtml' });
+      await Zotero.PreferencePanes.register({ pluginID, id: 'local-mdx-click-preferences', label: activeUi().t('settings-pane-title'), src: 'content/preferences.xhtml' });
       Zotero.Reader.registerEventListener('renderToolbar', readers.toolbar, pluginID);
       timer = env.setInterval(readers.scanReaders, 1000);
       readers.scanReaders();
