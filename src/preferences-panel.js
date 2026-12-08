@@ -11,6 +11,26 @@ const CONTROL_CHARS = /\p{Cc}/u;
 const VOCABULARY_PAGE_SIZE = 20;
 
 const safeBasename = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
+const tagNameOf = node => String(node?.localName || node?.tagName || '').replace(/^html:/i, '').toLowerCase();
+
+function findAncestorByTag(node, tag) {
+  for (let current = node?.parentNode; current; current = current.parentNode) {
+    if (tagNameOf(current) === tag) return current;
+  }
+  return null;
+}
+
+function findDescendantsByTag(root, tag) {
+  const matched = [];
+  const walk = parent => {
+    for (const child of parent?.children || []) {
+      if (tagNameOf(child) === tag) matched.push(child);
+      walk(child);
+    }
+  };
+  walk(root);
+  return matched;
+}
 
 function inferDictionaryFormat(path) {
   const lower = String(path || '').toLowerCase();
@@ -143,7 +163,7 @@ export function formatResourceDiagnosticsSummary(report, ui) {
 }
 
 function setLabelText(control, text) {
-  const label = control?.closest?.('label');
+  const label = control?.closest?.('label') || findAncestorByTag(control, 'label');
   if (!label?.childNodes) return;
   for (const node of [...label.childNodes]) {
     if (node.nodeType === 3 && node.nodeValue?.trim()) { node.nodeValue = text; return; }
@@ -151,9 +171,11 @@ function setLabelText(control, text) {
 }
 
 function setOptionTexts(select, entries) {
-  if (!select?.querySelectorAll) return;
+  if (!select) return;
+  const queried = select.querySelectorAll ? [...select.querySelectorAll('option')] : [];
+  const options = queried.length ? queried : findDescendantsByTag(select, 'option');
   for (const [value, text] of entries) {
-    const option = [...select.querySelectorAll('option')].find(item => item.value === value);
+    const option = options.find(item => item.value === value);
     if (option) option.textContent = text;
   }
 }
@@ -179,15 +201,35 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const localizers = [];
   const registerLocalizer = fn => { localizers.push(fn); fn(ui); };
   const status = element(doc, 'p'); status.setAttribute('role', 'status');
+  let statusResolver = null;
+  let statusLocale = ui.locale;
+  const clearStatus = () => {
+    statusResolver = null;
+    statusLocale = ui.locale;
+    status.className = '';
+    status.textContent = '';
+  };
+  const setStatus = (resolverOrText, { danger = false, active = resolveI18n() } = {}) => {
+    status.className = danger ? 'settings-danger' : '';
+    if (typeof resolverOrText === 'function') {
+      statusResolver = resolverOrText;
+      statusLocale = active.locale;
+      status.textContent = resolverOrText(active);
+      return;
+    }
+    statusResolver = null;
+    statusLocale = active.locale;
+    status.textContent = String(resolverOrText ?? '');
+  };
   const fields = new Map();
   const button = (parent, label, action, onAfter) => {
     const node = element(doc, 'button', textOf(label)); node.type = 'button';
     if (typeof label === 'function') registerLocalizer(current => { node.textContent = label(current); });
     node.addEventListener('click', async () => {
-      const active = resolveI18n();
-      const disabled = node.disabled; node.disabled = true; status.className = ''; status.textContent = active.t('settings-working');
-      try { await action(); status.textContent = resolveI18n().t('settings-done'); (onAfter || refresh)(); }
-      catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
+      const disabled = node.disabled; node.disabled = true;
+      setStatus(current => current.t('settings-working'));
+      try { await action(); setStatus(current => current.t('settings-done')); (onAfter || refresh)(); }
+      catch (error) { setStatus(error?.message || '', { danger: true }); }
       finally { node.disabled = disabled; }
     });
     parent.append(node); return node;
@@ -308,19 +350,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   endpointInput.placeholder = DEFAULT_OLLAMA_ENDPOINT;
   endpointInput.spellcheck = false;
   endpointInput.addEventListener('change', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = endpointInput.value.trim();
     if (!validateAiEndpoint(value)) {
       endpointInput.setAttribute('aria-invalid', 'true');
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Invalid AI endpoint URL. Use https:// or a local loopback address (http://localhost, http://127.0.0.1, or http://[::1]) without embedded credentials.'
-        : 'AI 接口地址无效：仅支持 https:// 或本机地址（http://localhost / http://127.0.0.1 / http://[::1]），且不能包含用户名或密码。';
+        : 'AI 接口地址无效：仅支持 https:// 或本机地址（http://localhost / http://127.0.0.1 / http://[::1]），且不能包含用户名或密码。', { danger: true, active });
       return;
     }
     endpointInput.removeAttribute?.('aria-invalid');
     endpointInput.value = value;
-    status.className = ''; status.textContent = '';
+    clearStatus();
     set('aiEndpoint', value);
     syncSecretState(active);
   });
@@ -331,19 +372,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   modelInput.placeholder = 'qwen2.5:7b / gpt-4o-mini / deepseek-chat';
   modelInput.maxLength = 128; modelInput.spellcheck = false;
   modelInput.addEventListener('change', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = modelInput.value.trim();
     if (!validateAiModel(value)) {
       modelInput.setAttribute('aria-invalid', 'true');
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Invalid AI model name. Use up to 128 characters without control characters.'
-        : 'AI 模型名称无效：最多 128 个字符，不能包含控制字符。';
+        : 'AI 模型名称无效：最多 128 个字符，不能包含控制字符。', { danger: true, active });
       return;
     }
     modelInput.removeAttribute?.('aria-invalid');
     modelInput.value = value;
-    status.className = ''; status.textContent = '';
+    clearStatus();
     set('aiModel', value);
   });
   field(current => current.t('settings-ai-model'), 'aiModel', modelInput, '', undefined, aiGrid);
@@ -351,15 +391,14 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const ollamaButton = localizedText('button', current => current.t('settings-ai-use-ollama'));
   ollamaButton.type = 'button'; ollamaButton.setAttribute('data-ai-preset', 'ollama');
   ollamaButton.addEventListener('click', () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     endpointInput.value = DEFAULT_OLLAMA_ENDPOINT;
     endpointInput.removeAttribute?.('aria-invalid');
     set('aiEndpoint', DEFAULT_OLLAMA_ENDPOINT);
     syncSecretState(active);
-    status.className = '';
-    status.textContent = isEn
+    setStatus(current => current.locale === 'en-US'
       ? 'Filled the local Ollama endpoint URL. Enter a model name.'
-      : '已填入本地 Ollama 接口地址，请填写模型名称。';
+      : '已填入本地 Ollama 接口地址，请填写模型名称。', { active });
     modelInput.focus?.();
   });
   aiPresetActions.append(ollamaButton);
@@ -390,42 +429,38 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     keyStatus.textContent = active.t('settings-ai-key-status-' + state);
   };
   saveKeyButton.addEventListener('click', async () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     const value = keyInput.value.trim();
     if (!value) {
-      status.className = 'settings-danger';
-      status.textContent = isEn
+      setStatus(current => current.locale === 'en-US'
         ? 'Enter an API key, or select Clear API key to remove the saved key.'
-        : '请输入 API 密钥，或点击“清除密钥”移除已保存密钥。';
+        : '请输入 API 密钥，或点击“清除密钥”移除已保存密钥。', { danger: true, active });
       return;
     }
     if (CONTROL_CHARS.test(value)) {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'The API key cannot contain control characters.' : 'API 密钥不能包含控制字符。';
+      setStatus(current => current.locale === 'en-US'
+        ? 'The API key cannot contain control characters.'
+        : 'API 密钥不能包含控制字符。', { danger: true, active });
       return;
     }
     try {
       await setSecret?.('aiApiKey', value);
       keyInput.value = '';
       syncSecretState(active);
-      status.className = '';
-      status.textContent = isEn ? 'API key saved locally.' : 'API 密钥已保存在本机。';
+      setStatus(current => current.locale === 'en-US' ? 'API key saved locally.' : 'API 密钥已保存在本机。', { active });
     } catch {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'Failed to save API key.' : '保存 API 密钥失败。';
+      setStatus(current => current.locale === 'en-US' ? 'Failed to save API key.' : '保存 API 密钥失败。', { danger: true, active });
     }
   });
   clearKeyButton.addEventListener('click', async () => {
-    const active = resolveI18n(), isEn = active.locale === 'en-US';
+    const active = resolveI18n();
     try {
       await setSecret?.('aiApiKey', '');
       keyInput.value = '';
       syncSecretState(active);
-      status.className = '';
-      status.textContent = isEn ? 'Cleared the locally saved API key.' : '已清除本机保存的 API 密钥。';
+      setStatus(current => current.locale === 'en-US' ? 'Cleared the locally saved API key.' : '已清除本机保存的 API 密钥。', { active });
     } catch {
-      status.className = 'settings-danger';
-      status.textContent = isEn ? 'Failed to clear API key.' : '清除 API 密钥失败。';
+      setStatus(current => current.locale === 'en-US' ? 'Failed to clear API key.' : '清除 API 密钥失败。', { danger: true, active });
     }
   });
   keyControls.append(keyInput, saveKeyButton, clearKeyButton);
@@ -539,16 +574,14 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     const active = resolveI18n();
     const disabled = inspectButton.disabled;
     inspectButton.disabled = true;
-    status.className = '';
-    status.textContent = active.t('settings-working');
+    setStatus(current => current.t('settings-working'), { active });
     try {
       const raw = typeof onInspectResources === 'function' ? await onInspectResources() : fallbackInspectResources();
       lastResourceReport = normalizeResourceReport(raw);
       renderResourceReport(resolveI18n());
-      status.textContent = resolveI18n().t('settings-done');
+      setStatus(current => current.t('settings-done'));
     } catch (error) {
-      status.className = 'settings-danger';
-      status.textContent = error.message;
+      setStatus(error?.message || '', { danger: true });
     } finally {
       inspectButton.disabled = disabled;
     }
@@ -564,12 +597,14 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     try {
       if (typeof onCopyText === 'function') await onCopyText(summary);
       else if (typeof win?.navigator?.clipboard?.writeText === 'function') await win.navigator.clipboard.writeText(summary);
-      else throw new Error(active.t('settings-resource-summary-copy-failed'));
-      status.className = '';
-      status.textContent = active.t('settings-resource-summary-copied');
+      else {
+        setStatus(current => current.t('settings-resource-summary-copy-failed'), { danger: true, active });
+        return;
+      }
+      setStatus(current => current.t('settings-resource-summary-copied'), { active });
     } catch (error) {
-      status.className = 'settings-danger';
-      status.textContent = error?.message || active.t('settings-resource-summary-copy-failed');
+      if (error?.message) setStatus(error.message, { danger: true, active });
+      else setStatus(current => current.t('settings-resource-summary-copy-failed'), { danger: true, active });
     }
   });
   resourceInspectActions.append(inspectButton, copySummaryButton);
@@ -640,43 +675,47 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const applyStaticPreferences = current => {
     if (container === host || !container.querySelectorAll) return;
     const { t } = current;
-    const title = container.querySelector('h2');
+    const title = container.querySelector('h2') || findDescendantsByTag(container, 'h2')[0];
     if (title) title.textContent = t('settings-title');
     const intro = container.querySelector('.settings-intro');
     if (intro) intro.textContent = t('settings-intro');
     const directChildren = container.children ? [...container.children] : [];
     const hasClass = (node, name) => String(node?.className || '').split(/\s+/).includes(name);
-    const staticSections = directChildren.filter(node => String(node?.tagName || '').toLowerCase() === 'section' && hasClass(node, 'settings-section'));
+    const staticSections = directChildren.filter(node => tagNameOf(node) === 'section' && hasClass(node, 'settings-section'));
     const headingKeys = ['settings-lookup', 'settings-library', 'settings-query-display'];
     staticSections.forEach((node, index) => {
-      const heading = node.querySelector?.('h3');
+      const heading = node.querySelector?.('h3') || findDescendantsByTag(node, 'h3')[0];
       if (heading && headingKeys[index]) heading.textContent = t(headingKeys[index]);
     });
     if (staticSections[0]) {
-      const details = staticSections[0].querySelector?.('details.settings-help');
-      const summary = details?.querySelector?.('summary');
+      const details = staticSections[0].querySelector?.('details.settings-help')
+        || findDescendantsByTag(staticSections[0], 'details').find(node => hasClass(node, 'settings-help'));
+      const summary = details?.querySelector?.('summary') || findDescendantsByTag(details, 'summary')[0];
       if (summary) summary.textContent = t('settings-selection-help-summary');
-      const paragraphs = details?.querySelectorAll?.('p') || [];
+      const queried = details?.querySelectorAll ? [...details.querySelectorAll('p')] : [];
+      const paragraphs = queried.length ? queried : findDescendantsByTag(details, 'p');
       ['settings-selection-help-1', 'settings-selection-help-2', 'settings-selection-help-3', 'settings-selection-help-4']
         .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
     }
     if (staticSections[1]) {
       const directHelp = (staticSections[1].children ? [...staticSections[1].children] : [])
-        .find(node => String(node?.tagName || '').toLowerCase() === 'p' && hasClass(node, 'settings-help'));
+        .find(node => tagNameOf(node) === 'p' && hasClass(node, 'settings-help'));
       if (directHelp) directHelp.textContent = t('settings-library-help');
-      const details = staticSections[1].querySelector?.('details.settings-help');
-      const summary = details?.querySelector?.('summary');
+      const details = staticSections[1].querySelector?.('details.settings-help')
+        || findDescendantsByTag(staticSections[1], 'details').find(node => hasClass(node, 'settings-help'));
+      const summary = details?.querySelector?.('summary') || findDescendantsByTag(details, 'summary')[0];
       if (summary) summary.textContent = t('settings-formats-help-summary');
-      const paragraphs = details?.querySelectorAll?.('p') || [];
+      const queried = details?.querySelectorAll ? [...details.querySelectorAll('p')] : [];
+      const paragraphs = queried.length ? queried : findDescendantsByTag(details, 'p');
       ['settings-formats-help-1', 'settings-formats-help-2']
         .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
     }
-    const staticDetails = directChildren.find(node => String(node?.tagName || '').toLowerCase() === 'details' && hasClass(node, 'settings-section'));
-    const resourceSummary = staticDetails?.querySelector?.('summary');
+    const staticDetails = directChildren.find(node => tagNameOf(node) === 'details' && hasClass(node, 'settings-section'));
+    const resourceSummary = staticDetails?.querySelector?.('summary') || findDescendantsByTag(staticDetails, 'summary')[0];
     if (resourceSummary) resourceSummary.textContent = t('settings-resources');
     if (staticDetails) {
       const helpParagraphs = (staticDetails.children ? [...staticDetails.children] : [])
-        .filter(node => String(node?.tagName || '').toLowerCase() === 'p' && hasClass(node, 'settings-help'));
+        .filter(node => tagNameOf(node) === 'p' && hasClass(node, 'settings-help'));
       if (helpParagraphs[0]) helpParagraphs[0].textContent = t('settings-resources-help-top');
       if (helpParagraphs[1]) helpParagraphs[1].textContent = t('settings-resources-help-bottom');
     }
@@ -781,7 +820,7 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     let result;
     try { result = queryVocabulary(); }
     catch (error) {
-      status.textContent = error.message;
+      setStatus(error?.message || '', { active });
       result = {
         mode: 'error',
         revision: 'error:' + error.message,
@@ -876,6 +915,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       for (const apply of localizers) apply(ui);
       applyStaticPreferences(ui);
       if (lastResourceReport) renderResourceReport(ui);
+      if (statusResolver) {
+        statusLocale = ui.locale;
+        status.textContent = statusResolver(ui);
+      } else if (status.textContent && statusLocale !== ui.locale) {
+        clearStatus();
+      }
     }
     for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
     syncSecretState(ui);
@@ -888,12 +933,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     }
     lastResourceKey = nextResourceKey;
     let sourceRows = [];
-    if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { status.className = 'settings-danger'; status.textContent = error.message; }
+    if (sourceList) try { sourceRows = validateSources(sources()); } catch (error) { setStatus(error?.message || '', { danger: true, active: ui }); }
     const nextSettings = JSON.stringify([ui.locale, dicts, directories, config, currentPath, sourceRows]);
     if (nextSettings !== settingsSignature) {
       settingsSignature = nextSettings;
       resources.replaceChildren();
-      let options = {}; try { options = JSON.parse(config)[currentPath] || {}; } catch { status.textContent = isEn ? 'Invalid resource settings format.' : '资源设置格式错误。'; }
+      let options = {}; try { options = JSON.parse(config)[currentPath] || {}; } catch { setStatus(current => current.locale === 'en-US' ? 'Invalid resource settings format.' : '资源设置格式错误。', { active: ui }); }
       const archives = options.extraArchives || [];
       for (const [index, path] of archives.entries()) {
         const name = safeBasename(path), { actions, main } = listRow(resources, name); main.title = path;
@@ -922,8 +967,10 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
             checkbox.disabled = true;
             try {
               const next = validateSources(sources()).map(item => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
-              await onSources(next); status.className = ''; status.textContent = resolveI18n().locale === 'en-US' ? 'Query sources updated.' : '查询来源已更新。'; refresh();
-            } catch (error) { checkbox.checked = source.enabled; status.className = 'settings-danger'; status.textContent = error.message; }
+              await onSources(next);
+              setStatus(current => current.locale === 'en-US' ? 'Query sources updated.' : '查询来源已更新。');
+              refresh();
+            } catch (error) { checkbox.checked = source.enabled; setStatus(error?.message || '', { danger: true }); }
             finally { checkbox.disabled = false; }
           });
           ordering(actions, name, index, sourceRows.length, async (_index, delta) => {

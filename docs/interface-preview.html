@@ -97,6 +97,669 @@
     <p class="preview-note" id="preview-notice">可查询 research、network 或 neural network，体验历史、固定和收藏。发音使用自制提示音。</p>
   </main>
   <script>(() => {
+  // src/i18n-catalog.js
+  var I18N_CATALOG = Object.freeze({
+    "zh-CN": `# LexiBridge interface messages
+
+popup-title = \u8BCD\u8BD1\u6865
+popup-dialog-label = \u8BCD\u8BD1\u6865\uFF1A{$word}
+popup-close = \u5173\u95ED
+popup-close-definition = \u5173\u95ED\u91CA\u4E49
+popup-back = \u8FD4\u56DE
+popup-forward = \u524D\u8FDB
+popup-pin = \u56FA\u5B9A
+popup-unpin = \u53D6\u6D88\u56FA\u5B9A
+popup-pin-tooltip = \u56FA\u5B9A\u5F39\u7A97
+popup-unpin-tooltip = \u53D6\u6D88\u56FA\u5B9A\u5F39\u7A97
+popup-query-placeholder = \u8F93\u5165\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
+popup-query-label = \u67E5\u8BE2\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
+popup-query = \u67E5\u8BE2
+popup-browse = \u6D4F\u89C8\u8BCD\u76EE
+popup-browse-loading = \u6B63\u5728\u8BFB\u53D6\u8BCD\u76EE\u2026
+popup-browse-empty = \u6CA1\u6709\u8BE5\u524D\u7F00\u7684\u8BCD\u76EE\u3002\u4FEE\u6539\u8F93\u5165\u6846\u540E\u518D\u6B21\u70B9\u51FB\u201C\u6D4F\u89C8\u8BCD\u76EE\u201D\u3002
+popup-browse-all = \u5168\u90E8
+popup-browse-prev = \u4E0A\u4E00\u9875
+popup-browse-next = \u4E0B\u4E00\u9875
+popup-browse-continue = \u7EE7\u7EED\u626B\u63CF
+popup-browse-budget-empty = \u5DF2\u626B\u63CF\u4E00\u6279\u8BCD\u5178\u5757\uFF0C\u6682\u672A\u51FA\u73B0\u5339\u914D\u8BCD\u76EE\u3002\u53EF\u70B9\u51FB\u201C\u7EE7\u7EED\u626B\u63CF\u201D\u67E5\u770B\u540E\u7EED\u5185\u5BB9\u3002
+popup-browse-end-empty = \u5DF2\u626B\u63CF\u81F3\u8BCD\u5178\u672B\u5C3E\uFF0C\u6CA1\u6709\u66F4\u591A\u8BCD\u76EE\u3002
+popup-browse-footer = \u5F53\u524D\u8BCD\u5178\u8BCD\u76EE \xB7 \u7B2C {$page} \u9875 \xB7 \u524D\u7F00\uFF1A{$prefix}
+popup-browse-footer-end = \u5F53\u524D\u8BCD\u5178\u8BCD\u76EE \xB7 \u7B2C {$page} \u9875 \xB7 \u524D\u7F00\uFF1A{$prefix} \xB7 \u5DF2\u5230\u672B\u5C3E
+popup-browse-footer-budget = \u5F53\u524D\u8BCD\u5178\u8BCD\u76EE \xB7 \u7B2C {$page} \u9875 \xB7 \u524D\u7F00\uFF1A{$prefix} \xB7 \u672C\u6279\u626B\u63CF\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u53EF\u7EE7\u7EED\u7FFB\u9875
+popup-browse-footer-budget-empty = \u5F53\u524D\u8BCD\u5178\u8BCD\u76EE \xB7 \u7B2C {$page} \u9875 \xB7 \u524D\u7F00\uFF1A{$prefix} \xB7 \u672C\u6279\u626B\u63CF\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u53EF\u7EE7\u7EED\u626B\u63CF
+popup-collect = \u6536\u85CF
+popup-collected = \u5DF2\u6536\u85CF
+popup-note = \u5199\u5165\u7B14\u8BB0
+popup-note-saved = \u5DF2\u5199\u5165\u7B14\u8BB0
+popup-pronounce = \u53D1\u97F3
+popup-replay = \u91CD\u64AD
+popup-copy = \u590D\u5236
+popup-copied = \u5DF2\u590D\u5236\u7FFB\u8BD1
+popup-retry = \u91CD\u8BD5
+popup-sources = \u6765\u6E90
+popup-source-navigation = \u67E5\u8BE2\u6765\u6E90\u8DF3\u8F6C
+popup-searching = \u6B63\u5728\u67E5\u8BE2\u6765\u6E90\u2026
+popup-query-limit = \u8BF7\u8F93\u5165\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u3002
+popup-manual-hint = \u8F93\u5165\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u6309 Enter \u67E5\u8BE2 \xB7 Ctrl/\u2318+Alt+D
+popup-no-sources = \u6CA1\u6709\u542F\u7528\u7684\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528\u672C\u5730\u8BCD\u5178\u6216\u5B9E\u9A8C\u6027\u7FFB\u8BD1\u670D\u52A1\u3002
+popup-sources-summary = \u6765\u6E90 {$completed}/{$total} \xB7 {$count} \u6761\u7ED3\u679C
+popup-fallback-summary = \u5DF2\u8DF3\u8FC7 {$count} \u4E2A\u672A\u547D\u4E2D\u6765\u6E90
+popup-diagnostics = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD
+popup-diagnostics-summary = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD\uFF08{$count} \u4E2A\u5931\u8D25\u6765\u6E90\uFF09
+popup-diagnostics-empty = \u672A\u627E\u5230\u7ED3\u679C\u3002
+popup-diagnostics-error = \u67E5\u8BE2\u672A\u80FD\u5B8C\u6210\u3002
+popup-word-saved-detail = \u5DF2\u4FDD\u5B58\u751F\u8BCD\u4E0E\u6587\u732E\u4E0A\u4E0B\u6587\uFF1B\u53EF\u5728\u8BBE\u7F6E\u4E2D\u5BFC\u51FA\u3002
+popup-note-saved-detail = \u5DF2\u4FDD\u5B58\u81F3\u5F53\u524D\u6587\u732E\u5E93\u3002
+popup-switch-failed = \u5207\u6362\u5931\u8D25\uFF1A{$error}
+popup-annotation-hint = \u9009\u62E9\u989C\u8272\u540E\u70B9\u51FB\u9AD8\u4EAE\u6216\u4E0B\u5212\u7EBF\uFF0C\u4FDD\u5B58\u81F3 Zotero
+popup-attempt-not-found = {$word}\uFF08\u672A\u6536\u5F55\uFF09
+popup-source-results = {$name} \xB7 {$count} \u6761\u7ED3\u679C
+popup-use-online-source = \u53EF\u5207\u6362\u5230\u5DF2\u542F\u7528\u7684\u5728\u7EBF\u6765\u6E90\uFF0C\u6216\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528\u5728\u7EBF\u7FFB\u8BD1\u3002
+popup-suggestion-label = \u4F60\u53EF\u80FD\u60F3\u67E5\uFF1A
+source-unavailable = \u8BE5\u6765\u6E90\u4E0D\u53EF\u7528\u3002
+
+definition-word-form = {$match}\uFF08\u8BCD\u5F62\u547D\u4E2D\uFF09
+definition-more = \u663E\u793A\u66F4\u591A\u91CA\u4E49
+definition-more-count = \u663E\u793A\u66F4\u591A\u91CA\u4E49\uFF08{$shown}/{$total}\uFF09
+definition-query-ended = \u67E5\u8BE2\u5DF2\u7ED3\u675F\u3002
+definition-window-closed = \u67E5\u8BCD\u7A97\u53E3\u5DF2\u5173\u95ED\u3002
+definition-entry-too-large = \u8BCD\u6761\u8FC7\u5927\uFF0C\u6682\u4E0D\u80FD\u663E\u793A\u3002
+definition-entry-complex = \u8BCD\u6761\u7ED3\u6784\u8FC7\u4E8E\u590D\u6742\u3002
+definition-entry-unrenderable = \u8BCD\u6761\u8FC7\u5927\u6216\u7ED3\u6784\u8FC7\u4E8E\u590D\u6742\uFF0C\u6682\u4E0D\u80FD\u663E\u793A\u3002
+definition-native-title = \u8BCD\u5178\u539F\u6709\u6392\u7248
+definition-native-frame-missing = \u65E0\u6CD5\u521B\u5EFA\u8BCD\u5178\u663E\u793A\u533A\u57DF\u3002
+definition-native-failed = \u539F\u6709\u6392\u7248\u663E\u793A\u5931\u8D25\uFF1A{$error}
+definition-native-text-fallback = \u539F\u6709\u6392\u7248\u663E\u793A\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\u6587\u5B57\u91CA\u4E49\uFF1A{$error}
+definition-image-missing = \u56FE\u7247\u672A\u627E\u5230
+definition-image-missing-title = \u672A\u627E\u5230\uFF1A{$name}
+definition-diagnostic = {$name}\uFF1A{$error}
+definition-resource-folders = \u8D44\u6E90\u76EE\u5F55\u5019\u9009\uFF1A{$folders}
+definition-resource-archives = MDD \u4F18\u5148\u987A\u5E8F\uFF1A{$archives}
+definition-resource-none = \u65E0
+definition-resource-limit = {$name}\uFF08\u8D85\u8FC7\u7A97\u53E3\u8D44\u6E90\u9650\u989D\uFF09
+definition-resource-error = {$name}\uFF08{$error}\uFF09
+definition-resource-read-ended = \u8D44\u6E90\u8BFB\u53D6\u5DF2\u7ED3\u675F\u3002
+definition-style-inline-limit = \u5185\u5D4C\u6837\u5F0F\u8FC7\u5927
+definition-style-inline-invalid = \u5185\u5D4C\u6837\u5F0F\u65E0\u6CD5\u89E3\u6790
+definition-style-import-limit = {$name}\uFF08\u6837\u5F0F\u5BFC\u5165\u8D85\u8FC7\u9650\u989D\uFF09
+definition-style-file-limit = {$name}\uFF08\u6837\u5F0F\u6587\u4EF6\u8FC7\u5927\uFF09
+
+audio-play = \u64AD\u653E\u53D1\u97F3
+audio-speex-hint = SPX/Speex \u53D1\u97F3\uFF08\u63D2\u4EF6\u79BB\u7EBF\u89E3\u7801\uFF09
+audio-format-hint = {$ext} \u53D1\u97F3
+audio-loading = \u6B63\u5728\u8BFB\u53D6\u53D1\u97F3\u2026
+audio-playing = \u6B63\u5728\u64AD\u653E\u53D1\u97F3
+audio-ended = \u53D1\u97F3\u64AD\u653E\u7ED3\u675F
+audio-not-found = \u672A\u627E\u5230\u97F3\u9891\uFF1A{$name}
+audio-unplayable = \u53EF\u80FD\u662F\u6587\u4EF6\u635F\u574F\u6216\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u6B64\u683C\u5F0F\u3002
+audio-playback-failed = \u97F3\u9891\u64AD\u653E\u5931\u8D25\uFF1A{$error}
+audio-pronunciation-failed = \u53D1\u97F3\u64AD\u653E\u5931\u8D25\uFF1A{$error}
+audio-permission-blocked = \u53D1\u97F3\u64AD\u653E\u5931\u8D25\uFF1A\u64AD\u653E\u6743\u9650\u88AB\u963B\u6B62\uFF0C\u8BF7\u518D\u6B21\u70B9\u51FB\u53D1\u97F3\u6309\u94AE\u6216\u8BCD\u6761\u53D1\u97F3\u56FE\u6807\u3002
+audio-decode-failed = \u65E0\u6CD5\u89E3\u7801 Speex \u53D1\u97F3\uFF1A{$name}
+audio-decode-limit = \u89E3\u7801\u53D1\u97F3\u8D85\u8FC7\u67E5\u8BCD\u7A97\u53E3\u8D44\u6E90\u9650\u989D\u3002
+
+source-idle = \u5C1A\u672A\u67E5\u8BE2
+source-queued = \u7B49\u5F85\u67E5\u8BE2\u2026
+source-running = \u6B63\u5728\u67E5\u8BE2\u2026
+source-ready = \u5DF2\u5B8C\u6210
+source-empty = \u672A\u627E\u5230\u7ED3\u679C
+source-error = \u67E5\u8BE2\u5931\u8D25
+source-cooldown = \u670D\u52A1\u51B7\u5374\u4E2D
+source-cooldown-seconds = \u670D\u52A1\u51B7\u5374\u4E2D \xB7 {$seconds} \u79D2\u540E\u53EF\u624B\u52A8\u91CD\u8BD5
+source-cooldown-ended = \u51B7\u5374\u5DF2\u7ED3\u675F\uFF0C\u53EF\u624B\u52A8\u91CD\u8BD5\uFF08\u5C1A\u672A\u786E\u8BA4\u6062\u590D\uFF09
+source-cancelled = \u5DF2\u53D6\u6D88
+source-skipped = \u672A\u67E5\u8BE2\uFF08\u524D\u5E8F\u6765\u6E90\u5DF2\u547D\u4E2D\uFF09
+toolbar-title = \u8BCD\u8BD1\u6865
+toolbar-title-enabled = \u8BCD\u8BD1\u6865 \u2713
+toolbar-source = \u9009\u62E9\u67E5\u8BE2\u6765\u6E90
+toolbar-query = \u67E5\u8BE2
+toolbar-query-tooltip = \u624B\u52A8\u8F93\u5165\u6216\u67E5\u8BE2\u9009\u4E2D\u6587\u5B57\uFF08Ctrl/\u2318+Alt+D\uFF09
+toolbar-toggle-tooltip = \u5355\u51FB\u5207\u6362\u67E5\u8BE2\u603B\u5F00\u5173\uFF1B\u53F3\u952E\u6DFB\u52A0\u672C\u5730\u8BCD\u5178\u76EE\u5F55
+toolbar-add-dictionary-tooltip = \u9009\u62E9\u672C\u5730\u8BCD\u5178\u6587\u4EF6\u5939\uFF1B\u5728\u7EBF\u7FFB\u8BD1\u53EF\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528
+settings-title = LexiBridge \xB7 \u8BCD\u8BD1\u6865
+settings-pane-title = \u8BCD\u8BD1\u6865
+dictionary-status-unselected = \u5C1A\u672A\u9009\u62E9\u8BCD\u5178\u3002
+dictionary-status-indexing = \u6B63\u5728\u5EFA\u7ACB\u8BCD\u76EE\u7D22\u5F15\u2026
+dictionary-status-ready = \u8BCD\u5178\u5DF2\u5C31\u7EEA\uFF08{$count} \u4E2A\u8BCD\u76EE\uFF09\u3002
+dictionary-status-ready-format = \u8BCD\u5178\u5DF2\u5C31\u7EEA\uFF08{$format} \xB7 {$count} \u4E2A\u8BCD\u76EE\uFF09\u3002
+dictionary-status-read-failed = \u8BFB\u53D6\u5931\u8D25\uFF1A{$error}
+dictionary-status-validating = \u6B63\u5728\u9A8C\u8BC1\u8BCD\u5178\u5E76\u5EFA\u7ACB\u7D22\u5F15\u2026
+dictionary-status-switch-failed = \u5207\u6362\u5931\u8D25\uFF0C\u4FDD\u7559\u539F\u8BCD\u5178\uFF1A{$error}
+dictionary-status-no-supported-files = \u6B64\u6587\u4EF6\u5939\u672A\u627E\u5230\u652F\u6301\u7684\u8BCD\u5178\uFF08MDX / StarDict / DSL\uFF09\u3002
+dictionary-status-scanning = \u6B63\u5728\u8BFB\u53D6\u8BCD\u5178\u6587\u4EF6\u5939\u2026
+dictionary-status-folder-failed = \u65E0\u6CD5\u8BFB\u53D6\u6587\u4EF6\u5939\uFF1A{$error}
+dictionary-check-file = \u8BF7\u68C0\u67E5\u8BCD\u5178\u6587\u4EF6\u662F\u5426\u53EF\u8BFB\u53D6\uFF0C\u4E14\u683C\u5F0F\u53D7\u652F\u6301\u3002
+dictionary-check-folder = \u8BF7\u68C0\u67E5\u8BCD\u5178\u6587\u4EF6\u5939\u662F\u5426\u5B58\u5728\u4E14\u53EF\u8BFB\u53D6\u3002
+dictionary-folder-limit = \u6700\u591A\u7BA1\u7406 32 \u4E2A\u8BCD\u5178\u76EE\u5F55\u3002
+dictionary-choose-first = \u8BF7\u5148\u5728\u201C\u8BBE\u7F6E \u2192 \u8BCD\u8BD1\u6865\u201D\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u5939\u3002
+dictionary-refresh-first = \u8BE5\u8BCD\u5178\u4E0D\u5728\u5F53\u524D\u6587\u4EF6\u5939\u5217\u8868\u4E2D\uFF0C\u8BF7\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002
+settings-picker-dictionary-folder = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u5939
+settings-picker-dictionary-file = \u9009\u62E9\u672C\u5730\u8BCD\u5178\u5165\u53E3\u6587\u4EF6
+settings-picker-resource-folder = \u9009\u62E9\u5F53\u524D\u8BCD\u5178\u7684\u5916\u7F6E\u8D44\u6E90\u6587\u4EF6\u5939
+settings-picker-mdd = \u9009\u62E9\u989D\u5916 MDD \u6587\u4EF6\u6216\u5206\u5377\uFF08\u53EF\u591A\u9009\uFF09
+settings-picker-filter-dictionary = \u672C\u5730\u8BCD\u5178\uFF08MDX / StarDict / DSL\uFF09
+settings-picker-filter-mdd = MDD \u8D44\u6E90\u6587\u4EF6
+settings-picker-filter-csv = CSV
+settings-picker-filter-tsv = TSV
+settings-picker-filter-json = JSON
+settings-picker-invalid-dictionary = \u8BF7\u9009\u62E9 .mdx\u3001.ifo\u3001.dsl \u6216 .dsl.dz\u3002
+settings-picker-dictionary-failed = \u65E0\u6CD5\u52A0\u8F7D\u8BCD\u5178\u5E93\uFF0C\u8BF7\u68C0\u67E5\u8BCD\u5178\u6587\u4EF6\u548C\u6587\u4EF6\u5939\u662F\u5426\u53EF\u8BFB\u53D6\u3002
+settings-picker-export-vocabulary = \u5BFC\u51FA\u751F\u8BCD
+settings-export-no-matches = \u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6CA1\u6709\u53EF\u5BFC\u51FA\u7684\u751F\u8BCD\u8BB0\u5F55\u3002
+settings-export-vocabulary-failed = \u65E0\u6CD5\u8BFB\u53D6\u8981\u5BFC\u51FA\u7684\u751F\u8BCD\u8BB0\u5F55\u3002
+settings-export-empty = \u8FD8\u6CA1\u6709\u751F\u8BCD\u8BB0\u5F55\u3002
+settings-picker-backup = \u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD
+settings-backup-failed = \u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5F53\u524D\u8BBE\u7F6E\u548C\u751F\u8BCD\u8BB0\u5F55\u3002
+settings-picker-import = \u5BFC\u5165\u8BCD\u8BD1\u6865\u5907\u4EFD
+settings-import-too-large = \u5907\u4EFD\u6587\u4EF6\u8D85\u8FC7 36 MiB\u3002
+settings-import-invalid-backup = \u8FD9\u4E0D\u662F\u652F\u6301\u7684\u8BCD\u8BD1\u6865\u5907\u4EFD\u3002
+settings-import-vocabulary-failed = \u65E0\u6CD5\u5BFC\u5165\u751F\u8BCD\u8BB0\u5F55\u3002
+settings-picker-relocate-folder = \u91CD\u65B0\u5B9A\u4F4D\u5907\u4EFD\u4E2D\u7684\u8BCD\u5178\u76EE\u5F55\uFF1A{$folder}
+settings-import-no-dictionaries = \u6240\u9009\u76EE\u5F55\u672A\u627E\u5230\u652F\u6301\u7684\u8BCD\u5178\uFF0C\u5BFC\u5165\u5DF2\u53D6\u6D88\uFF0C\u4FDD\u7559\u539F\u8BBE\u7F6E\u3002
+settings-import-dictionary-failed = \u65E0\u6CD5\u5BFC\u5165\u8BCD\u5178\uFF0C\u8BF7\u68C0\u67E5\u5907\u4EFD\u548C\u8BCD\u5178\u6587\u4EF6\u3002
+settings-lookup = \u67E5\u8BCD\u65B9\u5F0F
+settings-enabled = \u542F\u7528\u67E5\u8BCD\u4E0E\u7FFB\u8BD1\uFF08\u603B\u5F00\u5173\uFF09
+settings-click-enabled = \u70B9\u51FB\u5355\u8BCD\u540E\u81EA\u52A8\u67E5\u8BE2
+settings-selection-enabled = \u5212\u9009\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u81EA\u52A8\u67E5\u8BE2
+settings-selection-menu = \u5212\u9009\u83DC\u5355
+settings-selection-integrated = \u63D2\u4EF6\u67E5\u8BCD\u4E0E\u6279\u6CE8\u83DC\u5355
+settings-selection-native = Zotero \u81EA\u5E26\u83DC\u5355
+settings-library = \u8BCD\u5178\u5E93
+settings-current-source = \u5F53\u524D\u67E5\u8BE2\u6765\u6E90
+settings-choose-folder = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u5939\u2026
+settings-choose-file = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u2026
+settings-refresh-dictionaries = \u5237\u65B0\u8BCD\u5178\u5217\u8868
+settings-query-display = \u67E5\u8BE2\u4E0E\u663E\u793A
+settings-word-forms = \u539F\u8BCD\u672A\u547D\u4E2D\u65F6\u5C1D\u8BD5\u8BCD\u5F62\u8FD8\u539F
+settings-query-mode = \u67E5\u8BE2\u8303\u56F4
+settings-query-single = \u5F53\u524D\u6765\u6E90
+settings-query-fallback = \u672A\u547D\u4E2D\u65F6\u6309\u987A\u5E8F\u67E5\u5176\u4ED6\u6765\u6E90
+settings-query-all = \u8054\u5408\u67E5\u8BE2\u6240\u6709\u5DF2\u542F\u7528\u6765\u6E90
+settings-display-mode = \u663E\u793A\u65B9\u5F0F
+settings-display-original = \u8BCD\u5178\u539F\u6709\u6392\u7248\uFF08\u6837\u5F0F\u3001\u56FE\u7247\u3001\u5B57\u4F53\u4E0E\u53D1\u97F3\uFF09
+settings-display-text = \u7B80\u6D01\u6587\u5B57\u6392\u7248
+settings-resources = \u5F53\u524D\u8BCD\u5178\u7684\u914D\u5957\u8D44\u6E90
+settings-resource-order = \u5F53\u524D\u8BCD\u5178\u7684\u624B\u52A8 MDD \u987A\u5E8F
+settings-appearance = \u9605\u8BFB\u5916\u89C2\u4E0E\u53D1\u97F3
+settings-theme = \u4E3B\u9898
+settings-theme-original = \u4FDD\u6301\u8BCD\u5178\u539F\u6837
+settings-theme-light = \u6D45\u8272
+settings-theme-dark = \u6DF1\u8272\u9605\u8BFB
+settings-font-size = \u5B57\u53F7
+settings-popup-width = \u5F39\u7A97\u5BBD\u5EA6
+settings-popup-height = \u5F39\u7A97\u6700\u5927\u9AD8\u5EA6
+settings-pronunciation = \u53D1\u97F3\u6309\u94AE\u4F18\u5148\u4F7F\u7528
+settings-pronunciation-first = \u8BCD\u5178\u9996\u4E2A\u53D1\u97F3
+settings-pronunciation-uk = \u82F1\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
+settings-pronunciation-us = \u7F8E\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
+settings-auto-pronounce = \u67E5\u5230\u8BCD\u65F6\u81EA\u52A8\u6717\u8BFB\u9996\u9009\u53D1\u97F3
+settings-recursive = \u626B\u63CF\u5B50\u76EE\u5F55
+settings-translation = \u67E5\u8BE2\u4E0E\u7FFB\u8BD1
+settings-target-language = \u5728\u7EBF\u7FFB\u8BD1\u76EE\u6807\u8BED\u8A00
+settings-smart-routing = \u957F\u53E5\u81EA\u52A8\u4F18\u5148\u5728\u7EBF\u7FFB\u8BD1
+settings-note-mode = \u5199\u5165\u6587\u732E\u7B14\u8BB0\u65B9\u5F0F
+settings-annotation-comment = \u9AD8\u4EAE/\u4E0B\u5212\u7EBF\u9ED8\u8BA4\u9644\u5E26\u91CA\u4E49
+settings-sources = \u67E5\u8BE2\u6765\u6E90\u4E0E\u987A\u5E8F
+settings-source-enable = \u542F\u7528 {$name}
+settings-source-move-up = \u4E0A\u79FB {$name}
+settings-source-move-down = \u4E0B\u79FB {$name}
+settings-dictionary-order = \u8BCD\u5178\u67E5\u8BE2\u987A\u5E8F
+settings-folders = \u8BCD\u5178\u76EE\u5F55
+settings-add-folder = \u6DFB\u52A0\u8BCD\u5178\u76EE\u5F55\u2026
+settings-refresh-folders = \u5237\u65B0\u5168\u90E8\u76EE\u5F55
+settings-vocabulary = \u751F\u8BCD\u8BB0\u5F55
+settings-vocabulary-search = \u641C\u7D22\u5355\u8BCD\u3001\u91CA\u4E49\u6216\u6587\u732E\u2026
+settings-vocabulary-search-label = \u641C\u7D22\u751F\u8BCD\u8BB0\u5F55
+settings-vocabulary-filter = \u6309\u6587\u732E\u7B5B\u9009\u751F\u8BCD
+settings-vocabulary-all = \u5168\u90E8\u6587\u732E
+settings-export-csv = \u5BFC\u51FA CSV\u2026
+settings-export-csv-filtered = \u5BFC\u51FA\u7B5B\u9009 CSV\uFF08{$count} \u6761\uFF09\u2026
+settings-export-anki = \u5BFC\u51FA Anki TSV\u2026
+settings-export-anki-filtered = \u5BFC\u51FA\u7B5B\u9009 Anki TSV\uFF08{$count} \u6761\uFF09\u2026
+settings-export-anki-context-key = Anki \u5BFC\u51FA\u6309\u6587\u732E/\u9875\u7801\u533A\u5206\u540C\u8BCD\u5361\u7247
+settings-backup = \u8BBE\u7F6E\u8FC1\u79FB
+settings-export-backup = \u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u2026
+settings-import-backup = \u5BFC\u5165\u5907\u4EFD\u2026
+settings-working = \u6B63\u5728\u5904\u7406\u2026
+settings-done = \u64CD\u4F5C\u5B8C\u6210\u3002
+settings-ui-language = \u754C\u9762\u8BED\u8A00
+settings-ui-language-auto = \u8DDF\u968F Zotero\uFF08\u9ED8\u8BA4\uFF09
+settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
+settings-ui-language-en-us = English
+settings-ai = AI \u8BED\u5883\u91CA\u4E49\uFF08BYOK / Ollama\uFF09
+settings-ai-endpoint = \u63A5\u53E3\u5730\u5740
+settings-ai-model = \u6A21\u578B\u540D\u79F0
+settings-ai-use-ollama = \u586B\u5165\u672C\u5730 Ollama
+settings-ai-key = API \u5BC6\u94A5\uFF08\u4EC5\u672C\u673A\u4FDD\u5B58\uFF09
+settings-ai-save-key = \u4FDD\u5B58\u5BC6\u94A5
+settings-ai-clear-key = \u6E05\u9664\u5BC6\u94A5
+settings-ai-key-privacy = API \u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u673A Zotero \u504F\u597D\u4E2D\uFF0C\u7EDD\u4E0D\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\u6587\u4EF6
+source-kind-experimental = \u5B9E\u9A8C\u6027\u7FFB\u8BD1
+source-kind-local = \u672C\u5730
+source-enable-first = \u8BF7\u5148\u542F\u7528\u67E5\u8BE2\u6765\u6E90
+settings-ai-key-status-none = \u5F53\u524D\u72B6\u6001\uFF1A\u672A\u4FDD\u5B58\uFF08\u672C\u5730 Ollama \u53EF\u7559\u7A7A\uFF09\u3002
+settings-ai-key-status-bound = \u5F53\u524D\u72B6\u6001\uFF1A\u5DF2\u5728\u672C\u673A\u4FDD\u5B58 API \u5BC6\u94A5\u3002
+settings-ai-key-status-unbound = \u5F53\u524D\u72B6\u6001\uFF1A\u63A5\u53E3\u5730\u5740\u5DF2\u53D8\u66F4\uFF0C\u5F53\u524D\u63A5\u53E3\u4E0D\u4F1A\u53D1\u9001\u65E7\u5BC6\u94A5\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u6216\u6E05\u9664\u3002
+online-source-name-google = Google \u7FFB\u8BD1\uFF08\u5B9E\u9A8C\u6027\uFF09
+online-source-name-bing = Microsoft \u7FFB\u8BD1\uFF08Edge\uFF0C\u5B9E\u9A8C\u6027\uFF09
+online-source-name-youdao = \u6709\u9053\u7FFB\u8BD1\uFF08\u7F51\u9875\u4F53\u9A8C\uFF0C\u5B9E\u9A8C\u6027\uFF09
+online-source-name-mymemory = MyMemory \u7FFB\u8BD1\uFF08\u82F1\u2192\u7B80\u4E2D\uFF0C\u5B9E\u9A8C\u6027\uFF09
+online-source-name-ai = AI \u8BED\u5883\u91CA\u4E49\uFF08BYOK / Ollama\uFF09
+online-source-disclosure-google = \u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Google\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002
+online-source-disclosure-bing = \u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 Microsoft \u7FFB\u8BD1\u670D\u52A1\uFF1B\u5B9E\u9A8C\u6027\u670D\u52A1\u53EF\u80FD\u4E0D\u53EF\u7528\u6216\u9650\u6D41\u3002
+online-source-disclosure-youdao = \u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6709\u9053\u7FFB\u8BD1\u7F51\u9875\u4F53\u9A8C\u670D\u52A1\uFF1B\u63A5\u53E3\u53EF\u80FD\u53D8\u5316\u6216\u9650\u6D41\u3002
+online-source-disclosure-mymemory = \u5F00\u542F\u540E\uFF0C\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9 MyMemory\u3002\u9ED8\u8BA4\u4ECE\u82F1\u8BED\u7FFB\u8BD1\u5230\u76EE\u6807\u8BED\u8A00\uFF0C\u76EE\u6807\u4E3A\u82F1\u8BED\u65F6\u6309\u7B80\u4F53\u4E2D\u6587\u5230\u82F1\u8BED\u67E5\u8BE2\u3002\u4E0D\u53D1\u9001\u90AE\u7BB1\u3002
+online-source-disclosure-ai = \u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u8BCD\u3001\u5F53\u524D\u4E0A\u4E0B\u6587\u53E5\u4E0E\u6587\u732E\u6807\u9898\u4F1A\u53D1\u9001\u81F3\u60A8\u914D\u7F6E\u7684\u81EA\u5B9A\u4E49\u63A5\u53E3\u6216\u672C\u5730 Ollama\uFF1BAPI \u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u4E0D\u4F1A\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\u3002\u67E5\u8BE2\u6587\u672C\u6700\u591A 1200 \u5B57\u7B26\u3002
+annotation-color-yellow = \u9EC4\u8272
+annotation-color-red = \u7EA2\u8272
+annotation-color-green = \u7EFF\u8272
+annotation-color-blue = \u84DD\u8272
+annotation-color-purple = \u7D2B\u8272
+annotation-color-magenta = \u6D0B\u7EA2
+annotation-color-orange = \u6A59\u8272
+annotation-color-gray = \u7070\u8272
+annotation-attach-comment = \u9644\u5E26\u91CA\u4E49
+annotation-highlight = \u9AD8\u4EAE\u9009\u533A
+annotation-underline = \u6DFB\u52A0\u4E0B\u5212\u7EBF
+annotation-saved-highlight = \u5DF2\u4FDD\u5B58\u9AD8\u4EAE\u6279\u6CE8
+annotation-saved-underline = \u5DF2\u4FDD\u5B58\u4E0B\u5212\u7EBF\u6279\u6CE8
+annotation-save-failed = \u6279\u6CE8\u4FDD\u5B58\u5931\u8D25\uFF1A{$error}
+annotation-read-only = \u6B64\u6587\u732E\u53EA\u8BFB\uFF0C\u4E0D\u80FD\u4FDD\u5B58\u6279\u6CE8
+settings-intro = \u6DFB\u52A0\u672C\u5730\u8BCD\u5178\uFF0C\u5728\u9605\u8BFB\u4E2D\u67E5\u8BE2\u3001\u542C\u53D1\u97F3\u548C\u8BB0\u5F55\u751F\u8BCD\uFF1B\u4E5F\u53EF\u9009\u62E9\u5F00\u542F\u5B9E\u9A8C\u6027\u5728\u7EBF\u7FFB\u8BD1\u3002
+settings-selection-help-summary = \u5212\u9009\u4E0E\u6279\u6CE8\u8BF4\u660E
+settings-selection-help-1 = \u63D2\u4EF6\u83DC\u5355\u63D0\u4F9B\u67E5\u8BCD\u30018 \u8272\u9009\u62E9\u3001\u9AD8\u4EAE\u548C\u4E0B\u5212\u7EBF\u3002\u5173\u95ED\u5212\u9009\u81EA\u52A8\u67E5\u8BCD\u540E\uFF0C\u6279\u6CE8\u5DE5\u5177\u4ECD\u53EF\u4F7F\u7528\u3002\u83B7\u5F97\u672C\u5730\u91CA\u4E49\u540E\u53EF\u4E3B\u52A8\u6536\u85CF\u751F\u8BCD\u6216\u5199\u5165\u6587\u732E\u7B14\u8BB0\u3002
+settings-selection-help-2 = \u9009\u62E9 Zotero \u81EA\u5E26\u83DC\u5355\u65F6\u6682\u505C\u5212\u9009\u81EA\u52A8\u67E5\u8BCD\uFF1B\u70B9\u51FB\u53D6\u8BCD\u7531\u4E0A\u65B9\u5F00\u5173\u5355\u72EC\u63A7\u5236\u3002\u4E24\u4E2A\u81EA\u52A8\u67E5\u8BE2\u5F00\u5173\u5747\u5173\u95ED\u65F6\uFF0C\u4ECD\u53EF\u624B\u52A8\u8F93\u5165\u67E5\u8BE2\u3002
+settings-selection-help-3 = \u7528\u666E\u901A\u6307\u9488\u62D6\u9009\u5B8C\u6574\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5\uFF0C\u677E\u5F00\u9F20\u6807\u67E5\u8BE2\u3002\u9047\u5230 transfor- \u6362\u884C mation\uFF0C\u8BF7\u9009\u4E2D\u4E24\u90E8\u5206\uFF1B\u4FDD\u7559\u8FDE\u5B57\u7B26\u548C\u62FC\u63A5\u5199\u6CD5\u90FD\u4F1A\u67E5\u8BE2\u3002\u672C\u5730\u8BCD\u5178\u6700\u591A 256 \u5B57\u7B26\u300116 \u4E2A\u8BCD\uFF1B\u5F00\u542F\u5728\u7EBF\u6765\u6E90\u540E\u53EF\u7FFB\u8BD1\u6700\u591A 1200 \u5B57\u7B26\u7684\u77ED\u53E5\u6216\u6BB5\u843D\u3002
+settings-selection-help-4 = \u5982\u540C\u65F6\u542F\u7528 Hover Translate Eudic \u7684\u70B9\u51FB\u53D6\u8BCD\uFF0C\u5EFA\u8BAE\u5728\u5176\u8BBE\u7F6E\u4E2D\u5173\u95ED\u70B9\u51FB\u53D6\u8BCD\uFF0C\u907F\u514D\u4E24\u4E2A\u5F39\u7A97\u540C\u65F6\u51FA\u73B0\u3002
+settings-library-help = \u6DFB\u52A0\u672C\u5730\u8BCD\u5178\u76EE\u5F55\uFF0C\u9009\u62E9\u5F53\u524D\u8BCD\u5178\uFF1B\u53EF\u67E5\u8BE2\u5F53\u524D\u8BCD\u5178\u3001\u4F9D\u6B21\u56DE\u9000\uFF0C\u6216\u8054\u5408\u67E5\u8BE2\u3002
+settings-formats-help-summary = \u652F\u6301\u7684\u683C\u5F0F\u4E0E\u7D22\u5F15
+settings-formats-help-1 = \u652F\u6301 MDX\u3001StarDict\uFF08\u9009\u62E9 .ifo\uFF09\u548C DSL\uFF08.dsl / .dsl.dz\uFF09\u3002\u9ED8\u8BA4\u626B\u63CF\u5F53\u524D\u5C42\uFF1B\u4E0B\u65B9\u53EF\u5F00\u542F\u5B50\u76EE\u5F55\u626B\u63CF\u3002\u52A0\u5165\u65B0\u8BCD\u5178\u540E\u5237\u65B0\u5168\u90E8\u76EE\u5F55\u3002
+settings-formats-help-2 = \u6309\u67E5\u8BE2\u9700\u8981\u5EFA\u7ACB\u8BCD\u76EE\u7D22\u5F15\uFF0C\u6700\u591A\u4FDD\u7559\u516D\u90E8\u7A7A\u95F2\u8BCD\u5178\u7684\u7D22\u5F15\uFF0C\u4F7F\u7528\u4E2D\u7684\u7D22\u5F15\u53E6\u884C\u4FDD\u62A4\u3002\u672C\u5730\u8BCD\u5178\u53EA\u5728\u672C\u673A\u8BFB\u53D6\uFF1B\u5728\u7EBF\u7FFB\u8BD1\u9700\u5355\u72EC\u542F\u7528\u3002
+settings-resources-help-top = \u81EA\u52A8\u5173\u8054\u540C\u76EE\u5F55\u7684\u540C\u540D .mdd\u3001.1.mdd\u3001.2.mdd \u7B49\u5206\u5377\uFF0C\u540C\u65F6\u8BFB\u53D6\u8BCD\u6761\u5F15\u7528\u7684\u5916\u7F6E\u8D44\u6E90\u3002\u4E0D\u540C\u540D\u79F0\u6216\u4E0D\u540C\u76EE\u5F55\u7684\u8D44\u6E90\u5305\u53EF\u4EE5\u624B\u52A8\u6DFB\u52A0\u3002
+settings-resources-help-bottom = \u8D44\u6E90\u9009\u62E9\u6309\u8BCD\u5178\u5206\u522B\u4FDD\u5B58\u3002\u70B9\u51FB\u53D1\u97F3\u56FE\u6807\u6216\u97F3\u6807\u64AD\u653E\u672C\u5730\u97F3\u9891\uFF1B\u5DF2\u5185\u7F6E\u6807\u51C6 Ogg/SPX \u7684 Speex \u89E3\u7801\u5668\uFF0C\u65E0\u9700\u53E6\u88C5\u7A0B\u5E8F\u3002\u8BCD\u5178\u81EA\u5E26\u811A\u672C\u4E0D\u8FD0\u884C\uFF0C\u56E0\u6B64\u811A\u672C\u63A7\u5236\u7684\u7279\u6B8A\u529F\u80FD\u53EF\u80FD\u65E0\u6CD5\u5448\u73B0\u3002
+settings-choose-mdd = \u6DFB\u52A0 MDD \u6587\u4EF6 / \u5206\u5377\u2026
+settings-choose-resource-folder = \u9009\u62E9\u5916\u7F6E\u8D44\u6E90\u6587\u4EF6\u5939\u2026
+settings-reset-resources = \u6062\u590D\u81EA\u52A8\u5173\u8054
+settings-no-dictionary = \u672A\u9009\u62E9\u8BCD\u5178
+settings-no-folder = \u672A\u9009\u62E9\u6587\u4EF6\u5939
+settings-resource-folder-default = \u4F7F\u7528\u8BCD\u5178\u540C\u76EE\u5F55\u7684\u8D44\u6E90
+settings-extra-mdd-empty = \u672A\u624B\u52A8\u6DFB\u52A0\u5206\u5377\uFF08\u540C\u540D MDD \u4F1A\u81EA\u52A8\u5173\u8054\uFF09
+settings-resource-status-loaded = \u5DF2\u5173\u8054 {$count} \u4E2A MDD \u6587\u4EF6\uFF0C\u6309\u9700\u8BFB\u53D6\u5176\u4E2D\u8D44\u6E90\u3002
+settings-resource-status-auto = \u67E5\u8BE2\u65F6\u81EA\u52A8\u67E5\u627E\u914D\u5957 MDD \u548C\u6587\u4EF6\u5939\u8D44\u6E90\u3002
+settings-resource-inspect = \u68C0\u67E5\u914D\u5957\u8D44\u6E90
+settings-resource-copy-summary = \u590D\u5236\u8BCA\u65AD\u6458\u8981
+settings-resource-summary-copied = \u5DF2\u590D\u5236\u8BCA\u65AD\u6458\u8981\uFF08\u5DF2\u9690\u85CF\u672C\u673A\u8DEF\u5F84\uFF09\u3002
+settings-resource-summary-copy-failed = \u590D\u5236\u8BCA\u65AD\u6458\u8981\u5931\u8D25\u3002
+settings-resource-summary-title = \u8BCD\u8BD1\u6865\u914D\u5957\u8D44\u6E90\u68C0\u67E5\uFF08\u5DF2\u9690\u85CF\u672C\u673A\u8DEF\u5F84\uFF09
+settings-resource-report-dictionary = \u8BCD\u5178\u5165\u53E3
+settings-resource-report-folders = \u8D44\u6E90\u76EE\u5F55\uFF08\u6309\u4F18\u5148\u7EA7\uFF09
+settings-resource-report-archives = MDD \u5206\u5377\uFF08\u6309\u4F18\u5148\u7EA7\uFF09
+settings-resource-report-hints = \u6392\u67E5\u5EFA\u8BAE
+settings-resource-report-none = \u65E0
+settings-resource-status-ok = \u53EF\u7528
+settings-resource-status-missing = \u7F3A\u5931
+settings-resource-status-error = \u8BFB\u53D6\u5931\u8D25
+settings-resource-status-configured = \u5DF2\u914D\u7F6E\uFF08\u672A\u68C0\u67E5\u78C1\u76D8\uFF09
+settings-resource-origin-auto = \u81EA\u52A8\u5173\u8054
+settings-resource-origin-manual = \u624B\u52A8\u6DFB\u52A0
+settings-resource-folder-external = \u5916\u7F6E\u8D44\u6E90\u76EE\u5F55
+settings-resource-folder-dictionary = \u8BCD\u5178\u540C\u76EE\u5F55
+settings-resource-folder-companion = \u914D\u5957\u8D44\u6E90\u5B50\u76EE\u5F55
+settings-resource-hint-no-dictionary = \u672A\u9009\u62E9\u672C\u5730\u8BCD\u5178\u3002\u8BF7\u5148\u5728\u201C\u8BCD\u5178\u5E93\u201D\u4E2D\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u6216\u76EE\u5F55\u3002
+settings-resource-hint-dictionary-missing = \u5F53\u524D\u8BCD\u5178\u5165\u53E3\u6587\u4EF6\u7F3A\u5931\u6216\u4E0D\u53EF\u8BBF\u95EE\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u662F\u5426\u5DF2\u79FB\u52A8\uFF0C\u7136\u540E\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002
+settings-resource-hint-dictionary-error = \u65E0\u6CD5\u8BFB\u53D6\u5F53\u524D\u8BCD\u5178\u5165\u53E3\u6587\u4EF6\u7684\u72B6\u6001\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6743\u9650\u3002
+settings-resource-hint-missing-external-folder = \u5DF2\u914D\u7F6E\u7684\u5916\u7F6E\u8D44\u6E90\u6587\u4EF6\u5939\u4E0D\u53EF\u8BBF\u95EE\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u70B9\u51FB\u201C\u6062\u590D\u81EA\u52A8\u5173\u8054\u201D\u3002
+settings-resource-hint-missing-archive = \u90E8\u5206 MDD \u8D44\u6E90\u6587\u4EF6\u7F3A\u5931\u6216\u4E0D\u53EF\u8BFB\u53D6\uFF0C\u8BF7\u5728\u201C\u624B\u52A8 MDD \u987A\u5E8F\u201D\u4E2D\u79FB\u9664\u5931\u6548\u6761\u76EE\u6216\u91CD\u65B0\u6DFB\u52A0\u3002
+settings-resource-hint-no-mdd-found = \u672A\u68C0\u6D4B\u5230\u540C\u540D .mdd \u8D44\u6E90\u5305\u3002\u5982\u679C\u8BE5\u8BCD\u5178\u5305\u542B\u56FE\u7247\u3001\u6837\u5F0F\u6216\u53D1\u97F3\uFF0C\u8BF7\u5C06\u540C\u540D .mdd \u653E\u5165\u8BCD\u5178\u540C\u76EE\u5F55\uFF0C\u6216\u624B\u52A8\u6DFB\u52A0 MDD \u5206\u5377\u3002
+settings-resource-hint-volume-order = \u68C0\u6D4B\u5230 MDD \u5206\u5377\u7F16\u53F7\u5B58\u5728\u8DF3\u53F7\u6216\u975E\u9012\u589E\u987A\u5E8F\uFF08\u5982 .1.mdd / .2.mdd\uFF09\uFF1B\u8BF7\u786E\u8BA4\u5168\u90E8\u5206\u5377\u9F50\u5168\u5E76\u6309\u7F16\u53F7\u987A\u5E8F\u6392\u5217\u3002
+settings-resource-hint-fallback-preview = \u5F53\u524D\u4E3A\u7EAF\u524D\u7AEF\u914D\u7F6E\u68C0\u67E5\uFF0C\u4EC5\u5217\u51FA\u5DF2\u914D\u7F6E\u7684\u8BCD\u5178\u4E0E\u624B\u52A8 MDD \u6587\u4EF6\u540D\uFF1B\u5B8C\u6574\u78C1\u76D8\u6821\u9A8C\u8BF7\u5728 Zotero \u4E2D\u6267\u884C\u3002
+settings-resource-hint-all-ok = \u5DF2\u68C0\u67E5\u7684\u8BCD\u5178\u4E0E\u914D\u5957\u8D44\u6E90\u5747\u53EF\u7528\u3002
+`,
+    "en-US": `# LexiBridge interface messages
+
+popup-title = LexiBridge
+popup-dialog-label = LexiBridge: {$word}
+popup-close = Close
+popup-close-definition = Close definition
+popup-back = Back
+popup-forward = Forward
+popup-pin = Pin
+popup-unpin = Unpin
+popup-pin-tooltip = Pin popup
+popup-unpin-tooltip = Unpin popup
+popup-query-placeholder = Enter a word, phrase, or short sentence
+popup-query-label = Look up a word, phrase, or short sentence
+popup-query = Look up
+popup-browse = Browse entries
+popup-browse-loading = Loading entries\u2026
+popup-browse-empty = No entries match this prefix. Edit the search and select Browse entries again.
+popup-browse-all = All
+popup-browse-prev = Previous
+popup-browse-next = Next
+popup-browse-continue = Continue scanning
+popup-browse-budget-empty = Scanned a batch of dictionary blocks with no matches yet. Select Continue scanning to keep searching.
+popup-browse-end-empty = Reached the end of the dictionary. No more entries.
+popup-browse-footer = Dictionary entries \xB7 Page {$page} \xB7 Prefix: {$prefix}
+popup-browse-footer-end = Dictionary entries \xB7 Page {$page} \xB7 Prefix: {$prefix} \xB7 End of entries
+popup-browse-footer-budget = Dictionary entries \xB7 Page {$page} \xB7 Prefix: {$prefix} \xB7 Batch scan limit reached; continue to load more
+popup-browse-footer-budget-empty = Dictionary entries \xB7 Page {$page} \xB7 Prefix: {$prefix} \xB7 Batch scan limit reached; continue scanning
+popup-collect = Save word
+popup-collected = Word saved
+popup-note = Add to note
+popup-note-saved = Added to note
+popup-pronounce = Pronounce
+popup-replay = Replay
+popup-copy = Copy
+popup-copied = Translation copied
+popup-retry = Retry
+popup-sources = Sources
+popup-source-navigation = Jump to a source
+popup-searching = Searching sources\u2026
+popup-query-limit = Enter a query of up to 1,200 characters.
+popup-manual-hint = Enter a word or phrase and press Enter \xB7 Ctrl/\u2318+Alt+D
+popup-no-sources = Enable a local dictionary or an experimental translation service in settings.
+popup-sources-summary = Sources {$completed}/{$total} \xB7 {$count} results
+popup-fallback-summary = Skipped {$count} sources with no results
+popup-diagnostics = Query and resource diagnostics
+popup-diagnostics-summary = Query and resource diagnostics ({$count} sources failed)
+popup-diagnostics-empty = No results found.
+popup-diagnostics-error = The query could not be completed.
+popup-word-saved-detail = Saved the word and its context. You can export them in settings.
+popup-note-saved-detail = Saved to the current library.
+popup-switch-failed = Could not switch sources: {$error}
+popup-annotation-hint = Choose a color, then highlight or underline. Zotero saves the annotation.
+popup-attempt-not-found = {$word} (not found)
+popup-source-results = {$name} \xB7 {$count} results
+popup-use-online-source = Switch to an enabled online source or enable online translation in settings.
+popup-suggestion-label = Did you mean:
+source-unavailable = The selected source is unavailable.
+
+definition-word-form = {$match} (word form)
+definition-more = Show more definitions
+definition-more-count = Show more definitions ({$shown}/{$total})
+definition-query-ended = The lookup has ended.
+definition-window-closed = The dictionary popup has closed.
+definition-entry-too-large = The entry is too large to display.
+definition-entry-complex = The entry is too complex to display.
+definition-entry-unrenderable = The entry is too large or complex to display.
+definition-native-title = Original dictionary layout
+definition-native-frame-missing = Could not create the dictionary display area.
+definition-native-failed = Could not display the original layout: {$error}
+definition-native-text-fallback = Could not display the original layout. The text definition is still available: {$error}
+definition-image-missing = Image not found
+definition-image-missing-title = Not found: {$name}
+definition-diagnostic = {$name}: {$error}
+definition-resource-folders = Resource folder candidates: {$folders}
+definition-resource-archives = MDD search order: {$archives}
+definition-resource-none = None
+definition-resource-limit = {$name} (popup resource limit exceeded)
+definition-resource-error = {$name} ({$error})
+definition-resource-read-ended = Resource reading has ended.
+definition-style-inline-limit = Inline stylesheet is too large
+definition-style-inline-invalid = Could not parse the inline stylesheet
+definition-style-import-limit = {$name} (stylesheet import limit exceeded)
+definition-style-file-limit = {$name} (stylesheet is too large)
+
+audio-play = Play audio
+audio-speex-hint = SPX/Speex pronunciation (decoded offline by LexiBridge)
+audio-format-hint = {$ext} pronunciation
+audio-loading = Loading pronunciation\u2026
+audio-playing = Playing pronunciation
+audio-ended = Pronunciation finished
+audio-not-found = Audio not found: {$name}
+audio-unplayable = The file may be damaged or in an unsupported format.
+audio-playback-failed = Audio playback failed: {$error}
+audio-pronunciation-failed = Pronunciation failed: {$error}
+audio-permission-blocked = Pronunciation failed: Playback permission was blocked. Click Pronounce or the audio control in the definition to try again.
+audio-decode-failed = Could not decode the Speex audio: {$name}
+audio-decode-limit = Decoded audio exceeds the popup resource limit.
+
+source-idle = Idle
+source-queued = Waiting to search\u2026
+source-running = Searching\u2026
+source-ready = Complete
+source-empty = No results
+source-error = Query failed
+source-cooldown = Cooling down
+source-cooldown-seconds = Cooling down \xB7 retry manually in {$seconds} s
+source-cooldown-ended = Cooldown ended. You can retry manually. Service recovery is unconfirmed.
+source-cancelled = Cancelled
+source-skipped = Skipped after an earlier match
+toolbar-title = LexiBridge
+toolbar-title-enabled = LexiBridge \u2713
+toolbar-source = Select query source
+toolbar-query = Look up
+toolbar-query-tooltip = Type a query or look up selected text (Ctrl/\u2318+Alt+D)
+toolbar-toggle-tooltip = Click to toggle lookup. Right-click to add a local dictionary folder.
+toolbar-add-dictionary-tooltip = Choose a local dictionary folder. Enable online translation in settings.
+settings-title = LexiBridge
+settings-pane-title = LexiBridge
+dictionary-status-unselected = No dictionary selected.
+dictionary-status-indexing = Building the headword index\u2026
+dictionary-status-ready = Dictionary ready ({$count} entries).
+dictionary-status-ready-format = Dictionary ready ({$format} \xB7 {$count} entries).
+dictionary-status-read-failed = Failed to read dictionary: {$error}
+dictionary-status-validating = Validating the dictionary and building its index\u2026
+dictionary-status-switch-failed = Could not switch dictionaries. The previous dictionary is still active. {$error}
+dictionary-status-no-supported-files = No supported dictionaries (MDX / StarDict / DSL) were found in this folder.
+dictionary-status-scanning = Scanning dictionary folders\u2026
+dictionary-status-folder-failed = Could not read dictionary folder: {$error}
+dictionary-check-file = Check that the file is readable and in a supported format.
+dictionary-check-folder = Check that the dictionary folder exists and is readable.
+dictionary-folder-limit = You can manage up to 32 dictionary folders.
+dictionary-choose-first = Choose a dictionary folder in Settings \u2192 LexiBridge first.
+dictionary-refresh-first = This dictionary is missing from the current list. Refresh the dictionary list.
+settings-picker-dictionary-folder = Choose a dictionary folder
+settings-picker-dictionary-file = Choose a local dictionary file
+settings-picker-resource-folder = Choose an external resource folder for the current dictionary
+settings-picker-mdd = Choose additional MDD files or volumes (multiple selection allowed)
+settings-picker-filter-dictionary = Local dictionaries (MDX / StarDict / DSL)
+settings-picker-filter-mdd = MDD resource files
+settings-picker-filter-csv = CSV
+settings-picker-filter-tsv = TSV
+settings-picker-filter-json = JSON
+settings-picker-invalid-dictionary = Choose a .mdx, .ifo, .dsl, or .dsl.dz file.
+settings-picker-dictionary-failed = Could not load the dictionary library. Check that its files and folders are readable.
+settings-picker-export-vocabulary = Export vocabulary
+settings-export-no-matches = No vocabulary records match the current filters.
+settings-export-vocabulary-failed = Could not read the saved vocabulary for export.
+settings-export-empty = There are no saved vocabulary records.
+settings-picker-backup = Back up settings and vocabulary
+settings-backup-failed = Could not back up settings and vocabulary. Check the current settings and vocabulary records.
+settings-picker-import = Import a LexiBridge backup
+settings-import-too-large = The backup file is larger than 36 MiB.
+settings-import-invalid-backup = The file is not a valid LexiBridge backup.
+settings-import-vocabulary-failed = Could not import the saved vocabulary.
+settings-picker-relocate-folder = Locate the dictionary folder from the backup: {$folder}
+settings-import-no-dictionaries = No supported dictionaries were found in the selected folders. Import was cancelled and the existing settings were kept.
+settings-import-dictionary-failed = Could not import the dictionary library. Check the backup and dictionary files.
+settings-lookup = Lookup behavior
+settings-enabled = Enable lookup and translation
+settings-click-enabled = Look up words on click
+settings-selection-enabled = Look up selected words or phrases
+settings-selection-menu = Selection menu
+settings-selection-integrated = LexiBridge lookup and annotation menu
+settings-selection-native = Zotero menu
+settings-library = Dictionary library
+settings-current-source = Current query source
+settings-choose-folder = Choose dictionary folder\u2026
+settings-choose-file = Choose dictionary file\u2026
+settings-refresh-dictionaries = Refresh dictionaries
+settings-query-display = Query and display
+settings-word-forms = Try word forms when the original spelling has no match
+settings-query-mode = Query scope
+settings-query-single = Current source
+settings-query-fallback = Try other sources in order if there is no match
+settings-query-all = Search all enabled sources
+settings-display-mode = Display mode
+settings-display-original = Original dictionary layout, including styles, images, fonts, and audio
+settings-display-text = Plain text layout
+settings-resources = Resources for the current dictionary
+settings-resource-order = Manual MDD order for the current dictionary
+settings-appearance = Reading appearance and pronunciation
+settings-theme = Theme
+settings-theme-original = Use the dictionary theme
+settings-theme-light = Light
+settings-theme-dark = Dark
+settings-font-size = Font size
+settings-popup-width = Popup width
+settings-popup-height = Maximum popup height
+settings-pronunciation = Preferred pronunciation
+settings-pronunciation-first = First dictionary pronunciation
+settings-pronunciation-uk = British (fall back to the first)
+settings-pronunciation-us = American (fall back to the first)
+settings-auto-pronounce = Play the preferred pronunciation on match
+settings-recursive = Scan subfolders
+settings-translation = Lookup and translation
+settings-target-language = Online translation target language
+settings-smart-routing = Prefer online translation for long sentences
+settings-note-mode = Vocabulary note mode
+settings-annotation-comment = Include definitions in highlights and underlines by default
+settings-sources = Query sources and order
+settings-source-enable = Enable {$name}
+settings-source-move-up = Move {$name} up
+settings-source-move-down = Move {$name} down
+settings-dictionary-order = Dictionary lookup order
+settings-folders = Dictionary folders
+settings-add-folder = Add dictionary folder\u2026
+settings-refresh-folders = Refresh all folders
+settings-vocabulary = Saved vocabulary
+settings-vocabulary-search = Search words, definitions, or titles\u2026
+settings-vocabulary-search-label = Search saved vocabulary
+settings-vocabulary-filter = Filter vocabulary by publication
+settings-vocabulary-all = All publications
+settings-export-csv = Export CSV\u2026
+settings-export-csv-filtered = Export filtered CSV ({$count})\u2026
+settings-export-anki = Export Anki TSV\u2026
+settings-export-anki-filtered = Export filtered Anki TSV ({$count})\u2026
+settings-export-anki-context-key = Distinguish same-word Anki cards by publication/page
+settings-backup = Settings migration
+settings-export-backup = Back up settings and vocabulary\u2026
+settings-import-backup = Import backup\u2026
+settings-working = Working\u2026
+settings-done = Done.
+settings-ui-language = Interface language
+settings-ui-language-auto = Follow Zotero (default)
+settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
+settings-ui-language-en-us = English
+settings-ai = AI contextual definitions (BYOK / Ollama)
+settings-ai-endpoint = Endpoint URL
+settings-ai-model = Model name
+settings-ai-use-ollama = Use local Ollama
+settings-ai-key = API key (stored locally)
+settings-ai-save-key = Save API key
+settings-ai-clear-key = Clear API key
+settings-ai-key-privacy = The API key is stored in local Zotero preferences and excluded from settings backups.
+source-kind-experimental = Experimental
+source-kind-local = Local
+source-enable-first = Enable a query source first
+settings-ai-key-status-none = Status: Not saved (optional for local Ollama).
+settings-ai-key-status-bound = Status: API key is saved locally.
+settings-ai-key-status-unbound = Status: Endpoint changed. The saved key will not be sent until you re-save or clear it.
+online-source-name-google = Google Translate (Experimental)
+online-source-name-bing = Microsoft Translator (Edge, Experimental)
+online-source-name-youdao = Youdao Translate (Web, Experimental)
+online-source-name-mymemory = MyMemory Translate (Experimental)
+online-source-name-ai = AI Contextual Definitions (BYOK / Ollama)
+online-source-disclosure-google = When enabled, up to 1,200 characters of query text are sent to Google. This experimental service may be unavailable or rate-limited.
+online-source-disclosure-bing = When enabled, up to 1,200 characters of query text are sent to Microsoft Translator. This experimental service may be unavailable or rate-limited.
+online-source-disclosure-youdao = When enabled, up to 1,200 characters of query text are sent to Youdao web translation. The endpoint may change or be rate-limited.
+online-source-disclosure-mymemory = When enabled, up to 1,200 characters of query text are sent to MyMemory. Translates from English to the target language by default, or from Simplified Chinese to English when the target is English. No email address is sent.
+online-source-disclosure-ai = When enabled, the query term, surrounding sentence, and publication title are sent to your configured custom endpoint or local Ollama. Your API key is stored locally only and excluded from settings backups. Query text is limited to 1,200 characters.
+annotation-color-yellow = Yellow
+annotation-color-red = Red
+annotation-color-green = Green
+annotation-color-blue = Blue
+annotation-color-purple = Purple
+annotation-color-magenta = Magenta
+annotation-color-orange = Orange
+annotation-color-gray = Gray
+annotation-attach-comment = Include definition
+annotation-highlight = Highlight
+annotation-underline = Underline
+annotation-saved-highlight = Highlight saved
+annotation-saved-underline = Underline saved
+annotation-save-failed = Failed to save annotation: {$error}
+annotation-read-only = Read-only item; annotations cannot be saved.
+settings-intro = Add local dictionaries to look up words, play audio, and save vocabulary while reading. Optional experimental online translation is off by default.
+settings-selection-help-summary = Selection and annotation guide
+settings-selection-help-1 = The LexiBridge menu provides lookup, 8 highlight colors, highlighting, and underlining. Annotation tools remain available even when automatic lookup on selection is off. After a local dictionary match, you can save words or add them to an item note.
+settings-selection-help-2 = Choosing the Zotero menu pauses automatic lookup on text selection; click-to-lookup is controlled separately above. When both automatic triggers are off, manual lookup still works.
+settings-selection-help-3 = Drag across a word, phrase, or short sentence with the normal pointer and release to look it up. For hyphenated line breaks such as transfor- mation, select both parts; both hyphenated and joined forms are checked. Local dictionaries accept up to 256 characters and 16 words; enabled online sources translate up to 1,200 characters.
+settings-selection-help-4 = If Hover Translate Eudic click lookup is also enabled, disable click lookup there to avoid two popups opening together.
+settings-library-help = Add local dictionary folders and choose the active source. Search only the current source, fall back in order, or query all enabled sources.
+settings-formats-help-summary = Supported formats and indexing
+settings-formats-help-1 = Supports MDX, StarDict (.ifo), and DSL (.dsl / .dsl.dz). Scans only the top level by default; enable subfolder scanning below. Refresh all folders after adding new dictionaries.
+settings-formats-help-2 = Headword indexes are built on demand, retaining up to six idle dictionaries while protecting active ones. Local dictionaries are read only on this computer; online translation must be enabled explicitly.
+settings-resources-help-top = Matching .mdd, .1.mdd, .2.mdd volumes in the same folder are linked automatically alongside external assets referenced by entries. Archives with different names or in other folders can be added manually.
+settings-resources-help-bottom = Resource settings are saved per dictionary. Click speaker icons or phonetics to play local audio; a standard Ogg/SPX Speex decoder is built in. Dictionary scripts never run, so script-driven widgets may not appear.
+settings-choose-mdd = Add MDD files / volumes\u2026
+settings-choose-resource-folder = Choose external resource folder\u2026
+settings-reset-resources = Reset to auto-link
+settings-no-dictionary = No dictionary selected
+settings-no-folder = No folder selected
+settings-resource-folder-default = Using resources in the dictionary folder
+settings-extra-mdd-empty = No manual volumes added (matching MDD files link automatically)
+settings-resource-status-loaded = Linked {$count} MDD file(s); resources are loaded on demand.
+settings-resource-status-auto = Companion MDD files and resource folders are linked automatically during lookup.
+settings-resource-inspect = Check resources
+settings-resource-copy-summary = Copy diagnostic summary
+settings-resource-summary-copied = Copied diagnostic summary (local paths omitted).
+settings-resource-summary-copy-failed = Failed to copy diagnostic summary.
+settings-resource-summary-title = LexiBridge Resource Check (local paths omitted)
+settings-resource-report-dictionary = Dictionary entry
+settings-resource-report-folders = Resource folders (by priority)
+settings-resource-report-archives = MDD archives (by priority)
+settings-resource-report-hints = Troubleshooting notes
+settings-resource-report-none = None
+settings-resource-status-ok = OK
+settings-resource-status-missing = Missing
+settings-resource-status-error = Read error
+settings-resource-status-configured = Configured (not checked on disk)
+settings-resource-origin-auto = auto
+settings-resource-origin-manual = manual
+settings-resource-folder-external = External resource folder
+settings-resource-folder-dictionary = Dictionary folder
+settings-resource-folder-companion = Companion resource folder
+settings-resource-hint-no-dictionary = No local dictionary selected. Choose a dictionary file or folder in Dictionary library first.
+settings-resource-hint-dictionary-missing = The dictionary entry file is missing or inaccessible. Check whether the file was moved, then refresh dictionaries.
+settings-resource-hint-dictionary-error = Could not read the dictionary entry file status. Check file permissions.
+settings-resource-hint-missing-external-folder = The configured external resource folder is inaccessible. Choose it again or select Reset to auto-link.
+settings-resource-hint-missing-archive = One or more MDD archive files are missing or unreadable. Remove broken entries or add them again.
+settings-resource-hint-no-mdd-found = No matching .mdd resource archive was found. If this dictionary includes styles, images, or audio, place the matching .mdd next to the .mdx file or add MDD volumes manually.
+settings-resource-hint-volume-order = Detected a gap or non-ascending order in MDD volume numbers (e.g. .1.mdd, .2.mdd). Verify all volumes are present and ordered by number.
+settings-resource-hint-fallback-preview = Configuration-only check in preview mode. Run this check in Zotero to verify files on disk.
+settings-resource-hint-all-ok = All inspected dictionary and companion resources are available.
+`
+  });
+
+  // src/i18n.js
+  var UI_LANGUAGES = Object.freeze(["auto", "zh-CN", "en-US"]);
+  function parseFtl(text) {
+    const entries2 = [];
+    for (const line of text.split(/\r?\n/u)) {
+      const match = /^([A-Za-z][\w-]*)[ \t]*=[ \t]*(.*)$/u.exec(line);
+      if (match) entries2.push([match[1], match[2].trimEnd()]);
+    }
+    return Object.fromEntries(entries2);
+  }
+  function resolveUiLocale(prefValue, hostLocale) {
+    if (prefValue === "zh-CN" || prefValue === "en-US") return prefValue;
+    return typeof hostLocale === "string" && /^en/i.test(hostLocale) ? "en-US" : "zh-CN";
+  }
+  var catalogs = Object.fromEntries(Object.entries(I18N_CATALOG).map(([locale, text]) => [locale, parseFtl(text)]));
+  function createI18n(locale) {
+    locale = resolveUiLocale(locale);
+    const messages = catalogs[locale], fallback = catalogs["zh-CN"];
+    return {
+      locale,
+      t(key, vars = {}) {
+        const message = Object.hasOwn(messages, key) ? messages[key] : Object.hasOwn(fallback, key) ? fallback[key] : key;
+        return message.replace(/\{\s*\$([A-Za-z][\w-]*)\s*\}/gu, (placeholder, name) => Object.hasOwn(vars, name) ? String(vars[name]) : placeholder);
+      }
+    };
+  }
+
   // src/online-engine-catalog.js
   var TARGET_LANGUAGES = Object.freeze(["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de"]);
   var definitions = {
@@ -143,6 +806,35 @@
   var MAX_QUERY_SOURCES = 5e3 + ONLINE_ENGINE_IDS.length;
   function onlineEngine(engineId) {
     return ONLINE_ENGINE_CATALOG[engineId];
+  }
+  function resolveTranslator(i18n) {
+    if (!i18n) return null;
+    if (typeof i18n === "function") return i18n();
+    if (typeof i18n === "string") return createI18n(i18n);
+    if (typeof i18n.t === "function") return i18n;
+    return null;
+  }
+  function onlineEngineName(engineId, i18n) {
+    const definition = onlineEngine(engineId);
+    if (!definition) return "";
+    const translator = resolveTranslator(i18n);
+    if (translator) {
+      const key = "online-source-name-" + engineId;
+      const translated = translator.t(key);
+      if (translated && translated !== key) return translated;
+    }
+    return definition.name;
+  }
+  function onlineEngineDisclosure(engineId, i18n) {
+    const definition = onlineEngine(engineId);
+    if (!definition) return "";
+    const translator = resolveTranslator(i18n);
+    if (translator) {
+      const key = "online-source-disclosure-" + engineId;
+      const translated = translator.t(key);
+      if (translated && translated !== key) return translated;
+    }
+    return definition.disclosure;
   }
   function defaultOnlineSource(engineId) {
     const definition = onlineEngine(engineId);
@@ -8532,315 +9224,6 @@
     return { position, snapshot: () => ({ mode, left, top, x: anchorX, y: anchorY }), cleanup };
   }
 
-  // src/i18n-catalog.js
-  var I18N_CATALOG = Object.freeze({
-    "zh-CN": `# LexiBridge interface messages
-
-popup-title = \u8BCD\u8BD1\u6865
-popup-dialog-label = \u8BCD\u8BD1\u6865\uFF1A{$word}
-popup-close = \u5173\u95ED
-popup-close-definition = \u5173\u95ED\u91CA\u4E49
-popup-back = \u8FD4\u56DE
-popup-forward = \u524D\u8FDB
-popup-pin = \u56FA\u5B9A
-popup-unpin = \u53D6\u6D88\u56FA\u5B9A
-popup-pin-tooltip = \u56FA\u5B9A\u5F39\u7A97
-popup-unpin-tooltip = \u53D6\u6D88\u56FA\u5B9A\u5F39\u7A97
-popup-query-placeholder = \u8F93\u5165\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
-popup-query-label = \u67E5\u8BE2\u5355\u8BCD\u3001\u8BCD\u7EC4\u6216\u77ED\u53E5
-popup-query = \u67E5\u8BE2
-popup-browse = \u6D4F\u89C8\u8BCD\u76EE
-popup-browse-loading = \u6B63\u5728\u8BFB\u53D6\u8BCD\u76EE\u2026
-popup-browse-empty = \u6CA1\u6709\u8BE5\u524D\u7F00\u7684\u8BCD\u76EE\u3002\u4FEE\u6539\u8F93\u5165\u6846\u540E\u518D\u6B21\u70B9\u51FB\u201C\u6D4F\u89C8\u8BCD\u76EE\u201D\u3002
-popup-collect = \u6536\u85CF
-popup-collected = \u5DF2\u6536\u85CF
-popup-note = \u5199\u5165\u7B14\u8BB0
-popup-note-saved = \u5DF2\u5199\u5165\u7B14\u8BB0
-popup-pronounce = \u53D1\u97F3
-popup-replay = \u91CD\u64AD
-popup-copy = \u590D\u5236
-popup-copied = \u5DF2\u590D\u5236\u7FFB\u8BD1
-popup-retry = \u91CD\u8BD5
-popup-sources = \u6765\u6E90
-popup-source-navigation = \u67E5\u8BE2\u6765\u6E90\u8DF3\u8F6C
-popup-searching = \u6B63\u5728\u67E5\u8BE2\u6765\u6E90\u2026
-popup-query-limit = \u8BF7\u8F93\u5165\u6700\u591A 1200 \u5B57\u7B26\u7684\u67E5\u8BE2\u3002
-popup-manual-hint = \u8F93\u5165\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u6309 Enter \u67E5\u8BE2 \xB7 Ctrl/\u2318+Alt+D
-popup-no-sources = \u6CA1\u6709\u542F\u7528\u7684\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528\u672C\u5730\u8BCD\u5178\u6216\u5B9E\u9A8C\u6027\u7FFB\u8BD1\u670D\u52A1\u3002
-popup-sources-summary = \u6765\u6E90 {$completed}/{$total} \xB7 {$count} \u6761\u7ED3\u679C
-popup-fallback-summary = \u5DF2\u8DF3\u8FC7 {$count} \u4E2A\u672A\u547D\u4E2D\u6765\u6E90
-popup-diagnostics = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD
-popup-diagnostics-summary = \u67E5\u8BE2\u4E0E\u8D44\u6E90\u8BCA\u65AD\uFF08{$count} \u4E2A\u5931\u8D25\u6765\u6E90\uFF09
-popup-diagnostics-empty = \u672A\u627E\u5230\u7ED3\u679C\u3002
-popup-diagnostics-error = \u67E5\u8BE2\u672A\u80FD\u5B8C\u6210\u3002
-source-idle = \u5C1A\u672A\u67E5\u8BE2
-source-queued = \u7B49\u5F85\u67E5\u8BE2\u2026
-source-running = \u6B63\u5728\u67E5\u8BE2\u2026
-source-ready = \u5DF2\u5B8C\u6210
-source-empty = \u672A\u627E\u5230\u7ED3\u679C
-source-error = \u67E5\u8BE2\u5931\u8D25
-source-cooldown = \u670D\u52A1\u51B7\u5374\u4E2D
-source-cooldown-seconds = \u670D\u52A1\u51B7\u5374\u4E2D \xB7 {$seconds} \u79D2\u540E\u53EF\u624B\u52A8\u91CD\u8BD5
-source-cooldown-ended = \u51B7\u5374\u5DF2\u7ED3\u675F\uFF0C\u53EF\u624B\u52A8\u91CD\u8BD5\uFF08\u5C1A\u672A\u786E\u8BA4\u6062\u590D\uFF09
-source-cancelled = \u5DF2\u53D6\u6D88
-source-skipped = \u672A\u67E5\u8BE2\uFF08\u524D\u5E8F\u6765\u6E90\u5DF2\u547D\u4E2D\uFF09
-toolbar-title = \u8BCD\u8BD1\u6865
-toolbar-title-enabled = \u8BCD\u8BD1\u6865 \u2713
-toolbar-source = \u9009\u62E9\u67E5\u8BE2\u6765\u6E90
-toolbar-query = \u67E5\u8BE2
-toolbar-query-tooltip = \u624B\u52A8\u8F93\u5165\u6216\u67E5\u8BE2\u9009\u4E2D\u6587\u5B57\uFF08Ctrl/\u2318+Alt+D\uFF09
-toolbar-toggle-tooltip = \u5355\u51FB\u5207\u6362\u67E5\u8BE2\u603B\u5F00\u5173\uFF1B\u53F3\u952E\u6DFB\u52A0\u672C\u5730\u8BCD\u5178\u76EE\u5F55
-toolbar-add-dictionary-tooltip = \u9009\u62E9\u672C\u5730\u8BCD\u5178\u6587\u4EF6\u5939\uFF1B\u5728\u7EBF\u7FFB\u8BD1\u53EF\u5728\u8BBE\u7F6E\u4E2D\u542F\u7528
-settings-title = LexiBridge \xB7 \u8BCD\u8BD1\u6865
-settings-lookup = \u67E5\u8BCD\u65B9\u5F0F
-settings-enabled = \u542F\u7528\u67E5\u8BCD\u4E0E\u7FFB\u8BD1\uFF08\u603B\u5F00\u5173\uFF09
-settings-click-enabled = \u70B9\u51FB\u5355\u8BCD\u540E\u81EA\u52A8\u67E5\u8BE2
-settings-selection-enabled = \u5212\u9009\u5355\u8BCD\u6216\u8BCD\u7EC4\u540E\u81EA\u52A8\u67E5\u8BE2
-settings-selection-menu = \u5212\u9009\u83DC\u5355
-settings-selection-integrated = \u63D2\u4EF6\u67E5\u8BCD\u4E0E\u6279\u6CE8\u83DC\u5355
-settings-selection-native = Zotero \u81EA\u5E26\u83DC\u5355
-settings-library = \u8BCD\u5178\u5E93
-settings-current-source = \u5F53\u524D\u67E5\u8BE2\u6765\u6E90
-settings-choose-folder = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u5939\u2026
-settings-choose-file = \u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u2026
-settings-refresh-dictionaries = \u5237\u65B0\u8BCD\u5178\u5217\u8868
-settings-query-display = \u67E5\u8BE2\u4E0E\u663E\u793A
-settings-word-forms = \u539F\u8BCD\u672A\u547D\u4E2D\u65F6\u5C1D\u8BD5\u8BCD\u5F62\u8FD8\u539F
-settings-query-mode = \u67E5\u8BE2\u8303\u56F4
-settings-query-single = \u5F53\u524D\u6765\u6E90
-settings-query-fallback = \u672A\u547D\u4E2D\u65F6\u6309\u987A\u5E8F\u67E5\u5176\u4ED6\u6765\u6E90
-settings-query-all = \u8054\u5408\u67E5\u8BE2\u6240\u6709\u5DF2\u542F\u7528\u6765\u6E90
-settings-display-mode = \u663E\u793A\u65B9\u5F0F
-settings-display-original = \u8BCD\u5178\u539F\u6709\u6392\u7248\uFF08\u6837\u5F0F\u3001\u56FE\u7247\u3001\u5B57\u4F53\u4E0E\u53D1\u97F3\uFF09
-settings-display-text = \u7B80\u6D01\u6587\u5B57\u6392\u7248
-settings-resources = \u5F53\u524D\u8BCD\u5178\u7684\u914D\u5957\u8D44\u6E90
-settings-resource-order = \u5F53\u524D\u8BCD\u5178\u7684\u624B\u52A8 MDD \u987A\u5E8F
-settings-appearance = \u9605\u8BFB\u5916\u89C2\u4E0E\u53D1\u97F3
-settings-theme = \u4E3B\u9898
-settings-theme-original = \u4FDD\u6301\u8BCD\u5178\u539F\u6837
-settings-theme-light = \u6D45\u8272
-settings-theme-dark = \u6DF1\u8272\u9605\u8BFB
-settings-font-size = \u5B57\u53F7
-settings-popup-width = \u5F39\u7A97\u5BBD\u5EA6
-settings-popup-height = \u5F39\u7A97\u6700\u5927\u9AD8\u5EA6
-settings-pronunciation = \u53D1\u97F3\u6309\u94AE\u4F18\u5148\u4F7F\u7528
-settings-pronunciation-first = \u8BCD\u5178\u9996\u4E2A\u53D1\u97F3
-settings-pronunciation-uk = \u82F1\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
-settings-pronunciation-us = \u7F8E\u5F0F\uFF08\u65E0\u6CD5\u8BC6\u522B\u65F6\u7528\u9996\u4E2A\uFF09
-settings-auto-pronounce = \u67E5\u5230\u8BCD\u65F6\u81EA\u52A8\u6717\u8BFB\u9996\u9009\u53D1\u97F3
-settings-recursive = \u626B\u63CF\u5B50\u76EE\u5F55
-settings-translation = \u67E5\u8BE2\u4E0E\u7FFB\u8BD1
-settings-target-language = \u5728\u7EBF\u7FFB\u8BD1\u76EE\u6807\u8BED\u8A00
-settings-smart-routing = \u957F\u53E5\u81EA\u52A8\u4F18\u5148\u5728\u7EBF\u7FFB\u8BD1
-settings-note-mode = \u5199\u5165\u6587\u732E\u7B14\u8BB0\u65B9\u5F0F
-settings-annotation-comment = \u9AD8\u4EAE/\u4E0B\u5212\u7EBF\u9ED8\u8BA4\u9644\u5E26\u91CA\u4E49
-settings-sources = \u67E5\u8BE2\u6765\u6E90\u4E0E\u987A\u5E8F
-settings-source-enable = \u542F\u7528 {$name}
-settings-source-move-up = \u4E0A\u79FB {$name}
-settings-source-move-down = \u4E0B\u79FB {$name}
-settings-dictionary-order = \u8BCD\u5178\u67E5\u8BE2\u987A\u5E8F
-settings-folders = \u8BCD\u5178\u76EE\u5F55
-settings-add-folder = \u6DFB\u52A0\u8BCD\u5178\u76EE\u5F55\u2026
-settings-refresh-folders = \u5237\u65B0\u5168\u90E8\u76EE\u5F55
-settings-vocabulary = \u751F\u8BCD\u8BB0\u5F55
-settings-vocabulary-search = \u641C\u7D22\u5355\u8BCD\u3001\u91CA\u4E49\u6216\u6587\u732E\u2026
-settings-vocabulary-search-label = \u641C\u7D22\u751F\u8BCD\u8BB0\u5F55
-settings-vocabulary-filter = \u6309\u6587\u732E\u7B5B\u9009\u751F\u8BCD
-settings-vocabulary-all = \u5168\u90E8\u6587\u732E
-settings-export-csv = \u5BFC\u51FA CSV\u2026
-settings-export-anki = \u5BFC\u51FA Anki TSV\u2026
-settings-backup = \u8BBE\u7F6E\u8FC1\u79FB
-settings-export-backup = \u5907\u4EFD\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u2026
-settings-import-backup = \u5BFC\u5165\u5907\u4EFD\u2026
-settings-working = \u6B63\u5728\u5904\u7406\u2026
-settings-done = \u64CD\u4F5C\u5B8C\u6210\u3002
-settings-ui-language = \u754C\u9762\u8BED\u8A00
-settings-ui-language-auto = \u8DDF\u968F Zotero\uFF08\u9ED8\u8BA4\uFF09
-settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
-settings-ui-language-en-us = English
-settings-ai = AI \u8BED\u5883\u91CA\u4E49\uFF08BYOK / Ollama\uFF09
-settings-ai-endpoint = \u63A5\u53E3\u5730\u5740
-settings-ai-model = \u6A21\u578B\u540D\u79F0
-settings-ai-use-ollama = \u586B\u5165\u672C\u5730 Ollama
-settings-ai-key = API \u5BC6\u94A5\uFF08\u4EC5\u672C\u673A\u4FDD\u5B58\uFF09
-settings-ai-save-key = \u4FDD\u5B58\u5BC6\u94A5
-settings-ai-clear-key = \u6E05\u9664\u5BC6\u94A5
-settings-ai-key-privacy = API \u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u673A Zotero \u504F\u597D\u4E2D\uFF0C\u7EDD\u4E0D\u5199\u5165\u8BBE\u7F6E\u5907\u4EFD\u6587\u4EF6
-source-kind-experimental = \u5B9E\u9A8C\u6027\u7FFB\u8BD1
-source-kind-local = \u672C\u5730
-source-enable-first = \u8BF7\u5148\u542F\u7528\u67E5\u8BE2\u6765\u6E90
-settings-ai-key-status-none = \u5F53\u524D\u72B6\u6001\uFF1A\u672A\u4FDD\u5B58\uFF08\u672C\u5730 Ollama \u53EF\u7559\u7A7A\uFF09\u3002
-settings-ai-key-status-bound = \u5F53\u524D\u72B6\u6001\uFF1A\u5DF2\u5728\u672C\u673A\u4FDD\u5B58 API \u5BC6\u94A5\u3002
-settings-ai-key-status-unbound = \u5F53\u524D\u72B6\u6001\uFF1A\u63A5\u53E3\u5730\u5740\u5DF2\u53D8\u66F4\uFF0C\u5F53\u524D\u63A5\u53E3\u4E0D\u4F1A\u53D1\u9001\u65E7\u5BC6\u94A5\uFF0C\u8BF7\u91CD\u65B0\u4FDD\u5B58\u6216\u6E05\u9664\u3002
-`,
-    "en-US": `# LexiBridge interface messages
-
-popup-title = LexiBridge
-popup-dialog-label = LexiBridge: {$word}
-popup-close = Close
-popup-close-definition = Close definition
-popup-back = Back
-popup-forward = Forward
-popup-pin = Pin
-popup-unpin = Unpin
-popup-pin-tooltip = Pin popup
-popup-unpin-tooltip = Unpin popup
-popup-query-placeholder = Enter a word, phrase, or short sentence
-popup-query-label = Look up a word, phrase, or short sentence
-popup-query = Look up
-popup-browse = Browse entries
-popup-browse-loading = Loading entries\u2026
-popup-browse-empty = No entries match this prefix. Edit the search and select Browse entries again.
-popup-collect = Save word
-popup-collected = Word saved
-popup-note = Add to note
-popup-note-saved = Added to note
-popup-pronounce = Pronounce
-popup-replay = Replay
-popup-copy = Copy
-popup-copied = Translation copied
-popup-retry = Retry
-popup-sources = Sources
-popup-source-navigation = Jump to a source
-popup-searching = Searching sources\u2026
-popup-query-limit = Enter a query of up to 1,200 characters.
-popup-manual-hint = Enter a word or phrase and press Enter \xB7 Ctrl/\u2318+Alt+D
-popup-no-sources = Enable a local dictionary or an experimental translation service in settings.
-popup-sources-summary = Sources {$completed}/{$total} \xB7 {$count} results
-popup-fallback-summary = Skipped {$count} sources with no results
-popup-diagnostics = Query and resource diagnostics
-popup-diagnostics-summary = Query and resource diagnostics ({$count} sources failed)
-popup-diagnostics-empty = No results found.
-popup-diagnostics-error = The query could not be completed.
-source-idle = Idle
-source-queued = Waiting to search\u2026
-source-running = Searching\u2026
-source-ready = Complete
-source-empty = No results
-source-error = Query failed
-source-cooldown = Cooling down
-source-cooldown-seconds = Cooling down \xB7 retry manually in {$seconds} s
-source-cooldown-ended = Cooldown ended. You can retry manually. Service recovery is unconfirmed.
-source-cancelled = Cancelled
-source-skipped = Skipped after an earlier match
-toolbar-title = LexiBridge
-toolbar-title-enabled = LexiBridge \u2713
-toolbar-source = Select query source
-toolbar-query = Look up
-toolbar-query-tooltip = Type a query or look up selected text (Ctrl/\u2318+Alt+D)
-toolbar-toggle-tooltip = Click to toggle lookup. Right-click to add a local dictionary folder.
-toolbar-add-dictionary-tooltip = Choose a local dictionary folder. Enable online translation in settings.
-settings-title = LexiBridge
-settings-lookup = Lookup behavior
-settings-enabled = Enable lookup and translation
-settings-click-enabled = Look up words on click
-settings-selection-enabled = Look up selected words or phrases
-settings-selection-menu = Selection menu
-settings-selection-integrated = LexiBridge lookup and annotation menu
-settings-selection-native = Zotero menu
-settings-library = Dictionary library
-settings-current-source = Current query source
-settings-choose-folder = Choose dictionary folder\u2026
-settings-choose-file = Choose dictionary file\u2026
-settings-refresh-dictionaries = Refresh dictionaries
-settings-query-display = Query and display
-settings-word-forms = Try word forms when the original spelling has no match
-settings-query-mode = Query scope
-settings-query-single = Current source
-settings-query-fallback = Try other sources in order if there is no match
-settings-query-all = Search all enabled sources
-settings-display-mode = Display mode
-settings-display-original = Original dictionary layout, including styles, images, fonts, and audio
-settings-display-text = Plain text layout
-settings-resources = Resources for the current dictionary
-settings-resource-order = Manual MDD order for the current dictionary
-settings-appearance = Reading appearance and pronunciation
-settings-theme = Theme
-settings-theme-original = Use the dictionary theme
-settings-theme-light = Light
-settings-theme-dark = Dark
-settings-font-size = Font size
-settings-popup-width = Popup width
-settings-popup-height = Maximum popup height
-settings-pronunciation = Preferred pronunciation
-settings-pronunciation-first = First dictionary pronunciation
-settings-pronunciation-uk = British (fall back to the first)
-settings-pronunciation-us = American (fall back to the first)
-settings-auto-pronounce = Play the preferred pronunciation on match
-settings-recursive = Scan subfolders
-settings-translation = Lookup and translation
-settings-target-language = Online translation target language
-settings-smart-routing = Prefer online translation for long sentences
-settings-note-mode = Vocabulary note mode
-settings-annotation-comment = Include definitions in highlights and underlines by default
-settings-sources = Query sources and order
-settings-source-enable = Enable {$name}
-settings-source-move-up = Move {$name} up
-settings-source-move-down = Move {$name} down
-settings-dictionary-order = Dictionary lookup order
-settings-folders = Dictionary folders
-settings-add-folder = Add dictionary folder\u2026
-settings-refresh-folders = Refresh all folders
-settings-vocabulary = Saved vocabulary
-settings-vocabulary-search = Search words, definitions, or titles\u2026
-settings-vocabulary-search-label = Search saved vocabulary
-settings-vocabulary-filter = Filter vocabulary by publication
-settings-vocabulary-all = All publications
-settings-export-csv = Export CSV\u2026
-settings-export-anki = Export Anki TSV\u2026
-settings-backup = Settings migration
-settings-export-backup = Back up settings and vocabulary\u2026
-settings-import-backup = Import backup\u2026
-settings-working = Working\u2026
-settings-done = Done.
-settings-ui-language = Interface language
-settings-ui-language-auto = Follow Zotero (default)
-settings-ui-language-zh-cn = \u7B80\u4F53\u4E2D\u6587
-settings-ui-language-en-us = English
-settings-ai = AI contextual definitions (BYOK / Ollama)
-settings-ai-endpoint = Endpoint URL
-settings-ai-model = Model name
-settings-ai-use-ollama = Use local Ollama
-settings-ai-key = API key (stored locally)
-settings-ai-save-key = Save API key
-settings-ai-clear-key = Clear API key
-settings-ai-key-privacy = The API key is stored in local Zotero preferences and excluded from settings backups.
-source-kind-experimental = Experimental
-source-kind-local = Local
-source-enable-first = Enable a query source first
-settings-ai-key-status-none = Status: Not saved (optional for local Ollama).
-settings-ai-key-status-bound = Status: API key is saved locally.
-settings-ai-key-status-unbound = Status: Endpoint changed. The saved key will not be sent until you re-save or clear it.
-`
-  });
-
-  // src/i18n.js
-  var UI_LANGUAGES = Object.freeze(["auto", "zh-CN", "en-US"]);
-  function parseFtl(text) {
-    const entries2 = [];
-    for (const line of text.split(/\r?\n/u)) {
-      const match = /^([A-Za-z][\w-]*)[ \t]*=[ \t]*(.*)$/u.exec(line);
-      if (match) entries2.push([match[1], match[2].trimEnd()]);
-    }
-    return Object.fromEntries(entries2);
-  }
-  function resolveUiLocale(prefValue, hostLocale) {
-    if (prefValue === "zh-CN" || prefValue === "en-US") return prefValue;
-    return typeof hostLocale === "string" && /^en/i.test(hostLocale) ? "en-US" : "zh-CN";
-  }
-  var catalogs = Object.fromEntries(Object.entries(I18N_CATALOG).map(([locale, text]) => [locale, parseFtl(text)]));
-  function createI18n(locale) {
-    locale = resolveUiLocale(locale);
-    const messages = catalogs[locale], fallback = catalogs["zh-CN"];
-    return {
-      locale,
-      t(key, vars = {}) {
-        const message = Object.hasOwn(messages, key) ? messages[key] : Object.hasOwn(fallback, key) ? fallback[key] : key;
-        return message.replace(/\{\s*\$([A-Za-z][\w-]*)\s*\}/gu, (placeholder, name) => Object.hasOwn(vars, name) ? String(vars[name]) : placeholder);
-      }
-    };
-  }
-
   // src/render.js
   var defaultI18n = createI18n("zh-CN");
   var HTML = "http://www.w3.org/1999/xhtml";
@@ -8886,9 +9269,12 @@ settings-ai-key-status-unbound = Status: Endpoint changed. The saved key will no
     if (text != null) node.textContent = text;
     return node;
   }
-  function renderDefinition(doc, html) {
+  function parseDefinitionFragment(html, { parsed } = {}) {
     if (html.length > 4e6) throw new Error("\u8BCD\u6761\u8FC7\u5927\uFF0C\u6682\u4E0D\u80FD\u663E\u793A\u3002");
-    const parsed = parseFragment(html);
+    return parsed ?? parseFragment(html);
+  }
+  function renderDefinition(doc, html, options = {}) {
+    const parsed = parseDefinitionFragment(html, options);
     const fragment = doc.createDocumentFragment();
     const stack = [{ source: parsed, target: fragment, depth: 0 }];
     let count = 0;
@@ -9279,8 +9665,147 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
   // src/preferences-panel.js
   var DEFAULT_OLLAMA_ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions";
   var CONTROL_CHARS = new RegExp("\\p{Cc}", "u");
+  var VOCABULARY_PAGE_SIZE = 20;
+  var safeBasename = (value) => String(value || "").split(/[\\/]/).filter(Boolean).pop() || "";
+  var tagNameOf = (node) => String(node?.localName || node?.tagName || "").replace(/^html:/i, "").toLowerCase();
+  function findAncestorByTag(node, tag) {
+    for (let current2 = node?.parentNode; current2; current2 = current2.parentNode) {
+      if (tagNameOf(current2) === tag) return current2;
+    }
+    return null;
+  }
+  function findDescendantsByTag(root, tag) {
+    const matched = [];
+    const walk = (parent) => {
+      for (const child of parent?.children || []) {
+        if (tagNameOf(child) === tag) matched.push(child);
+        walk(child);
+      }
+    };
+    walk(root);
+    return matched;
+  }
+  function inferDictionaryFormat(path) {
+    const lower = String(path || "").toLowerCase();
+    if (lower.endsWith(".mdx")) return "MDX";
+    if (lower.endsWith(".ifo")) return "StarDict";
+    if (lower.endsWith(".dsl") || lower.endsWith(".dsl.dz")) return "DSL";
+    return "unknown";
+  }
+  function sanitizeDiagnosticText(text) {
+    return String(text || "").replace(/[A-Za-z]:[\\/][^\s,;()[\]'"<>|]+/g, "[redacted-path]").replace(/\\\\[^\s\\]+\\[^\s,;()[\]'"<>|]+/g, "[redacted-path]").replace(/(^|[\s(:：=])\/(?:[^/\s,:：;()[\]'"<>|]+\/)+[^/\s,:：;()[\]'"<>|]*/g, "$1[redacted-path]");
+  }
+  function hasVolumeNumberIssue(archives) {
+    const numbers = [];
+    for (const item of archives || []) {
+      const match = /\.(\d+)\.mdd$/i.exec(item?.name || "");
+      if (match) numbers.push(Number(match[1]));
+    }
+    if (!numbers.length) return false;
+    for (let i = 1; i < numbers.length; i++) {
+      if (numbers[i] < numbers[i - 1]) return true;
+    }
+    const unique = [...new Set(numbers)].sort((a, b) => a - b);
+    const start = unique[0];
+    if (start > 1) return true;
+    for (let i = 1; i < unique.length; i++) {
+      if (unique[i] !== unique[i - 1] + 1) return true;
+    }
+    return false;
+  }
+  function normalizeResourceReport(raw) {
+    if (!raw || raw.hasDictionary === false || !raw.dictionary) {
+      return {
+        hasDictionary: false,
+        dictionary: null,
+        folders: [],
+        archives: [],
+        hintCodes: Array.isArray(raw?.hintCodes) && raw.hintCodes.length ? [...new Set(raw.hintCodes)] : ["no-dictionary"],
+        hints: Array.isArray(raw?.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : []
+      };
+    }
+    const folders2 = (Array.isArray(raw.folders) ? raw.folders : []).map((item, index) => ({
+      kind: item?.kind === "external" || item?.kind === "companion" ? item.kind : "dictionary",
+      label: item?.kind === "companion" ? safeBasename(item?.label || "") : "",
+      order: Number.isInteger(item?.order) ? item.order : index + 1,
+      status: ["ok", "missing", "error", "configured"].includes(item?.status) ? item.status : "error"
+    }));
+    const archives = (Array.isArray(raw.archives) ? raw.archives : []).map((item, index) => ({
+      name: safeBasename(item?.name || ""),
+      origin: item?.origin === "auto" ? "auto" : "manual",
+      order: Number.isInteger(item?.order) ? item.order : index + 1,
+      status: ["ok", "missing", "error", "configured"].includes(item?.status) ? item.status : "error"
+    }));
+    return {
+      hasDictionary: true,
+      dictionary: {
+        name: safeBasename(raw.dictionary.name || ""),
+        format: String(raw.dictionary.format || "unknown"),
+        status: ["ok", "missing", "error", "configured"].includes(raw.dictionary.status) ? raw.dictionary.status : "error"
+      },
+      folders: folders2,
+      archives,
+      hintCodes: Array.isArray(raw.hintCodes) ? [...new Set(raw.hintCodes)] : [],
+      hints: Array.isArray(raw.hints) ? raw.hints.map(sanitizeDiagnosticText).filter(Boolean) : []
+    };
+  }
+  function folderDisplayLabel(folder, ui) {
+    if (folder.kind === "external") return ui.t("settings-resource-folder-external");
+    if (folder.kind === "companion") {
+      const base = ui.t("settings-resource-folder-companion");
+      return folder.label ? `${base} (${folder.label})` : base;
+    }
+    return ui.t("settings-resource-folder-dictionary");
+  }
+  function resourceStatusLabel(status, ui) {
+    return ui.t("settings-resource-status-" + (["ok", "missing", "error", "configured"].includes(status) ? status : "error"));
+  }
+  function resourceHintText(code, ui) {
+    const key = "settings-resource-hint-" + code;
+    const text = ui.t(key);
+    return text === key ? "" : text;
+  }
+  function formatResourceDiagnosticsSummary(report, ui) {
+    const normalized = normalizeResourceReport(report);
+    const { t } = ui, isEn = ui.locale === "en-US";
+    const sep = isEn ? ": " : "\uFF1A";
+    const lines = [t("settings-resource-summary-title")];
+    if (!normalized.hasDictionary || !normalized.dictionary) {
+      lines.push(`${t("settings-resource-report-dictionary")}${sep}${t("settings-no-dictionary")}`);
+    } else {
+      const dict = normalized.dictionary;
+      lines.push(`${t("settings-resource-report-dictionary")}${sep}${dict.name} [${dict.format}] - ${resourceStatusLabel(dict.status, ui)}`);
+      lines.push(`${t("settings-resource-report-folders")}${sep}`);
+      if (normalized.folders.length) {
+        for (const folder of normalized.folders) {
+          lines.push(`  ${folder.order}. ${folderDisplayLabel(folder, ui)} - ${resourceStatusLabel(folder.status, ui)}`);
+        }
+      } else {
+        lines.push(`  - ${t("settings-resource-report-none")}`);
+      }
+      lines.push(`${t("settings-resource-report-archives")}${sep}`);
+      if (normalized.archives.length) {
+        for (const archive of normalized.archives) {
+          const origin = t(archive.origin === "auto" ? "settings-resource-origin-auto" : "settings-resource-origin-manual");
+          const originTag = isEn ? ` (${origin})` : `\uFF08${origin}\uFF09`;
+          lines.push(`  ${archive.order}. ${archive.name}${originTag} - ${resourceStatusLabel(archive.status, ui)}`);
+        }
+      } else {
+        lines.push(`  - ${t("settings-resource-report-none")}`);
+      }
+    }
+    const notes = [
+      ...normalized.hintCodes.map((code) => resourceHintText(code, ui)).filter(Boolean),
+      ...normalized.hints
+    ];
+    if (notes.length) {
+      lines.push(`${t("settings-resource-report-hints")}${sep}`);
+      for (const note of notes) lines.push(`  - ${note}`);
+    }
+    return sanitizeDiagnosticText(lines.join("\n"));
+  }
   function setLabelText(control, text) {
-    const label = control?.closest?.("label");
+    const label = control?.closest?.("label") || findAncestorByTag(control, "label");
     if (!label?.childNodes) return;
     for (const node of [...label.childNodes]) {
       if (node.nodeType === 3 && node.nodeValue?.trim()) {
@@ -9290,13 +9815,15 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     }
   }
   function setOptionTexts(select, entries2) {
-    if (!select?.querySelectorAll) return;
+    if (!select) return;
+    const queried = select.querySelectorAll ? [...select.querySelectorAll("option")] : [];
+    const options = queried.length ? queried : findDescendantsByTag(select, "option");
     for (const [value, text] of entries2) {
-      const option = [...select.querySelectorAll("option")].find((item) => item.value === value);
+      const option = options.find((item) => item.value === value);
       if (option) option.textContent = text;
     }
   }
-  function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, dictionaries: dictionaries2, onOrder, onFolders, onRemoveFolder, folders: folders2, onRefresh, sources, onSources, i18n, hostLocale }) {
+  function mountEnhancements(win, { get, set, getSecret, getSecretState, setSecret, vocabulary, onExport, onBackup, onImport, onResourceOrder, onInspectResources, onCopyText, dictionaries: dictionaries2, onOrder, onFolders, onRemoveFolder, folders: folders2, onRefresh, sources, onSources, i18n, hostLocale }) {
     const doc = win.document, host = doc.getElementById("local-mdx-enhancements");
     if (!host) return () => {
     };
@@ -9324,26 +9851,43 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     };
     const status = element(doc, "p");
     status.setAttribute("role", "status");
+    let statusResolver = null;
+    let statusLocale = ui.locale;
+    const clearStatus = () => {
+      statusResolver = null;
+      statusLocale = ui.locale;
+      status.className = "";
+      status.textContent = "";
+    };
+    const setStatus = (resolverOrText, { danger = false, active = resolveI18n() } = {}) => {
+      status.className = danger ? "settings-danger" : "";
+      if (typeof resolverOrText === "function") {
+        statusResolver = resolverOrText;
+        statusLocale = active.locale;
+        status.textContent = resolverOrText(active);
+        return;
+      }
+      statusResolver = null;
+      statusLocale = active.locale;
+      status.textContent = String(resolverOrText ?? "");
+    };
     const fields = /* @__PURE__ */ new Map();
-    const button = (parent, label, action) => {
+    const button = (parent, label, action, onAfter) => {
       const node = element(doc, "button", textOf(label));
       node.type = "button";
       if (typeof label === "function") registerLocalizer((current2) => {
         node.textContent = label(current2);
       });
       node.addEventListener("click", async () => {
-        const active = resolveI18n();
         const disabled = node.disabled;
         node.disabled = true;
-        status.className = "";
-        status.textContent = active.t("settings-working");
+        setStatus((current2) => current2.t("settings-working"));
         try {
           await action();
-          status.textContent = resolveI18n().t("settings-done");
-          refresh();
+          setStatus((current2) => current2.t("settings-done"));
+          (onAfter || refresh)();
         } catch (error) {
-          status.className = "settings-danger";
-          status.textContent = error.message;
+          setStatus(error?.message || "", { danger: true });
         } finally {
           node.disabled = disabled;
         }
@@ -9500,18 +10044,16 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     endpointInput.placeholder = DEFAULT_OLLAMA_ENDPOINT;
     endpointInput.spellcheck = false;
     endpointInput.addEventListener("change", () => {
-      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const active = resolveI18n();
       const value = endpointInput.value.trim();
       if (!validateAiEndpoint(value)) {
         endpointInput.setAttribute("aria-invalid", "true");
-        status.className = "settings-danger";
-        status.textContent = isEn ? "Invalid AI endpoint URL. Use https:// or a local loopback address (http://localhost, http://127.0.0.1, or http://[::1]) without embedded credentials." : "AI \u63A5\u53E3\u5730\u5740\u65E0\u6548\uFF1A\u4EC5\u652F\u6301 https:// \u6216\u672C\u673A\u5730\u5740\uFF08http://localhost / http://127.0.0.1 / http://[::1]\uFF09\uFF0C\u4E14\u4E0D\u80FD\u5305\u542B\u7528\u6237\u540D\u6216\u5BC6\u7801\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Invalid AI endpoint URL. Use https:// or a local loopback address (http://localhost, http://127.0.0.1, or http://[::1]) without embedded credentials." : "AI \u63A5\u53E3\u5730\u5740\u65E0\u6548\uFF1A\u4EC5\u652F\u6301 https:// \u6216\u672C\u673A\u5730\u5740\uFF08http://localhost / http://127.0.0.1 / http://[::1]\uFF09\uFF0C\u4E14\u4E0D\u80FD\u5305\u542B\u7528\u6237\u540D\u6216\u5BC6\u7801\u3002", { danger: true, active });
         return;
       }
       endpointInput.removeAttribute?.("aria-invalid");
       endpointInput.value = value;
-      status.className = "";
-      status.textContent = "";
+      clearStatus();
       set("aiEndpoint", value);
       syncSecretState(active);
     });
@@ -9524,18 +10066,16 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     modelInput.maxLength = 128;
     modelInput.spellcheck = false;
     modelInput.addEventListener("change", () => {
-      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const active = resolveI18n();
       const value = modelInput.value.trim();
       if (!validateAiModel(value)) {
         modelInput.setAttribute("aria-invalid", "true");
-        status.className = "settings-danger";
-        status.textContent = isEn ? "Invalid AI model name. Use up to 128 characters without control characters." : "AI \u6A21\u578B\u540D\u79F0\u65E0\u6548\uFF1A\u6700\u591A 128 \u4E2A\u5B57\u7B26\uFF0C\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Invalid AI model name. Use up to 128 characters without control characters." : "AI \u6A21\u578B\u540D\u79F0\u65E0\u6548\uFF1A\u6700\u591A 128 \u4E2A\u5B57\u7B26\uFF0C\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002", { danger: true, active });
         return;
       }
       modelInput.removeAttribute?.("aria-invalid");
       modelInput.value = value;
-      status.className = "";
-      status.textContent = "";
+      clearStatus();
       set("aiModel", value);
     });
     field((current2) => current2.t("settings-ai-model"), "aiModel", modelInput, "", void 0, aiGrid);
@@ -9544,13 +10084,12 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     ollamaButton.type = "button";
     ollamaButton.setAttribute("data-ai-preset", "ollama");
     ollamaButton.addEventListener("click", () => {
-      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const active = resolveI18n();
       endpointInput.value = DEFAULT_OLLAMA_ENDPOINT;
       endpointInput.removeAttribute?.("aria-invalid");
       set("aiEndpoint", DEFAULT_OLLAMA_ENDPOINT);
       syncSecretState(active);
-      status.className = "";
-      status.textContent = isEn ? "Filled the local Ollama endpoint URL. Enter a model name." : "\u5DF2\u586B\u5165\u672C\u5730 Ollama \u63A5\u53E3\u5730\u5740\uFF0C\u8BF7\u586B\u5199\u6A21\u578B\u540D\u79F0\u3002";
+      setStatus((current2) => current2.locale === "en-US" ? "Filled the local Ollama endpoint URL. Enter a model name." : "\u5DF2\u586B\u5165\u672C\u5730 Ollama \u63A5\u53E3\u5730\u5740\uFF0C\u8BF7\u586B\u5199\u6A21\u578B\u540D\u79F0\u3002", { active });
       modelInput.focus?.();
     });
     aiPresetActions.append(ollamaButton);
@@ -9593,40 +10132,34 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       keyStatus.textContent = active.t("settings-ai-key-status-" + state);
     };
     saveKeyButton.addEventListener("click", async () => {
-      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const active = resolveI18n();
       const value = keyInput.value.trim();
       if (!value) {
-        status.className = "settings-danger";
-        status.textContent = isEn ? "Enter an API key, or select Clear API key to remove the saved key." : "\u8BF7\u8F93\u5165 API \u5BC6\u94A5\uFF0C\u6216\u70B9\u51FB\u201C\u6E05\u9664\u5BC6\u94A5\u201D\u79FB\u9664\u5DF2\u4FDD\u5B58\u5BC6\u94A5\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Enter an API key, or select Clear API key to remove the saved key." : "\u8BF7\u8F93\u5165 API \u5BC6\u94A5\uFF0C\u6216\u70B9\u51FB\u201C\u6E05\u9664\u5BC6\u94A5\u201D\u79FB\u9664\u5DF2\u4FDD\u5B58\u5BC6\u94A5\u3002", { danger: true, active });
         return;
       }
       if (CONTROL_CHARS.test(value)) {
-        status.className = "settings-danger";
-        status.textContent = isEn ? "The API key cannot contain control characters." : "API \u5BC6\u94A5\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "The API key cannot contain control characters." : "API \u5BC6\u94A5\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002", { danger: true, active });
         return;
       }
       try {
         await setSecret?.("aiApiKey", value);
         keyInput.value = "";
         syncSecretState(active);
-        status.className = "";
-        status.textContent = isEn ? "API key saved locally." : "API \u5BC6\u94A5\u5DF2\u4FDD\u5B58\u5728\u672C\u673A\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "API key saved locally." : "API \u5BC6\u94A5\u5DF2\u4FDD\u5B58\u5728\u672C\u673A\u3002", { active });
       } catch {
-        status.className = "settings-danger";
-        status.textContent = isEn ? "Failed to save API key." : "\u4FDD\u5B58 API \u5BC6\u94A5\u5931\u8D25\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Failed to save API key." : "\u4FDD\u5B58 API \u5BC6\u94A5\u5931\u8D25\u3002", { danger: true, active });
       }
     });
     clearKeyButton.addEventListener("click", async () => {
-      const active = resolveI18n(), isEn = active.locale === "en-US";
+      const active = resolveI18n();
       try {
         await setSecret?.("aiApiKey", "");
         keyInput.value = "";
         syncSecretState(active);
-        status.className = "";
-        status.textContent = isEn ? "Cleared the locally saved API key." : "\u5DF2\u6E05\u9664\u672C\u673A\u4FDD\u5B58\u7684 API \u5BC6\u94A5\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Cleared the locally saved API key." : "\u5DF2\u6E05\u9664\u672C\u673A\u4FDD\u5B58\u7684 API \u5BC6\u94A5\u3002", { active });
       } catch {
-        status.className = "settings-danger";
-        status.textContent = isEn ? "Failed to clear API key." : "\u6E05\u9664 API \u5BC6\u94A5\u5931\u8D25\u3002";
+        setStatus((current2) => current2.locale === "en-US" ? "Failed to clear API key." : "\u6E05\u9664 API \u5BC6\u94A5\u5931\u8D25\u3002", { danger: true, active });
       }
     });
     keyControls.append(keyInput, saveKeyButton, clearKeyButton);
@@ -9635,6 +10168,153 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     const resourcesSection = section((current2) => current2.t("settings-resource-order"), true);
     const resources = element(doc, "div");
     resourcesSection.append(resources);
+    const resourceInspectActions = actionRow(resourcesSection);
+    const resourceReport = element(doc, "div");
+    resourceReport.className = "resource-inspect-report";
+    resourceReport.setAttribute("data-resource-report", "");
+    resourceReport.hidden = true;
+    let lastResourceReport = null, lastResourceKey = "";
+    const fallbackInspectResources = () => {
+      const path = get("path") || "";
+      if (!path) return { hasDictionary: false, dictionary: null, folders: [], archives: [], hintCodes: ["no-dictionary"] };
+      let options = {};
+      try {
+        options = JSON.parse(get("resources") || "{}")[path] || {};
+      } catch {
+      }
+      const folderRows = [];
+      if (options.folder) folderRows.push({ kind: "external", order: 1, status: "configured" });
+      folderRows.push({ kind: "dictionary", order: folderRows.length + 1, status: "configured" });
+      const archiveRows = (Array.isArray(options.extraArchives) ? options.extraArchives : []).map((item, index) => ({
+        name: safeBasename(item),
+        origin: "manual",
+        order: index + 1,
+        status: "configured"
+      }));
+      const hintCodes = ["fallback-preview"];
+      if (hasVolumeNumberIssue(archiveRows)) hintCodes.push("volume-order");
+      return {
+        hasDictionary: true,
+        dictionary: { name: safeBasename(path), format: inferDictionaryFormat(path), status: "configured" },
+        folders: folderRows,
+        archives: archiveRows,
+        hintCodes
+      };
+    };
+    const renderResourceReport = (active = ui) => {
+      if (!lastResourceReport) {
+        resourceReport.hidden = true;
+        resourceReport.replaceChildren();
+        copySummaryButton.hidden = true;
+        return;
+      }
+      const { t } = active, isEn = active.locale === "en-US";
+      const sep = isEn ? ": " : "\uFF1A";
+      resourceReport.hidden = false;
+      copySummaryButton.hidden = false;
+      resourceReport.replaceChildren();
+      const title = element(doc, "p", t("settings-resource-summary-title"));
+      title.className = "settings-count";
+      resourceReport.append(title);
+      if (!lastResourceReport.hasDictionary || !lastResourceReport.dictionary) {
+        empty(resourceReport, t("settings-resource-hint-no-dictionary"));
+      } else {
+        const dict = lastResourceReport.dictionary;
+        const dictRow = listRow(resourceReport, "");
+        dictRow.main.replaceChildren(
+          element(doc, "strong", `${t("settings-resource-report-dictionary")}${sep}${dict.name}`),
+          element(doc, "small", `[${dict.format}] \xB7 ${resourceStatusLabel(dict.status, active)}`)
+        );
+        if (dict.status === "missing" || dict.status === "error") dictRow.main.className = "settings-row-main settings-danger";
+        const foldersHeader = element(doc, "p", t("settings-resource-report-folders"));
+        foldersHeader.className = "settings-count";
+        resourceReport.append(foldersHeader);
+        if (lastResourceReport.folders.length) {
+          for (const folder of lastResourceReport.folders) {
+            const itemRow = listRow(resourceReport, "");
+            itemRow.main.replaceChildren(
+              element(doc, "strong", `${folder.order}. ${folderDisplayLabel(folder, active)}`),
+              element(doc, "small", resourceStatusLabel(folder.status, active))
+            );
+            if (folder.status === "missing" || folder.status === "error") itemRow.main.className = "settings-row-main settings-danger";
+          }
+        } else {
+          empty(resourceReport, t("settings-resource-report-none"));
+        }
+        const archivesHeader = element(doc, "p", t("settings-resource-report-archives"));
+        archivesHeader.className = "settings-count";
+        resourceReport.append(archivesHeader);
+        if (lastResourceReport.archives.length) {
+          for (const archive of lastResourceReport.archives) {
+            const origin = t(archive.origin === "auto" ? "settings-resource-origin-auto" : "settings-resource-origin-manual");
+            const itemRow = listRow(resourceReport, "");
+            itemRow.main.replaceChildren(
+              element(doc, "strong", `${archive.order}. ${archive.name}`),
+              element(doc, "small", `${origin} \xB7 ${resourceStatusLabel(archive.status, active)}`)
+            );
+            if (archive.status === "missing" || archive.status === "error") itemRow.main.className = "settings-row-main settings-danger";
+          }
+        } else {
+          empty(resourceReport, t("settings-resource-report-none"));
+        }
+        const notes = [
+          ...lastResourceReport.hintCodes.map((code) => resourceHintText(code, active)).filter(Boolean),
+          ...lastResourceReport.hints
+        ];
+        if (notes.length) {
+          const hintsHeader = element(doc, "p", t("settings-resource-report-hints"));
+          hintsHeader.className = "settings-count";
+          resourceReport.append(hintsHeader);
+          for (const note of notes) {
+            const item = element(doc, "p", note);
+            item.className = "settings-help";
+            resourceReport.append(item);
+          }
+        }
+      }
+    };
+    const inspectButton = localizedText("button", (current2) => current2.t("settings-resource-inspect"));
+    inspectButton.type = "button";
+    inspectButton.setAttribute("data-resource-inspect", "");
+    inspectButton.addEventListener("click", async () => {
+      const active = resolveI18n();
+      const disabled = inspectButton.disabled;
+      inspectButton.disabled = true;
+      setStatus((current2) => current2.t("settings-working"), { active });
+      try {
+        const raw = typeof onInspectResources === "function" ? await onInspectResources() : fallbackInspectResources();
+        lastResourceReport = normalizeResourceReport(raw);
+        renderResourceReport(resolveI18n());
+        setStatus((current2) => current2.t("settings-done"));
+      } catch (error) {
+        setStatus(error?.message || "", { danger: true });
+      } finally {
+        inspectButton.disabled = disabled;
+      }
+    });
+    const copySummaryButton = localizedText("button", (current2) => current2.t("settings-resource-copy-summary"));
+    copySummaryButton.type = "button";
+    copySummaryButton.setAttribute("data-resource-copy-summary", "");
+    copySummaryButton.hidden = true;
+    copySummaryButton.addEventListener("click", async () => {
+      if (!lastResourceReport) return;
+      const active = resolveI18n();
+      const summary = formatResourceDiagnosticsSummary(lastResourceReport, active);
+      try {
+        if (typeof onCopyText === "function") await onCopyText(summary);
+        else if (typeof win?.navigator?.clipboard?.writeText === "function") await win.navigator.clipboard.writeText(summary);
+        else {
+          setStatus((current2) => current2.t("settings-resource-summary-copy-failed"), { danger: true, active });
+          return;
+        }
+        setStatus((current2) => current2.t("settings-resource-summary-copied"), { active });
+      } catch (error) {
+        if (error?.message) setStatus(error.message, { danger: true, active });
+        else setStatus((current2) => current2.t("settings-resource-summary-copy-failed"), { danger: true, active });
+      }
+    });
+    resourceInspectActions.append(inspectButton, copySummaryButton);
+    resourcesSection.append(resourceReport);
     const sourceSection = sources && onSources ? section((current2) => current2.t("settings-sources")) : null;
     const sourceList = sourceSection ? element(doc, "div") : null;
     if (sourceSection) {
@@ -9671,11 +10351,28 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     vocabularyFilters.append(searchInput, paperSelect);
     const records2 = element(doc, "div");
     vocabularySection.append(vocabularyFilters, records2);
+    let offset = 0, searchQuery = "", selectedPaper = "", ankiContextKey = false;
+    const exportOptions = () => ({ search: searchQuery, title: selectedPaper, uniqueContextKey: ankiContextKey });
     const exports = actionRow(vocabularySection);
-    button(exports, (current2) => current2.t("settings-export-csv"), () => onExport("csv"));
-    button(exports, (current2) => current2.t("settings-export-anki"), () => onExport("anki"));
+    const exportCsvButton = button(exports, ui.t("settings-export-csv"), () => onExport("csv", exportOptions()), () => refreshVocabulary());
+    exportCsvButton.setAttribute("data-vocab-export", "csv");
+    const exportAnkiButton = button(exports, ui.t("settings-export-anki"), () => onExport("anki", exportOptions()), () => refreshVocabulary());
+    exportAnkiButton.setAttribute("data-vocab-export", "anki");
+    const ankiContextLabel = element(doc, "label");
+    ankiContextLabel.className = "settings-toggle";
+    const ankiContextCheckbox = element(doc, "input");
+    ankiContextCheckbox.type = "checkbox";
+    ankiContextCheckbox.setAttribute("type", "checkbox");
+    ankiContextCheckbox.checked = false;
+    ankiContextCheckbox.setAttribute("data-vocab-anki-context-key", "");
+    ankiContextCheckbox.dataset.vocabAnkiContextKey = "";
+    ankiContextCheckbox.addEventListener("change", () => {
+      ankiContextKey = Boolean(ankiContextCheckbox.checked);
+      refreshVocabulary();
+    });
+    ankiContextLabel.append(ankiContextCheckbox, localizedText("span", (current2) => current2.t("settings-export-anki-context-key")));
     const exportHelp = localizedText("p", (current2) => current2.locale === "en-US" ? "When importing Anki TSV, choose Tab as separator and disable HTML interpretation." : "Anki TSV \u5BFC\u5165\u65F6\u9009\u62E9\u5236\u8868\u7B26\u5206\u9694\uFF0C\u5E76\u5173\u95ED HTML \u5B57\u6BB5\u89E3\u91CA\u3002", "settings-help");
-    vocabularySection.append(exportHelp);
+    vocabularySection.append(ankiContextLabel, exportHelp);
     const migration = section((current2) => current2.t("settings-backup"), true), backupActions = actionRow(migration);
     button(backupActions, (current2) => current2.t("settings-export-backup"), onBackup);
     button(backupActions, (current2) => current2.t("settings-import-backup"), onImport);
@@ -9686,16 +10383,48 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     const applyStaticPreferences = (current2) => {
       if (container === host || !container.querySelectorAll) return;
       const { t } = current2;
-      const title = container.querySelector("h2");
+      const title = container.querySelector("h2") || findDescendantsByTag(container, "h2")[0];
       if (title) title.textContent = t("settings-title");
+      const intro = container.querySelector(".settings-intro");
+      if (intro) intro.textContent = t("settings-intro");
+      const directChildren = container.children ? [...container.children] : [];
+      const hasClass = (node, name) => String(node?.className || "").split(/\s+/).includes(name);
+      const staticSections = directChildren.filter((node) => tagNameOf(node) === "section" && hasClass(node, "settings-section"));
       const headingKeys = ["settings-lookup", "settings-library", "settings-query-display"];
-      const staticSections = [...container.querySelectorAll(":scope > section.settings-section")];
       staticSections.forEach((node, index) => {
-        const heading = node.querySelector("h3");
+        const heading = node.querySelector?.("h3") || findDescendantsByTag(node, "h3")[0];
         if (heading && headingKeys[index]) heading.textContent = t(headingKeys[index]);
       });
-      const resourceSummary = container.querySelector(":scope > details.settings-section > summary");
+      if (staticSections[0]) {
+        const details = staticSections[0].querySelector?.("details.settings-help") || findDescendantsByTag(staticSections[0], "details").find((node) => hasClass(node, "settings-help"));
+        const summary = details?.querySelector?.("summary") || findDescendantsByTag(details, "summary")[0];
+        if (summary) summary.textContent = t("settings-selection-help-summary");
+        const queried = details?.querySelectorAll ? [...details.querySelectorAll("p")] : [];
+        const paragraphs = queried.length ? queried : findDescendantsByTag(details, "p");
+        ["settings-selection-help-1", "settings-selection-help-2", "settings-selection-help-3", "settings-selection-help-4"].forEach((key, idx) => {
+          if (paragraphs[idx]) paragraphs[idx].textContent = t(key);
+        });
+      }
+      if (staticSections[1]) {
+        const directHelp = (staticSections[1].children ? [...staticSections[1].children] : []).find((node) => tagNameOf(node) === "p" && hasClass(node, "settings-help"));
+        if (directHelp) directHelp.textContent = t("settings-library-help");
+        const details = staticSections[1].querySelector?.("details.settings-help") || findDescendantsByTag(staticSections[1], "details").find((node) => hasClass(node, "settings-help"));
+        const summary = details?.querySelector?.("summary") || findDescendantsByTag(details, "summary")[0];
+        if (summary) summary.textContent = t("settings-formats-help-summary");
+        const queried = details?.querySelectorAll ? [...details.querySelectorAll("p")] : [];
+        const paragraphs = queried.length ? queried : findDescendantsByTag(details, "p");
+        ["settings-formats-help-1", "settings-formats-help-2"].forEach((key, idx) => {
+          if (paragraphs[idx]) paragraphs[idx].textContent = t(key);
+        });
+      }
+      const staticDetails = directChildren.find((node) => tagNameOf(node) === "details" && hasClass(node, "settings-section"));
+      const resourceSummary = staticDetails?.querySelector?.("summary") || findDescendantsByTag(staticDetails, "summary")[0];
       if (resourceSummary) resourceSummary.textContent = t("settings-resources");
+      if (staticDetails) {
+        const helpParagraphs = (staticDetails.children ? [...staticDetails.children] : []).filter((node) => tagNameOf(node) === "p" && hasClass(node, "settings-help"));
+        if (helpParagraphs[0]) helpParagraphs[0].textContent = t("settings-resources-help-top");
+        if (helpParagraphs[1]) helpParagraphs[1].textContent = t("settings-resources-help-bottom");
+      }
       setLabelText(doc.getElementById("local-mdx-enabled"), t("settings-enabled"));
       setLabelText(doc.getElementById("local-mdx-click-enabled"), t("settings-click-enabled"));
       setLabelText(doc.getElementById("local-mdx-selection-enabled"), t("settings-selection-enabled"));
@@ -9711,6 +10440,12 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       if (chooseFileBtn) chooseFileBtn.textContent = t("settings-choose-file");
       const refreshBtn = doc.getElementById("local-mdx-refresh");
       if (refreshBtn) refreshBtn.textContent = t("settings-refresh-dictionaries");
+      const chooseMddBtn = doc.getElementById("local-mdx-choose-mdd");
+      if (chooseMddBtn) chooseMddBtn.textContent = t("settings-choose-mdd");
+      const chooseResFolderBtn = doc.getElementById("local-mdx-choose-resource-folder");
+      if (chooseResFolderBtn) chooseResFolderBtn.textContent = t("settings-choose-resource-folder");
+      const resetResBtn = doc.getElementById("local-mdx-reset-resources");
+      if (resetResBtn) resetResBtn.textContent = t("settings-reset-resources");
       setLabelText(doc.getElementById("local-mdx-word-forms"), t("settings-word-forms"));
       setLabelText(doc.getElementById("local-mdx-query-mode"), t("settings-query-mode"));
       setOptionTexts(doc.getElementById("local-mdx-query-mode"), [
@@ -9760,7 +10495,127 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       ];
       return values.some((value) => typeof value === "string" && value.toLowerCase().includes(needle));
     };
-    let signature = "", paperSignature = "", activeLocale = ui.locale, offset = 0, searchQuery = "", selectedPaper = "";
+    let settingsSignature = "", vocabSignature = "", paperSignature = "", activeLocale = ui.locale;
+    let lastTitlesRef = null, lastPaperLocale = "", lastPaperSelected = "";
+    const queryVocabulary = () => {
+      if (typeof vocabulary?.query === "function") {
+        const result = vocabulary.query({ search: searchQuery, title: selectedPaper, offset, limit: VOCABULARY_PAGE_SIZE });
+        return {
+          mode: "query",
+          revision: result.revision,
+          total: result.total,
+          filteredTotal: result.filteredTotal,
+          offset: result.offset,
+          limit: result.limit || VOCABULARY_PAGE_SIZE,
+          rows: result.rows,
+          titles: Array.isArray(result.titles) ? result.titles : []
+        };
+      }
+      const allRows = vocabulary.list();
+      const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+      const titles = [], seenPapers = /* @__PURE__ */ new Set();
+      for (const record of allRows) {
+        const title = recordPaper(record);
+        if (title && !seenPapers.has(title)) {
+          seenPapers.add(title);
+          titles.push(title);
+        }
+      }
+      const filtered = filtering ? allRows.filter((record) => matchesVocabulary(record, needle, selectedPaper)) : allRows;
+      const clampedOffset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / VOCABULARY_PAGE_SIZE) - 1) * VOCABULARY_PAGE_SIZE));
+      return {
+        mode: "legacy",
+        allRows,
+        total: allRows.length,
+        filteredTotal: filtered.length,
+        offset: clampedOffset,
+        limit: VOCABULARY_PAGE_SIZE,
+        rows: filtered.slice(clampedOffset, clampedOffset + VOCABULARY_PAGE_SIZE),
+        titles
+      };
+    };
+    const refreshVocabulary = (active = ui) => {
+      const { t } = active, isEn = active.locale === "en-US";
+      let result;
+      try {
+        result = queryVocabulary();
+      } catch (error) {
+        setStatus(error?.message || "", { active });
+        result = {
+          mode: "error",
+          revision: "error:" + error.message,
+          total: 0,
+          filteredTotal: 0,
+          offset: 0,
+          limit: VOCABULARY_PAGE_SIZE,
+          rows: [],
+          titles: []
+        };
+      }
+      const pageSize = result.limit || VOCABULARY_PAGE_SIZE;
+      offset = result.offset;
+      const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
+      const sameTitlesRef = result.mode === "query" && result.titles === lastTitlesRef;
+      if (!(sameTitlesRef && active.locale === lastPaperLocale && selectedPaper === lastPaperSelected)) {
+        const papers = !selectedPaper || result.titles.includes(selectedPaper) ? result.titles : [...result.titles, selectedPaper];
+        const nextPaperSignature = JSON.stringify([active.locale, papers]);
+        if (nextPaperSignature !== paperSignature) {
+          paperSignature = nextPaperSignature;
+          paperSelect.replaceChildren();
+          const allOption = element(doc, "option", t("settings-vocabulary-all"));
+          allOption.value = "";
+          paperSelect.append(allOption);
+          for (const title of papers) {
+            const option = element(doc, "option", title);
+            option.value = title;
+            paperSelect.append(option);
+          }
+          paperSelect.value = selectedPaper;
+        } else if (doc.activeElement !== paperSelect) {
+          paperSelect.value = selectedPaper;
+        }
+        lastTitlesRef = result.mode === "query" ? result.titles : null;
+        lastPaperLocale = active.locale;
+        lastPaperSelected = selectedPaper;
+      } else if (doc.activeElement !== paperSelect) {
+        paperSelect.value = selectedPaper;
+      }
+      const nextVocabSignature = result.mode === "legacy" ? JSON.stringify([active.locale, "legacy", result.allRows, offset, needle, selectedPaper, ankiContextKey]) : JSON.stringify([active.locale, result.revision, offset, needle, selectedPaper, ankiContextKey]);
+      if (nextVocabSignature === vocabSignature) return;
+      vocabSignature = nextVocabSignature;
+      exportCsvButton.textContent = filtering ? t("settings-export-csv-filtered", { count: result.filteredTotal }) : t("settings-export-csv");
+      exportAnkiButton.textContent = filtering ? t("settings-export-anki-filtered", { count: result.filteredTotal }) : t("settings-export-anki");
+      records2.replaceChildren();
+      const countText = isEn ? filtering ? result.filteredTotal > pageSize ? `${result.filteredTotal} matched of ${result.total} \xB7 showing ${offset + 1}-${Math.min(offset + pageSize, result.filteredTotal)}` : `${result.filteredTotal} matched of ${result.total}` : `${result.total} total \xB7 showing ${result.total ? offset + 1 : 0}-${Math.min(offset + pageSize, result.total)}` : filtering ? result.filteredTotal > pageSize ? `\u5339\u914D ${result.filteredTotal} / \u5171 ${result.total} \u6761\uFF1B\u663E\u793A ${offset + 1}-${Math.min(offset + pageSize, result.filteredTotal)} \u6761` : `\u5339\u914D ${result.filteredTotal} / \u5171 ${result.total} \u6761` : `\u5171 ${result.total} \u6761\uFF1B\u663E\u793A ${result.total ? offset + 1 : 0}-${Math.min(offset + pageSize, result.total)} \u6761`;
+      const count = element(doc, "p", countText);
+      count.className = "settings-count";
+      records2.append(count);
+      if (!result.total) empty(records2, isEn ? "No saved words yet. Click Save word after a lookup to keep the word and context." : "\u8FD8\u6CA1\u6709\u751F\u8BCD\u3002\u67E5\u5230\u91CA\u4E49\u540E\u70B9\u51FB\u201C\u6536\u85CF\u201D\uFF0C\u5373\u53EF\u4FDD\u7559\u5355\u8BCD\u548C\u6587\u732E\u4E0A\u4E0B\u6587\u3002");
+      else if (!result.filteredTotal) empty(records2, isEn ? "No matching vocabulary entries. Adjust the search or publication filter." : "\u6CA1\u6709\u5339\u914D\u7684\u751F\u8BCD\u8BB0\u5F55\u3002\u53EF\u4FEE\u6539\u641C\u7D22\u8BCD\u6216\u5207\u6362\u6587\u732E\u7B5B\u9009\u3002");
+      for (const record of result.rows) {
+        const { row, main, actions } = listRow(records2, "");
+        main.replaceChildren(element(doc, "strong", record.word));
+        main.append(element(doc, "small", (record.context?.title || (isEn ? "Manual lookup" : "\u624B\u52A8\u67E5\u8BE2")) + (record.context?.pageIndex == null ? "" : isEn ? ` \xB7 Page ${record.context.pageIndex + 1}` : ` \xB7 \u7B2C ${record.context.pageIndex + 1} \u9875`)));
+        row.title = record.definition + "\n" + (record.context?.sentence || "");
+        if (record.context?.sourceURL?.startsWith("zotero://open-pdf/")) {
+          const link = element(doc, "a", isEn ? "Source" : "\u539F\u6587");
+          link.href = record.context.sourceURL;
+          actions.append(link);
+        }
+        button(actions, isEn ? "Delete" : "\u5220\u9664\u8BB0\u5F55", () => vocabulary.remove(record.id), () => refreshVocabulary()).className = "settings-danger";
+      }
+      if (result.filteredTotal > pageSize) {
+        const pagination = actionRow(records2);
+        const previous = button(pagination, isEn ? "Previous" : "\u4E0A\u4E00\u9875", () => {
+          offset = Math.max(0, offset - pageSize);
+        }, () => refreshVocabulary());
+        previous.disabled = offset === 0;
+        const nextPage = button(pagination, isEn ? "Next" : "\u4E0B\u4E00\u9875", () => {
+          offset += pageSize;
+        }, () => refreshVocabulary());
+        nextPage.disabled = offset + pageSize >= result.filteredTotal;
+      }
+    };
     const onFilterChange = () => {
       const nextQuery = searchInput.value || "";
       const nextPaper = paperSelect.value || "";
@@ -9768,7 +10623,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       searchQuery = nextQuery;
       selectedPaper = nextPaper;
       offset = 0;
-      refresh();
+      refreshVocabulary();
     };
     searchInput.addEventListener("input", onFilterChange);
     searchInput.addEventListener("search", onFilterChange);
@@ -9781,163 +10636,109 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
         activeLocale = ui.locale;
         for (const apply of localizers) apply(ui);
         applyStaticPreferences(ui);
+        if (lastResourceReport) renderResourceReport(ui);
+        if (statusResolver) {
+          statusLocale = ui.locale;
+          status.textContent = statusResolver(ui);
+        } else if (status.textContent && statusLocale !== ui.locale) {
+          clearStatus();
+        }
       }
       for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
       syncSecretState(ui);
       const dicts = dictionaryList ? dictionaries2() : [], directories = folders2(), config = get("resources") || "{}";
+      const currentPath = get("path") || "";
+      const nextResourceKey = JSON.stringify([currentPath, config]);
+      if (lastResourceKey && nextResourceKey !== lastResourceKey && lastResourceReport) {
+        lastResourceReport = null;
+        renderResourceReport(ui);
+      }
+      lastResourceKey = nextResourceKey;
       let sourceRows = [];
       if (sourceList) try {
         sourceRows = validateSources(sources());
       } catch (error) {
-        status.className = "settings-danger";
-        status.textContent = error.message;
+        setStatus(error?.message || "", { danger: true, active: ui });
       }
-      let rows;
-      try {
-        rows = vocabulary.list();
-      } catch (error) {
-        status.textContent = error.message;
-        rows = [];
-      }
-      const needle = searchQuery.trim().toLowerCase(), filtering = Boolean(needle || selectedPaper);
-      const papers = [], seenPapers = /* @__PURE__ */ new Set();
-      for (const record of rows) {
-        const title = recordPaper(record);
-        if (title && !seenPapers.has(title)) {
-          seenPapers.add(title);
-          papers.push(title);
+      const nextSettings = JSON.stringify([ui.locale, dicts, directories, config, currentPath, sourceRows]);
+      if (nextSettings !== settingsSignature) {
+        settingsSignature = nextSettings;
+        resources.replaceChildren();
+        let options = {};
+        try {
+          options = JSON.parse(config)[currentPath] || {};
+        } catch {
+          setStatus((current2) => current2.locale === "en-US" ? "Invalid resource settings format." : "\u8D44\u6E90\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\u3002", { active: ui });
         }
-      }
-      if (selectedPaper && !seenPapers.has(selectedPaper)) papers.push(selectedPaper);
-      const nextPaperSignature = JSON.stringify([ui.locale, papers]);
-      if (nextPaperSignature !== paperSignature) {
-        paperSignature = nextPaperSignature;
-        paperSelect.replaceChildren();
-        const allOption = element(doc, "option", t("settings-vocabulary-all"));
-        allOption.value = "";
-        paperSelect.append(allOption);
-        for (const title of papers) {
-          const option = element(doc, "option", title);
-          option.value = title;
-          paperSelect.append(option);
+        const archives = options.extraArchives || [];
+        for (const [index, path] of archives.entries()) {
+          const name = safeBasename(path), { actions, main } = listRow(resources, name);
+          main.title = path;
+          ordering(actions, name, index, archives.length, onResourceOrder, ui);
+          button(actions, isEn ? "Remove" : "\u79FB\u9664", () => onResourceOrder(index, 0));
         }
-        paperSelect.value = selectedPaper;
-      } else if (doc.activeElement !== paperSelect) {
-        paperSelect.value = selectedPaper;
-      }
-      const filtered = filtering ? rows.filter((record) => matchesVocabulary(record, needle, selectedPaper)) : rows;
-      offset = Math.max(0, Math.min(offset, Math.max(0, Math.ceil(filtered.length / 20) - 1) * 20));
-      const next = JSON.stringify([ui.locale, dicts, directories, config, get("path"), sourceRows, rows, offset, needle, selectedPaper]);
-      if (next === signature) return;
-      signature = next;
-      resources.replaceChildren();
-      let options = {};
-      try {
-        options = JSON.parse(config)[get("path")] || {};
-      } catch {
-        status.textContent = isEn ? "Invalid resource settings format." : "\u8D44\u6E90\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\u3002";
-      }
-      const archives = options.extraArchives || [];
-      for (const [index, path] of archives.entries()) {
-        const name = path.split(/[\\/]/).pop(), { actions, main } = listRow(resources, name);
-        main.title = path;
-        ordering(actions, name, index, archives.length, onResourceOrder, ui);
-        button(actions, isEn ? "Remove" : "\u79FB\u9664", () => onResourceOrder(index, 0));
-      }
-      if (!archives.length) empty(resources, isEn ? "No manual MDD files added. Auto-linked volumes are ordered by number." : "\u672A\u624B\u52A8\u6DFB\u52A0 MDD\u3002\u81EA\u52A8\u5173\u8054\u7684\u5206\u5377\u6309\u7F16\u53F7\u6392\u5E8F\u3002");
-      if (sourceList) {
-        sourceList.replaceChildren();
-        sourceRows.forEach((source, index) => {
-          const name = source.name;
-          const { main, actions } = listRow(sourceList, "");
-          if (source.kind === "local") main.title = source.path;
-          const label = element(doc, "label");
-          label.className = "settings-toggle";
-          const checkbox = element(doc, "input");
-          checkbox.type = "checkbox";
-          checkbox.checked = source.enabled;
-          checkbox.dataset.sourceId = source.id;
-          label.append(checkbox, element(doc, "span", t("settings-source-enable", { name })));
-          if (source.kind === "online") {
-            const disclosure = element(doc, "small", onlineEngine(source.engineId)?.disclosure || (isEn ? "When enabled, query text is sent to this online translation service." : "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6B64\u5728\u7EBF\u7FFB\u8BD1\u670D\u52A1\u3002"));
-            disclosure.className = "settings-help";
-            disclosure.id = "local-mdx-" + source.engineId + "-disclosure";
-            checkbox.setAttribute("aria-describedby", disclosure.id);
-            label.append(disclosure);
-          }
-          main.replaceChildren(label);
-          checkbox.addEventListener("change", async () => {
-            checkbox.disabled = true;
-            try {
-              const next2 = validateSources(sources()).map((item) => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
-              await onSources(next2);
-              status.className = "";
-              status.textContent = resolveI18n().locale === "en-US" ? "Query sources updated." : "\u67E5\u8BE2\u6765\u6E90\u5DF2\u66F4\u65B0\u3002";
-              refresh();
-            } catch (error) {
-              checkbox.checked = source.enabled;
-              status.className = "settings-danger";
-              status.textContent = error.message;
-            } finally {
-              checkbox.disabled = false;
+        if (!archives.length) empty(resources, isEn ? "No manual MDD files added. Auto-linked volumes are ordered by number." : "\u672A\u624B\u52A8\u6DFB\u52A0 MDD\u3002\u81EA\u52A8\u5173\u8054\u7684\u5206\u5377\u6309\u7F16\u53F7\u6392\u5E8F\u3002");
+        if (sourceList) {
+          sourceList.replaceChildren();
+          sourceRows.forEach((source, index) => {
+            const name = source.kind === "online" ? onlineEngineName(source.engineId, ui) || source.name : source.name;
+            const { main, actions } = listRow(sourceList, "");
+            if (source.kind === "local") main.title = source.path;
+            const label = element(doc, "label");
+            label.className = "settings-toggle";
+            const checkbox = element(doc, "input");
+            checkbox.type = "checkbox";
+            checkbox.checked = source.enabled;
+            checkbox.dataset.sourceId = source.id;
+            label.append(checkbox, element(doc, "span", t("settings-source-enable", { name })));
+            if (source.kind === "online") {
+              const disclosure = element(doc, "small", onlineEngineDisclosure(source.engineId, ui) || (isEn ? "When enabled, query text is sent to this online translation service." : "\u5F00\u542F\u540E\uFF0C\u67E5\u8BE2\u6587\u672C\u4F1A\u53D1\u9001\u7ED9\u6B64\u5728\u7EBF\u7FFB\u8BD1\u670D\u52A1\u3002"));
+              disclosure.className = "settings-help";
+              disclosure.id = "local-mdx-" + source.engineId + "-disclosure";
+              checkbox.setAttribute("aria-describedby", disclosure.id);
+              label.append(disclosure);
             }
+            main.replaceChildren(label);
+            checkbox.addEventListener("change", async () => {
+              checkbox.disabled = true;
+              try {
+                const next = validateSources(sources()).map((item) => item.id === source.id ? { ...item, enabled: checkbox.checked } : item);
+                await onSources(next);
+                setStatus((current2) => current2.locale === "en-US" ? "Query sources updated." : "\u67E5\u8BE2\u6765\u6E90\u5DF2\u66F4\u65B0\u3002");
+                refresh();
+              } catch (error) {
+                checkbox.checked = source.enabled;
+                setStatus(error?.message || "", { danger: true });
+              } finally {
+                checkbox.disabled = false;
+              }
+            });
+            ordering(actions, name, index, sourceRows.length, async (_index, delta) => {
+              const next = validateSources(sources()), current2 = next.findIndex((item) => item.id === source.id), target = current2 + delta;
+              if (current2 < 0 || target < 0 || target >= next.length) return;
+              [next[current2], next[target]] = [next[target], next[current2]];
+              await onSources(next);
+            }, ui);
           });
-          ordering(actions, name, index, sourceRows.length, async (_index, delta) => {
-            const next2 = validateSources(sources()), current2 = next2.findIndex((item) => item.id === source.id), target = current2 + delta;
-            if (current2 < 0 || target < 0 || target >= next2.length) return;
-            [next2[current2], next2[target]] = [next2[target], next2[current2]];
-            await onSources(next2);
-          }, ui);
-        });
-        if (!sourceRows.length) empty(sourceList, isEn ? "No query sources available yet. Refresh the dictionary list." : "\u8FD8\u6CA1\u6709\u53EF\u7528\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
-      }
-      if (dictionaryList) {
-        dictionaryList.replaceChildren();
-        dicts.forEach((dictionary, index) => {
-          const { main, actions } = listRow(dictionaryList, dictionary.name);
-          main.title = dictionary.path;
-          ordering(actions, dictionary.name, index, dicts.length, onOrder, ui);
-        });
-        if (!dicts.length) empty(dictionaryList, isEn ? "No dictionaries yet. Choose a dictionary file or folder first." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u3002\u8BF7\u5148\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002");
-      }
-      folderList.replaceChildren();
-      directories.forEach((path) => {
-        const { actions } = listRow(folderList, path);
-        button(actions, isEn ? "Remove from list" : "\u4ECE\u5217\u8868\u79FB\u9664", () => onRemoveFolder(path));
-      });
-      if (!directories.length) empty(folderList, isEn ? "No dictionary folders yet. Add a folder to refresh all dictionaries together." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u76EE\u5F55\u3002\u6DFB\u52A0\u76EE\u5F55\u540E\u53EF\u7EDF\u4E00\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
-      records2.replaceChildren();
-      const countText = isEn ? filtering ? filtered.length > 20 ? `${filtered.length} matched of ${rows.length} \xB7 showing ${offset + 1}-${Math.min(offset + 20, filtered.length)}` : `${filtered.length} matched of ${rows.length}` : `${rows.length} total \xB7 showing ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)}` : filtering ? filtered.length > 20 ? `\u5339\u914D ${filtered.length} / \u5171 ${rows.length} \u6761\uFF1B\u663E\u793A ${offset + 1}-${Math.min(offset + 20, filtered.length)} \u6761` : `\u5339\u914D ${filtered.length} / \u5171 ${rows.length} \u6761` : `\u5171 ${rows.length} \u6761\uFF1B\u663E\u793A ${rows.length ? offset + 1 : 0}-${Math.min(offset + 20, rows.length)} \u6761`;
-      const count = element(doc, "p", countText);
-      count.className = "settings-count";
-      records2.append(count);
-      if (!rows.length) empty(records2, isEn ? "No saved words yet. Click Save word after a lookup to keep the word and context." : "\u8FD8\u6CA1\u6709\u751F\u8BCD\u3002\u67E5\u5230\u91CA\u4E49\u540E\u70B9\u51FB\u201C\u6536\u85CF\u201D\uFF0C\u5373\u53EF\u4FDD\u7559\u5355\u8BCD\u548C\u6587\u732E\u4E0A\u4E0B\u6587\u3002");
-      else if (!filtered.length) empty(records2, isEn ? "No matching vocabulary entries. Adjust the search or publication filter." : "\u6CA1\u6709\u5339\u914D\u7684\u751F\u8BCD\u8BB0\u5F55\u3002\u53EF\u4FEE\u6539\u641C\u7D22\u8BCD\u6216\u5207\u6362\u6587\u732E\u7B5B\u9009\u3002");
-      for (const record of filtered.slice(offset, offset + 20)) {
-        const { row, main, actions } = listRow(records2, "");
-        main.replaceChildren(element(doc, "strong", record.word));
-        main.append(element(doc, "small", (record.context?.title || (isEn ? "Manual lookup" : "\u624B\u52A8\u67E5\u8BE2")) + (record.context?.pageIndex == null ? "" : isEn ? ` \xB7 Page ${record.context.pageIndex + 1}` : ` \xB7 \u7B2C ${record.context.pageIndex + 1} \u9875`)));
-        row.title = record.definition + "\n" + (record.context?.sentence || "");
-        if (record.context?.sourceURL?.startsWith("zotero://open-pdf/")) {
-          const link = element(doc, "a", isEn ? "Source" : "\u539F\u6587");
-          link.href = record.context.sourceURL;
-          actions.append(link);
+          if (!sourceRows.length) empty(sourceList, isEn ? "No query sources available yet. Refresh the dictionary list." : "\u8FD8\u6CA1\u6709\u53EF\u7528\u67E5\u8BE2\u6765\u6E90\u3002\u8BF7\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
         }
-        button(actions, isEn ? "Delete" : "\u5220\u9664\u8BB0\u5F55", () => vocabulary.remove(record.id)).className = "settings-danger";
-      }
-      if (filtered.length > 20) {
-        const pagination = actionRow(records2);
-        const previous = button(pagination, isEn ? "Previous" : "\u4E0A\u4E00\u9875", () => {
-          offset -= 20;
-          signature = "";
+        if (dictionaryList) {
+          dictionaryList.replaceChildren();
+          dicts.forEach((dictionary, index) => {
+            const { main, actions } = listRow(dictionaryList, dictionary.name);
+            main.title = dictionary.path;
+            ordering(actions, dictionary.name, index, dicts.length, onOrder, ui);
+          });
+          if (!dicts.length) empty(dictionaryList, isEn ? "No dictionaries yet. Choose a dictionary file or folder first." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u3002\u8BF7\u5148\u9009\u62E9\u8BCD\u5178\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002");
+        }
+        folderList.replaceChildren();
+        directories.forEach((path) => {
+          const { actions } = listRow(folderList, path);
+          button(actions, isEn ? "Remove from list" : "\u4ECE\u5217\u8868\u79FB\u9664", () => onRemoveFolder(path));
         });
-        previous.disabled = offset === 0;
-        const nextPage = button(pagination, isEn ? "Next" : "\u4E0B\u4E00\u9875", () => {
-          offset += 20;
-          signature = "";
-        });
-        nextPage.disabled = offset + 20 >= filtered.length;
+        if (!directories.length) empty(folderList, isEn ? "No dictionary folders yet. Add a folder to refresh all dictionaries together." : "\u8FD8\u6CA1\u6709\u8BCD\u5178\u76EE\u5F55\u3002\u6DFB\u52A0\u76EE\u5F55\u540E\u53EF\u7EDF\u4E00\u5237\u65B0\u8BCD\u5178\u5217\u8868\u3002");
       }
+      refreshVocabulary(ui);
     };
     refresh();
     return refresh;
@@ -9954,14 +10755,27 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     ["\u6A59\u8272", "#f19837"],
     ["\u7070\u8272", "#aaaaaa"]
   ];
-  function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment }) {
+  var ANNOTATION_COLOR_KEYS = [
+    "annotation-color-yellow",
+    "annotation-color-red",
+    "annotation-color-green",
+    "annotation-color-blue",
+    "annotation-color-purple",
+    "annotation-color-magenta",
+    "annotation-color-orange",
+    "annotation-color-gray"
+  ];
+  function renderSelectionTools(doc, target, { color, setColor, add, readOnly = false, onStatus, attachComment = false, setAttachComment, i18n }) {
+    const ui = typeof i18n === "function" ? i18n() : typeof i18n === "string" ? createI18n(i18n) : i18n || createI18n("zh-CN");
+    const { t } = ui;
     target.hidden = false;
     const palette = element(doc, "div");
     palette.className = "annotation-colors";
     const buttons = [];
     let selectedColor = ANNOTATION_COLORS.some(([, value]) => value === color) ? color : ANNOTATION_COLORS[0][1];
     const update = () => buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.color === selectedColor)));
-    for (const [label, value] of ANNOTATION_COLORS) {
+    ANNOTATION_COLORS.forEach(([fallbackLabel, value], index) => {
+      const label = t(ANNOTATION_COLOR_KEYS[index]) || fallbackLabel;
       const button = element(doc, "button");
       button.type = "button";
       button.className = "annotation-color";
@@ -9977,7 +10791,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       });
       buttons.push(button);
       palette.append(button);
-    }
+    });
     update();
     const actions = element(doc, "div");
     actions.className = "annotation-actions";
@@ -9992,10 +10806,10 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       includeComment = Boolean(commentInput.checked);
       setAttachComment?.(includeComment);
     });
-    commentToggle.append(commentInput, element(doc, "span", "\u9644\u5E26\u91CA\u4E49"));
+    commentToggle.append(commentInput, element(doc, "span", t("annotation-attach-comment")));
     let saved = false;
-    for (const [type, label] of [["highlight", "\u9AD8\u4EAE\u9009\u533A"], ["underline", "\u6DFB\u52A0\u4E0B\u5212\u7EBF"]]) {
-      const button = element(doc, "button", label);
+    for (const [type, labelKey] of [["highlight", "annotation-highlight"], ["underline", "annotation-underline"]]) {
+      const button = element(doc, "button", t(labelKey));
       button.type = "button";
       button.disabled = readOnly;
       button.addEventListener("click", async () => {
@@ -10005,12 +10819,12 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
         commentInput.disabled = true;
         try {
           await add(type, selectedColor, { attachComment: includeComment });
-          onStatus(type === "highlight" ? "\u5DF2\u4FDD\u5B58\u9AD8\u4EAE\u6279\u6CE8" : "\u5DF2\u4FDD\u5B58\u4E0B\u5212\u7EBF\u6279\u6CE8");
+          onStatus(t(type === "highlight" ? "annotation-saved-highlight" : "annotation-saved-underline"));
         } catch (e) {
           saved = false;
           for (const action of actions.children) action.disabled = readOnly;
           commentInput.disabled = readOnly;
-          onStatus("\u6279\u6CE8\u4FDD\u5B58\u5931\u8D25\uFF1A" + e.message);
+          onStatus(t("annotation-save-failed", { error: e?.message ?? String(e) }));
         }
       });
       actions.append(button);
@@ -10020,7 +10834,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
       if (!isToggle(event.target)) event.preventDefault();
     });
     target.append(palette, actions, commentToggle);
-    if (readOnly) target.append(element(doc, "small", "\u6B64\u6587\u732E\u53EA\u8BFB\uFF0C\u4E0D\u80FD\u4FDD\u5B58\u6279\u6CE8"));
+    if (readOnly) target.append(element(doc, "small", t("annotation-read-only")));
   }
 
   // examples/interface-preview.js
@@ -10096,12 +10910,26 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
   var notice = (text) => {
     document.getElementById("preview-notice").textContent = text;
   };
+  function syncPreviewStatus() {
+    const isEn = activeI18n().locale === "en-US";
+    const currentPath = preferences.get("path") || "/dictionaries/English.mdx";
+    const entriesStatus = [
+      ["local-mdx-folder", isEn ? "Dictionary folder: /dictionaries" : "\u8BCD\u5178\u76EE\u5F55\uFF1A/dictionaries"],
+      ["local-mdx-path", (isEn ? "Current file: " : "\u5F53\u524D\u6587\u4EF6\uFF1A") + currentPath],
+      ["local-mdx-status", isEn ? `Found ${dictionaries.length} sample dictionaries.` : `\u5DF2\u627E\u5230 ${dictionaries.length} \u90E8\u793A\u4F8B\u8BCD\u5178\u3002`]
+    ];
+    for (const [id, text] of entriesStatus) {
+      const node = document.getElementById(id);
+      if (node) node.textContent = text;
+    }
+  }
   function syncPreviewLanguage() {
     const ui = activeI18n();
     document.documentElement.lang = ui.locale;
     if (previewLangSelect && previewLangSelect.value !== preferences.get("uiLanguage")) {
       previewLangSelect.value = preferences.get("uiLanguage") || "auto";
     }
+    syncPreviewStatus();
   }
   function show(word = history[cursor], add = false) {
     if (add) {
@@ -10243,7 +11071,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
         const section = element(document, "section");
         section.className = "query-source";
         section.dataset.sourceId = source.id;
-        const heading = element(document, "h3", source.name);
+        const heading = element(document, "h3", source.kind === "online" ? onlineEngineName(source.engineId, ui) || source.name : source.name);
         const status = element(document, "p", t("source-ready"));
         status.className = "source-status";
         const content = element(document, "div");
@@ -10289,6 +11117,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
         color: "#ffd400",
         setColor() {
         },
+        i18n: ui,
         attachComment: lastAttachComment,
         setAttachComment: (value) => {
           lastAttachComment = Boolean(value);
@@ -10299,7 +11128,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
           lastAttachComment = Boolean(options?.attachComment);
         },
         onStatus: (text) => {
-          card.footer.textContent = text + (lastAttachComment ? "\uFF08\u542B\u91CA\u4E49\u8BC4\u8BBA\uFF0C\u9884\u89C8\uFF09" : "\uFF08\u9884\u89C8\uFF09");
+          card.footer.textContent = text + (isEn ? lastAttachComment ? " (with definition comment, preview)" : " (preview)" : lastAttachComment ? "\uFF08\u542B\u91CA\u4E49\u8BC4\u8BBA\uFF0C\u9884\u89C8\uFF09" : "\uFF08\u9884\u89C8\uFF09");
         }
       });
     }
@@ -10351,16 +11180,19 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     onRemoveFolder: (path) => {
       folders.splice(folders.indexOf(path), 1);
     },
-    onRefresh: () => notice("\u9884\u89C8\u76EE\u5F55\u5217\u8868\u5DF2\u5237\u65B0\u3002"),
+    onRefresh: () => notice(activeI18n().locale === "en-US" ? "Preview folder list refreshed." : "\u9884\u89C8\u76EE\u5F55\u5217\u8868\u5DF2\u5237\u65B0\u3002"),
     onOrder: (index, delta) => {
       const target = index + delta;
       if (target >= 0 && target < dictionaries.length) [dictionaries[index], dictionaries[target]] = [dictionaries[target], dictionaries[index]];
     },
     onResourceOrder: () => {
     },
-    onExport: (format) => notice(`\u9884\u89C8\u5305\u542B ${records.length} \u6761\u8BB0\u5F55\uFF1B\u5B9E\u9645\u63D2\u4EF6\u53EF\u5BFC\u51FA ${format === "csv" ? "CSV" : "Anki TSV"}\u3002`),
-    onBackup: () => notice("\u5B9E\u9645\u63D2\u4EF6\u4F1A\u4FDD\u5B58\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u5907\u4EFD\uFF08\u7EDD\u4E0D\u5305\u542B API \u5BC6\u94A5\uFF09\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002"),
-    onImport: () => notice("\u5B9E\u9645\u63D2\u4EF6\u53EF\u9009\u62E9\u5907\u4EFD\u6587\u4EF6\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002")
+    onExport: (format) => {
+      const label = format === "csv" ? "CSV" : "Anki TSV";
+      notice(activeI18n().locale === "en-US" ? `Preview has ${records.length} records; the extension exports ${label}.` : `\u9884\u89C8\u5305\u542B ${records.length} \u6761\u8BB0\u5F55\uFF1B\u5B9E\u9645\u63D2\u4EF6\u53EF\u5BFC\u51FA ${label}\u3002`);
+    },
+    onBackup: () => notice(activeI18n().locale === "en-US" ? "The extension saves settings and vocabulary backups (API keys are never included). This preview does not access local files." : "\u5B9E\u9645\u63D2\u4EF6\u4F1A\u4FDD\u5B58\u8BBE\u7F6E\u4E0E\u751F\u8BCD\u5907\u4EFD\uFF08\u7EDD\u4E0D\u5305\u542B API \u5BC6\u94A5\uFF09\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002"),
+    onImport: () => notice(activeI18n().locale === "en-US" ? "The extension opens a file picker to import a backup. This preview does not access local files." : "\u5B9E\u9645\u63D2\u4EF6\u53EF\u9009\u62E9\u5907\u4EFD\u6587\u4EF6\u3002\u6B64\u9884\u89C8\u4E0D\u8BBF\u95EE\u672C\u673A\u8BCD\u5178\u6587\u4EF6\u3002")
   });
   var controlsBar = document.querySelector(".preview-controls");
   if (controlsBar && !document.getElementById("preview-language")) {
@@ -10384,7 +11216,7 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
     refreshSettings();
     show();
   }
-  for (const [id, text] of [["local-mdx-folder", "\u8BCD\u5178\u76EE\u5F55\uFF1A/dictionaries"], ["local-mdx-path", "\u5F53\u524D\u6587\u4EF6\uFF1A/dictionaries/English.mdx"], ["local-mdx-status", "\u5DF2\u627E\u5230 3 \u90E8\u793A\u4F8B\u8BCD\u5178\u3002"]]) document.getElementById(id).textContent = text;
+  syncPreviewStatus();
   document.getElementById("local-mdx-enabled").checked = true;
   document.getElementById("local-mdx-click-enabled").checked = true;
   document.getElementById("local-mdx-selection-enabled").checked = true;
@@ -10395,11 +11227,14 @@ ${text || (group.status === "empty" ? t("popup-diagnostics-empty") : t("popup-di
   }
   document.getElementById("local-mdx-select").onchange = (event) => {
     preferences.set("path", event.target.value);
+    syncPreviewStatus();
     refreshSettings();
     show();
   };
   document.getElementById("settings-preview").addEventListener("click", (event) => {
-    if (event.target.id?.startsWith("local-mdx-") && event.target.tagName === "BUTTON") notice("\u6B64\u6309\u94AE\u5728 Zotero \u4E2D\u6253\u5F00\u672C\u5730\u6587\u4EF6\u9009\u62E9\u7A97\u53E3\u3002");
+    if (event.target.id?.startsWith("local-mdx-") && event.target.tagName === "BUTTON") {
+      notice(activeI18n().locale === "en-US" ? "This button opens a local file picker inside Zotero." : "\u6B64\u6309\u94AE\u5728 Zotero \u4E2D\u6253\u5F00\u672C\u5730\u6587\u4EF6\u9009\u62E9\u7A97\u53E3\u3002");
+    }
   });
   document.getElementById("preview-view").onchange = (event) => {
     const settings = event.target.value === "settings";

@@ -25,7 +25,8 @@ function matchesSimple(node, simple) {
   if (!rest) return false;
   const tagMatch = rest.match(/^[a-z0-9-]+/i);
   if (tagMatch) {
-    if (String(node.tagName || '').toLowerCase() !== tagMatch[0].toLowerCase()) return false;
+    const nodeTag = String(node.localName || node.tagName || '').toLowerCase();
+    if (nodeTag !== tagMatch[0].toLowerCase()) return false;
     rest = rest.slice(tagMatch[0].length);
   }
   while (rest.length) {
@@ -84,6 +85,7 @@ class DomNode extends EventTarget {
     super();
     this.ownerDocument = doc;
     this.tagName = tag;
+    this.localName = tag.startsWith('#') ? undefined : tag.replace(/^html:/i, '').toLowerCase();
     this.nodeType = tag === '#text' ? 3 : 1;
     this.classList = {
       add: (...names) => {
@@ -221,9 +223,13 @@ function makeDoc({ clipboard } = {}) {
   return { doc, win };
 }
 
-function buildStaticPreferencesDom(doc) {
+function buildStaticPreferencesDom(doc, { xulPrefix = false } = {}) {
   const el = (tag, text, attrs = {}) => {
-    const node = doc.createElementNS('http://www.w3.org/1999/xhtml', tag);
+    const node = doc.createElementNS('http://www.w3.org/1999/xhtml', xulPrefix ? `html:${tag}` : tag);
+    if (xulPrefix) {
+      node.tagName = `html:${tag}`;
+      node.localName = tag.toLowerCase();
+    }
     if (text) node.textContent = text;
     for (const [k, v] of Object.entries(attrs)) {
       if (k === 'class') node.className = v;
@@ -284,11 +290,15 @@ function buildStaticPreferencesDom(doc) {
   qMode.append(el('option', '当前来源', { value: 'single' }), el('option', '未命中时按顺序查其他来源', { value: 'fallback' }), el('option', '联合查询所有已启用来源', { value: 'all' }));
   const dMode = el('select', '', { id: 'local-mdx-mode' });
   dMode.append(el('option', '词典原有排版（样式、图片、字体与发音）', { value: 'original' }), el('option', '简洁文字排版', { value: 'text' }));
+  const s3Grid = el('div', '', { class: 'settings-grid' });
+  s3Grid.append(
+    labelWithControl('settings-field', qMode, '查询范围', true),
+    labelWithControl('settings-field', dMode, '显示方式', true),
+  );
   s3.append(
     el('h3', '查询与显示'),
     labelWithControl('settings-toggle', el('input', '', { id: 'local-mdx-word-forms', type: 'checkbox' }), '原词未命中时尝试词形还原'),
-    labelWithControl('settings-field', qMode, '查询范围', true),
-    labelWithControl('settings-field', dMode, '显示方式', true),
+    s3Grid,
   );
   const resDetails = el('details', '', { class: 'settings-section' });
   const resActions = el('div', '', { class: 'settings-actions' });
@@ -308,7 +318,13 @@ function buildStaticPreferencesDom(doc) {
   );
   const host = el('div', '', { id: 'local-mdx-enhancements' });
   root.append(s1, s2, s3, resDetails, host);
-  doc.body.append(root);
+  if (xulPrefix) {
+    const vbox = new DomNode(doc, 'vbox');
+    vbox.append(root);
+    doc.body.append(vbox);
+  } else {
+    doc.body.append(root);
+  }
   return { root, host };
 }
 
@@ -419,9 +435,12 @@ test('Stage 5B: en-US preferences panel and controller status fields have zero C
     ...host.querySelector('select[data-setting="targetLanguage"]').querySelectorAll('option'),
   ]);
   const nonEndonymText = node => {
-    if (languageOptions.has(node)) return '';
+    if (languageOptions.has(node) || node.localName === 'style') return '';
     if (node.tagName === '#text') return node.nodeValue;
-    return (node.children || []).map(nonEndonymText).join(' ');
+    const parts = [];
+    if (node.nodeValue) parts.push(node.nodeValue);
+    for (const child of node.children || []) parts.push(nonEndonymText(child));
+    return parts.join(' ');
   };
   assert.doesNotMatch(nonEndonymText(root), HAN, `en-US preferences page leaked Chinese:\n${nonEndonymText(root)}`);
 
@@ -1019,4 +1038,220 @@ test('Stage 6A: the preferences pane registers its title in the startup UI langu
     await app.start();
     assert.deepEqual(panes.map(pane => pane.label), [expected], [locale, hostLocale].join(' / '));
   }
+});
+
+test('Stage 6B: real Gecko XUL html:-prefixed preferences DOM and role="status" switch cleanly from zh-CN to en-US with zero Chinese leakage', async () => {
+  const { doc, win } = makeDoc();
+  const { root, host } = buildStaticPreferencesDom(doc, { xulPrefix: true });
+
+  // Verify test fixture genuinely models Gecko XUL DOM (html: prefix in tagName, unprefixed localName)
+  assert.equal(root.tagName, 'html:div');
+  assert.equal(root.localName, 'div');
+  const rawStaticSections = [...root.children].filter(node => node.tagName === 'html:section');
+  assert.equal(rawStaticSections.length, 3);
+  assert.equal(rawStaticSections[0].localName, 'section');
+  const rawStaticDetails = [...root.children].find(node => node.tagName === 'html:details');
+  assert.ok(rawStaticDetails);
+  assert.equal(rawStaticDetails.localName, 'details');
+  assert.equal(doc.getElementById('local-mdx-enabled').parentNode.tagName, 'html:label');
+  assert.equal(doc.getElementById('local-mdx-enabled').parentNode.localName, 'label');
+
+  const prefs = new Map([
+    ['uiLanguage', 'zh-CN'],
+    ['path', '/dicts/English.mdx'],
+    ['resources', '{}'],
+  ]);
+  let currentSources = [
+    { id: 'local:/dicts/English.mdx', kind: 'local', path: '/dicts/English.mdx', name: 'English', enabled: true },
+    ...ONLINE_ENGINE_IDS.map(defaultOnlineSource),
+  ];
+  let failRefresh = false;
+
+  const refresh = mountEnhancements(win, {
+    get: key => prefs.get(key),
+    set: (key, value) => prefs.set(key, value),
+    getSecret: () => '',
+    getSecretState: () => 'none',
+    setSecret: async () => {},
+    vocabulary: { list: () => [], remove: () => {} },
+    dictionaries: () => [{ name: 'English', path: '/dicts/English.mdx' }],
+    folders: () => ['/dicts'],
+    sources: () => currentSources,
+    onSources: async next => { currentSources = next; },
+    onRefresh: async () => { if (failRefresh) throw new Error('模拟中文错误：无法刷新'); },
+    onFolders: async () => {},
+    onRemoveFolder: async () => {},
+    onExport: async () => {},
+    onBackup: async () => {},
+    onImport: async () => {},
+    onResourceOrder: async () => {},
+    hostLocale: 'zh-CN',
+  });
+
+  // 1. In zh-CN mode, click Refresh folders so <p role="status"> shows "操作完成。"
+  const statusEl = host.querySelector('p[role="status"]');
+  assert.ok(statusEl, 'enhancements status element must exist');
+  const refreshFoldersBtn = host.querySelectorAll('button').find(btn => btn.textContent === '刷新全部目录');
+  assert.ok(refreshFoldersBtn, 'zh-CN refresh folders button must exist');
+  refreshFoldersBtn.click();
+  await settle();
+  assert.equal(statusEl.textContent, '操作完成。');
+
+  // 2. Switch uiLanguage in place from zh-CN to en-US
+  const languageSelect = host.querySelector('select[data-setting="uiLanguage"]');
+  assert.ok(languageSelect);
+  languageSelect.value = 'en-US';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+
+  // Status text must immediately re-evaluate to English
+  assert.equal(statusEl.textContent, 'Done.');
+  assert.doesNotMatch(statusEl.textContent, HAN);
+
+  // All 4 static section titles and heading/intro must be English
+  const en = createI18n('en-US');
+  assert.equal(root.querySelector('h2').textContent, en.t('settings-title'));
+  assert.equal(root.querySelector('.settings-intro').textContent, en.t('settings-intro'));
+  assert.deepEqual(
+    rawStaticSections.map(sec => sec.querySelector('h3').textContent),
+    [en.t('settings-lookup'), en.t('settings-library'), en.t('settings-query-display')],
+  );
+  assert.equal(rawStaticDetails.querySelector('summary').textContent, en.t('settings-resources'));
+
+  // All static collapsible summaries and help paragraphs must be English
+  const selDetails = rawStaticSections[0].querySelector('details.settings-help');
+  assert.equal(selDetails.querySelector('summary').textContent, en.t('settings-selection-help-summary'));
+  assert.equal(selDetails.querySelectorAll('p').length, 4);
+  for (const p of selDetails.querySelectorAll('p')) {
+    assert.ok(p.textContent.trim().length > 0);
+    assert.doesNotMatch(p.textContent, HAN, `selection help paragraph leaked Chinese: ${p.textContent}`);
+  }
+
+  const libDirectHelp = [...rawStaticSections[1].children].find(node => node.tagName === 'html:p' && String(node.className || '').includes('settings-help'));
+  assert.ok(libDirectHelp);
+  assert.equal(libDirectHelp.textContent, en.t('settings-library-help'));
+  assert.doesNotMatch(libDirectHelp.textContent, HAN, `library help leaked Chinese: ${libDirectHelp.textContent}`);
+  const fmtDetails = rawStaticSections[1].querySelector('details.settings-help');
+  assert.equal(fmtDetails.querySelector('summary').textContent, en.t('settings-formats-help-summary'));
+  assert.equal(fmtDetails.querySelectorAll('p').length, 2);
+  for (const p of fmtDetails.querySelectorAll('p')) {
+    assert.ok(p.textContent.trim().length > 0);
+    assert.doesNotMatch(p.textContent, HAN, `format help paragraph leaked Chinese: ${p.textContent}`);
+  }
+
+  const resHelpParagraphs = [...rawStaticDetails.children].filter(node => node.tagName === 'html:p' && String(node.className || '').includes('settings-help'));
+  assert.equal(resHelpParagraphs.length, 2);
+  assert.equal(resHelpParagraphs[0].textContent, en.t('settings-resources-help-top'));
+  assert.equal(resHelpParagraphs[1].textContent, en.t('settings-resources-help-bottom'));
+  for (const p of resHelpParagraphs) {
+    assert.ok(p.textContent.trim().length > 0);
+    assert.doesNotMatch(p.textContent, HAN, `resource help paragraph leaked Chinese: ${p.textContent}`);
+  }
+
+  // Whole preferences tree (excluding uiLanguage/targetLanguage endonym options) must have ZERO Chinese characters
+  const languageOptions = new Set([
+    ...host.querySelector('select[data-setting="uiLanguage"]').querySelectorAll('option'),
+    ...host.querySelector('select[data-setting="targetLanguage"]').querySelectorAll('option'),
+  ]);
+  const nonEndonymText = node => {
+    if (languageOptions.has(node) || node.localName === 'style') return '';
+    if (node.tagName === '#text') return node.nodeValue;
+    const parts = [];
+    if (node.nodeValue) parts.push(node.nodeValue);
+    for (const child of node.children || []) parts.push(nonEndonymText(child));
+    return parts.join(' ');
+  };
+  assert.doesNotMatch(nonEndonymText(root), HAN, `XUL en-US preferences page leaked Chinese:\n${nonEndonymText(root)}`);
+
+  // 3. Also verify other built-in status messages re-translate on locale switch, and raw locale-specific errors clear on switch
+  languageSelect.value = 'zh-CN';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  assert.equal(statusEl.textContent, '操作完成。');
+
+  // Toggle an online source in zh-CN -> "查询来源已更新。" -> switch to en-US -> "Query sources updated."
+  const bingCheckbox = host.querySelector('input[data-source-id="online:bing"]');
+  assert.ok(bingCheckbox);
+  bingCheckbox.checked = true;
+  bingCheckbox.dispatchEvent(new Event('change'));
+  await settle();
+  assert.equal(statusEl.textContent, '查询来源已更新。');
+
+  languageSelect.value = 'en-US';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  assert.equal(statusEl.textContent, 'Query sources updated.');
+  assert.doesNotMatch(statusEl.textContent, HAN);
+
+  // Trigger Ollama preset in zh-CN -> switch to en-US -> translated without Chinese
+  languageSelect.value = 'zh-CN';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  host.querySelector('[data-ai-preset="ollama"]').click();
+  await settle();
+  assert.match(statusEl.textContent, /Ollama/);
+  assert.match(statusEl.textContent, HAN);
+
+  languageSelect.value = 'en-US';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  assert.match(statusEl.textContent, /Ollama/);
+  assert.doesNotMatch(statusEl.textContent, HAN);
+
+  // Trigger a raw Chinese error in zh-CN -> switch to en-US -> stale Chinese error is cleared
+  languageSelect.value = 'zh-CN';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  failRefresh = true;
+  const zhRefreshBtn = host.querySelectorAll('button').find(btn => btn.textContent === '刷新全部目录');
+  zhRefreshBtn.click();
+  await settle();
+  assert.equal(statusEl.textContent, '模拟中文错误：无法刷新');
+  assert.equal(statusEl.className, 'settings-danger');
+
+  languageSelect.value = 'en-US';
+  languageSelect.dispatchEvent(new Event('change'));
+  await settle();
+  assert.equal(statusEl.textContent, '');
+  assert.equal(statusEl.className, '');
+  assert.doesNotMatch(statusEl.textContent, HAN);
+  refresh();
+});
+
+test('Stage 6B: applyStaticPreferences, setLabelText, and setOptionTexts fall back to tagNameOf when simplified DOM selectors do not strip html: prefix', () => {
+  const { doc, win } = makeDoc();
+  const { root } = buildStaticPreferencesDom(doc, { xulPrefix: true });
+
+  // Simulate a strict selector engine that cannot match unprefixed tag selectors against html:* nodes
+  for (const node of descendants(root)) {
+    const origQS = node.querySelector.bind(node);
+    const origQSA = node.querySelectorAll.bind(node);
+    const origClosest = node.closest.bind(node);
+    node.querySelector = sel => (/^[a-z0-9]+/i.test(sel.trim()) ? null : origQS(sel));
+    node.querySelectorAll = sel => (/^[a-z0-9]+/i.test(sel.trim()) ? [] : origQSA(sel));
+    node.closest = sel => (/^[a-z0-9]+/i.test(sel.trim()) ? null : origClosest(sel));
+  }
+
+  const prefs = new Map([['uiLanguage', 'en-US']]);
+  mountEnhancements(win, {
+    get: key => prefs.get(key),
+    set: (key, value) => prefs.set(key, value),
+    vocabulary: { list: () => [], remove: () => {} },
+    dictionaries: () => [],
+    folders: () => [],
+    sources: () => [],
+    onSources: async () => {},
+    hostLocale: 'en-US',
+  });
+
+  const nonEndonymText = node => {
+    if (node.localName === 'style') return '';
+    if (node.localName === 'option' && (node.parentNode?.dataset?.setting === 'uiLanguage' || node.parentNode?.dataset?.setting === 'targetLanguage')) return '';
+    if (node.tagName === '#text') return node.nodeValue;
+    const parts = [];
+    if (node.nodeValue) parts.push(node.nodeValue);
+    for (const child of node.children || []) parts.push(nonEndonymText(child));
+    return parts.join(' ');
+  };
+  assert.doesNotMatch(nonEndonymText(root), HAN, `strict html:-prefixed static DOM leaked Chinese:\n${nonEndonymText(root)}`);
 });
