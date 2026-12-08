@@ -1,16 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { element, parseDefinitionFragment, renderDefinition } from './render.js';
 import { ResourceScope, prepareNativeDefinition, mountNativeDefinition } from './native-render.js';
+import { createI18n } from './i18n.js';
 
 const FRAME_BATCH_SIZE = 3;
+const defaultI18n = createI18n('zh-CN');
 
 // Text appears before any resource I/O. Only two entries prepare concurrently;
 // every entry retains its own dictionary's resource root and cancellation scope.
-export function displayResults({ doc, current, results, win, original, acquireResources, isCurrent, onEntry, onStatus, onDiagnostics, appearance = {}, onAudio, staticPool, budget = { bytes: 0, count: 0 } }) {
+export function displayResults({
+  doc, current, results, win, original, acquireResources, isCurrent, onEntry, onStatus, onDiagnostics,
+  appearance = {}, onAudio, staticPool, budget = { bytes: 0, count: 0 }, i18n = defaultI18n,
+}) {
+  const { t } = i18n;
   const scopes = new Map(), jobs = new Map(), disposers = [], leases = [];
   const pendingFrames = new Map();
   let closed = false, shown = 0;
   const active = () => !closed && isCurrent();
+  const renderErrorText = error => i18n.locale === 'en-US' && /\p{Script=Han}/u.test(error.message)
+    ? t('definition-entry-unrenderable') : error.message;
   const cancelPendingFrames = () => {
     if (!pendingFrames.size) return;
     const entries = [...pendingFrames.entries()];
@@ -40,23 +48,27 @@ export function displayResults({ doc, current, results, win, original, acquireRe
   const scopeFor = path => {
     if (!jobs.has(path)) jobs.set(path, (async () => {
       const lease = await acquireResources(path);
-      if (!active()) { lease.release(); throw new Error('查询已结束。'); }
+      if (!active()) { lease.release(); throw new Error(t('definition-query-ended')); }
       leases.push(lease);
-      const scope = new ResourceScope(lease.resources, win, undefined, budget, { staticPool }); scopes.set(path, scope); return scope;
+      const scope = new ResourceScope(lease.resources, win, undefined, budget, { staticPool, i18n }); scopes.set(path, scope); return scope;
     })());
     return jobs.get(path);
   };
   const diagnostics = () => {
     const details = [], sources = [];
     for (const [path, scope] of scopes) {
-      details.push(...[...scope.missing, ...scope.resources.errors].map(issue => path.split(/[\\/]/).pop() + '：' + issue));
-      sources.push(path + '\n资源目录候选：' + scope.resources.folders.join(' → ') + '\nMDD 优先顺序：' + (scope.resources.archives.join(' → ') || '无'));
+      const name = path.split(/[\\/]/).pop();
+      details.push(...[...scope.missing, ...scope.resources.errors].map(error => t('definition-diagnostic', { name, error })));
+      const folders = t('definition-resource-folders', { folders: scope.resources.folders.join(' → ') });
+      const archives = t('definition-resource-archives', { archives: scope.resources.archives.join(' → ') || t('definition-resource-none') });
+      sources.push([path, folders, archives].join('\n'));
     }
     onDiagnostics?.(details, sources);
   };
   const mountEntry = result => {
     const section = element(doc, 'section'); section.className = 'result-section';
-    const label = element(doc, 'div', result.dictionaryName + ' · ' + result.headword + (result.kind === 'form' ? '（词形命中）' : ''));
+    const match = result.dictionaryName + ' · ' + result.headword;
+    const label = element(doc, 'div', result.kind === 'form' ? t('definition-word-form', { match }) : match);
     label.className = 'query-match'; section.append(label);
     const content = element(doc, 'div'); content.className = 'result-content';
     let parsed;
@@ -64,12 +76,12 @@ export function displayResults({ doc, current, results, win, original, acquireRe
       parsed = parseDefinitionFragment(result.html);
       content.append(renderDefinition(doc, result.html, { parsed }));
     } catch (error) {
-      content.textContent = error.message;
+      content.textContent = renderErrorText(error);
     }
     section.append(content); current.body.append(section);
     return { result, content, parsed };
   };
-  const more = element(doc, 'button', '显示更多释义'); more.type = 'button'; more.className = 'load-more';
+  const more = element(doc, 'button', t('definition-more')); more.type = 'button'; more.className = 'load-more';
   const batch = async () => {
     if (!active()) return;
     more.disabled = true; more.remove();
@@ -95,7 +107,7 @@ export function displayResults({ doc, current, results, win, original, acquireRe
     };
     const appendLoadMore = () => {
       if (active() && shown < results.length) {
-        more.textContent = `显示更多释义（${shown}/${results.length}）`;
+        more.textContent = t('definition-more-count', { shown, total: results.length });
         current.body.append(more);
       }
     };
@@ -155,23 +167,23 @@ export function displayResults({ doc, current, results, win, original, acquireRe
           try {
             const scope = await scopeFor(result.dictionaryPath);
             if (!active()) { cancelPendingFrames(); return; }
-            const plan = await prepareNativeDefinition(result.html, scope, { parsed });
+            const plan = await prepareNativeDefinition(result.html, scope, { parsed, i18n });
             if (!active()) { cancelPendingFrames(); return; }
             content.replaceChildren(); content.style.padding = '0';
             disposers.push(mountNativeDefinition(doc, content, plan, scope, {
               onEntry: entry => onEntry(entry, result.dictionaryPath), onStatus, onResize: () => { if (active()) current.position(); }, onClose: current.close,
-              appearance, onAudio, onResourceStatus: diagnostics, onShortcut: () => current.queryInput?.focus(),
+              appearance, onAudio, onResourceStatus: diagnostics, onShortcut: () => current.queryInput?.focus(), i18n,
               onError: error => {
                 if (active()) {
                   try { content.replaceChildren(renderDefinition(doc, result.html, { parsed })); }
-                  catch (renderError) { content.textContent = renderError.message; }
-                  onStatus?.('原有排版显示失败，已保留文字释义：' + error.message);
+                  catch (renderError) { content.textContent = renderErrorText(renderError); }
+                  onStatus?.(t('definition-native-text-fallback', { error: error.message }));
                 }
               },
             }));
           } catch (error) {
             if (!active()) { cancelPendingFrames(); return; }
-            onDiagnostics?.([result.dictionaryName + '：' + error.message]);
+            onDiagnostics?.([t('definition-diagnostic', { name: result.dictionaryName, error: error.message })]);
           }
         }
         cancelPendingFrames();

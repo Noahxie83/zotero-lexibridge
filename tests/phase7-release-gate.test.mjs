@@ -121,7 +121,7 @@ test('production modules prohibit dynamic script execution and persistence of di
 
 test('browser-safe modules have no ambient Zotero, Gecko or Node imports', async () => {
   const modules = [
-    'mdx.js', 'block-filter.js', 'vendor/lzo1x.ts', 'vendor/ripemd128.ts', 'resources.js', 'native-render.js',
+    'mdx.js', 'block-filter.js', 'vendor/lzo1x.ts', 'vendor/ripemd128.ts', 'resources.js', 'native-render.js', 'definition-view.js',
     'speex.js', 'render.js', 'appearance.js', 'ui-theme.js', 'popup-position.js', 'selection-query.js',
     'selection-menu.js', 'appearance-settings.js', 'query-controls.js', 'online-engine-catalog.js',
     'preferences-panel.js', 'preferences-appearance.js', 'source-settings.js', 'i18n.js', 'i18n-catalog.js',

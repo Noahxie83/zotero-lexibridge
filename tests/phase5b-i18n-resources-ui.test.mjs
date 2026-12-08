@@ -14,6 +14,8 @@ import { mountEnhancements, sanitizeDiagnosticText, formatResourceDiagnosticsSum
 import { createPreferencesController } from '../src/preferences-controller.js';
 import { createPopupController } from '../src/popup-controller.js';
 import { createI18n } from '../src/i18n.js';
+import { api, makeDictionary } from './fixtures.mjs';
+import { formatFS } from './format-fixtures.mjs';
 
 const HAN = /[\u4e00-\u9fff]/;
 const descendants = node => [node, ...(node.children || []).flatMap(descendants)];
@@ -924,4 +926,97 @@ test('Stage 5B: inspectResources reports no-mdd-found, all-ok, and out-of-order 
   ).inspectResources();
   assert.deepEqual(disordered.archives.map(a => a.name), ['Extra.2.mdd', 'Extra.1.mdd']);
   assert.ok(disordered.hintCodes.includes('volume-order'));
+});
+
+test('Stage 6A: dictionary status follows the settings language in each load, switch, and scan state', async t => {
+  const { doc, win } = makeDoc();
+  const { host } = buildStaticPreferencesDom(doc);
+  const path = '/dict/Good.mdx', invalid = '/dict/Invalid.mdx';
+  const IOUtils = formatFS({
+    [path]: makeDictionary([['first', 'one'], ['second', 'two']]),
+    [invalid]: new Uint8Array(64),
+    '/empty/readme.txt': new Uint8Array(1),
+  });
+  const values = new Map([['localMDXClick.uiLanguage', 'zh-CN']]);
+  const observers = new Map();
+  const Prefs = {
+    get: key => values.get(key),
+    set(key, value) { values.set(key, value); observers.get(key)?.(); },
+    registerObserver(key, callback) { observers.set(key, callback); return key; },
+    unregisterObserver: key => observers.delete(key),
+  };
+  const app = api.createApp({
+    Zotero: {
+      locale: 'zh-CN', Prefs, PreferencePanes: { async register() {} },
+      Reader: { _readers: [], registerEventListener() {}, unregisterEventListener() {} },
+      logError: error => assert.fail(error),
+    },
+    IOUtils, setInterval() {}, clearInterval() {},
+  }, 'phase6a-dictionary-status');
+  t.after(() => app.stop());
+  await app.start();
+  app.mountPreferences(win);
+
+  const status = doc.getElementById('local-mdx-status');
+  const language = host.querySelector('select[data-setting="uiLanguage"]');
+  const assertBilingual = (zh, en) => {
+    for (const [locale, expected] of [['zh-CN', zh], ['en-US', en]]) {
+      language.value = locale;
+      language.dispatchEvent(new Event('change'));
+      assert.equal(status.textContent, expected, locale);
+    }
+    assert.doesNotMatch(status.textContent, HAN);
+  };
+
+  assertBilingual('尚未选择词典。', 'No dictionary selected.');
+  Prefs.set('localMDXClick.path', path);
+  const initialLoad = app.loadDictionary();
+  assertBilingual('正在建立词目索引…', 'Building the headword index…');
+  await initialLoad;
+  assertBilingual('词典已就绪（2 个词目）。', 'Dictionary ready (2 entries).');
+
+  Prefs.set('localMDXClick.path', '/unavailable.mdx');
+  await assert.rejects(app.loadDictionary(), /missing: \/unavailable\.mdx/);
+  assertBilingual('读取失败：missing: /unavailable.mdx', 'Failed to read dictionary: missing: /unavailable.mdx');
+
+  const scan = app.scanFolder('/dict', path);
+  assertBilingual('正在读取词典文件夹…', 'Scanning dictionary folders…');
+  await scan;
+  assertBilingual('词典已就绪（MDX · 2 个词目）。', 'Dictionary ready (MDX · 2 entries).');
+
+  const select = app.selectDictionary(invalid);
+  assertBilingual('正在验证词典并建立索引…', 'Validating the dictionary and building its index…');
+  await assert.rejects(select, /MDX 文件头无效/);
+  assertBilingual('切换失败，保留原词典：MDX: MDX 文件头无效',
+    'Could not switch dictionaries. The previous dictionary is still active. Check that the file is readable and in a supported format.');
+  assert.equal(app.getPath(), path);
+
+  await app.scanFolder('/empty');
+  assertBilingual('此文件夹未找到支持的词典（MDX / StarDict / DSL）。', 'No supported dictionaries (MDX / StarDict / DSL) were found in this folder.');
+  await assert.rejects(app.scanFolder('/unavailable'), /missing: \/unavailable/);
+  assertBilingual('无法读取文件夹：missing: /unavailable', 'Could not read dictionary folder: missing: /unavailable');
+  await assert.rejects(app.scanLibrary(Array(33).fill('/dict')), { message: 'You can manage up to 32 dictionary folders.' });
+  assertBilingual('无法读取文件夹：最多管理 32 个词典目录。', 'Could not read dictionary folder: You can manage up to 32 dictionary folders.');
+});
+
+test('Stage 6A: the preferences pane registers its title in the startup UI language', async t => {
+  for (const [locale, hostLocale, expected] of [
+    ['en-US', 'zh-CN', 'LexiBridge'],
+    ['zh-CN', 'en-US', '词译桥'],
+    ['auto', 'en-GB', 'LexiBridge'],
+    ['auto', 'zh-CN', '词译桥'],
+  ]) {
+    const panes = [];
+    const app = api.createApp({
+      Zotero: {
+        locale: hostLocale, Prefs: { get: key => key === 'localMDXClick.uiLanguage' ? locale : undefined },
+        PreferencePanes: { async register(pane) { panes.push(pane); } },
+        Reader: { _readers: [], registerEventListener() {}, unregisterEventListener() {} },
+      },
+      IOUtils: {}, setInterval() {}, clearInterval() {},
+    }, 'phase6a-pane-label');
+    t.after(() => app.stop());
+    await app.start();
+    assert.deepEqual(panes.map(pane => pane.label), [expected], [locale, hostLocale].join(' / '));
+  }
 });

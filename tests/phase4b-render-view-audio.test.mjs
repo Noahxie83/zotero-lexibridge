@@ -602,7 +602,7 @@ test('Stage 4B: popup end-to-end with native <audio>/<source> defers reads when 
   assert.equal(playedSrcs.length, 3);
 });
 
-test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedError with zero diagnostic residue and supports manual retry', async t => {
+async function verifyPronunciationPermission(t, locale) {
   const mp3 = { bytes: Uint8Array.of(1, 2, 3), mime: 'audio/mpeg' };
   const { lease } = makeResourceLease({ 'ok.mp3': mp3 });
   let blocked = true;
@@ -655,7 +655,7 @@ test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedErro
     vocabulary: { add: row => row },
     getMode: () => 'original',
     log: error => { throw error; },
-    i18n: createI18n('zh-CN'),
+    i18n: createI18n(locale),
   });
   t.after(() => controller.close());
 
@@ -668,11 +668,13 @@ test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedErro
   const slotFooter = root.querySelector('.source-footer');
   const slotDiagnostic = root.querySelector('.source-diagnostic');
   const queryDiagnostics = root.querySelector('.query-diagnostics');
+  const [control] = env.iframes[0].contentDocument.querySelectorAll('[data-mdx-audio]');
+  assert.equal(control.textContent, locale === 'en-US' ? 'Play audio' : '播放发音');
 
   // Autoplay attempt ran once and failed with NotAllowedError -> completely silenced, no diagnostic residue
   assert.equal(attempts, 1);
-  assert.doesNotMatch(slotFooter.textContent, /播放权限|发音播放失败|正在读取发音/);
-  assert.doesNotMatch(slotDiagnostic.textContent, /autoplay denied|missing\.spx（/);
+  assert.match(slotFooter.textContent, locale === 'en-US' ? /^TestDict · 1 results/ : /^TestDict · 1 条结果/);
+  assert.doesNotMatch(slotDiagnostic.textContent, /autoplay denied|missing\.spx/);
   assert.equal(queryDiagnostics.hidden, true);
   assert.equal(card.audioButton.disabled, false);
   assert.equal(card.replayButton.disabled, true);
@@ -681,7 +683,11 @@ test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedErro
   card.audioButton.click();
   await flush(30);
   assert.equal(attempts, 2);
-  assert.match(slotFooter.textContent, /^发音播放失败：播放权限被阻止/);
+  assert.match(slotFooter.textContent, locale === 'en-US'
+    ? /^Pronunciation failed: Playback permission was blocked/
+    : /^发音播放失败：播放权限被阻止/);
+  assert.match(slotDiagnostic.textContent, /autoplay denied/);
+  if (locale === 'en-US') assert.doesNotMatch(slotFooter.textContent + slotDiagnostic.textContent, /\p{Script=Han}/u);
   assert.equal(card.replayButton.disabled, true);
 
   // Manual click after unblocking -> plays cleanly and enables Replay
@@ -689,9 +695,14 @@ test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedErro
   card.audioButton.click();
   await flush(30);
   assert.equal(attempts, 3);
-  assert.equal(slotFooter.textContent, '正在播放发音');
+  assert.equal(slotFooter.textContent, locale === 'en-US' ? 'Playing pronunciation' : '正在播放发音');
   assert.equal(card.replayButton.disabled, false);
-});
+}
+
+test('Stage 4B: popup end-to-end with autoPronounce=true silences NotAllowedError with zero diagnostic residue and supports manual retry',
+  t => verifyPronunciationPermission(t, 'zh-CN'));
+test('Stage 6A: English autoplay silences NotAllowedError and manual playback still shows the permission error',
+  t => verifyPronunciationPermission(t, 'en-US'));
 
 test('Stage 4B: CONTROLS_STYLE styles span[data-mdx-audio-candidates] as a compact focusable button across themes', async t => {
   for (const theme of ['original', 'light', 'dark']) {
@@ -724,7 +735,9 @@ test('Stage 4B: CONTROLS_STYLE styles span[data-mdx-audio-candidates] as a compa
     assert.ok(button, `controlled audio button must mount in ${theme} theme`);
     assert.equal(button.getAttribute('role'), 'button');
     assert.equal(button.getAttribute('tabindex'), '0');
-    assert.ok(button.getAttribute('aria-label'));
+    assert.equal(button.getAttribute('aria-label'), '播放发音');
+    assert.equal(button.getAttribute('title'), 'SPX/Speex 发音（插件离线解码）');
+    assert.equal(env.iframes[0].getAttribute('title'), '词典原有排版');
   }
 });
 
@@ -787,4 +800,110 @@ test('Stage 4B: popup end-to-end multi-entry rAF streaming cancels cleanly on ca
     assert.ok(env.cancelledFrames.includes(id), `frame ${id} must be cancelled on cancelQuery()`);
   }
   assert.equal(card.body.querySelectorAll('.result-section').length, 1, 'no remaining entries may mount after cancelQuery()');
+});
+
+test('Stage 6A: word form and load-more labels use the requested UI language and default to Chinese', async t => {
+  for (const [options, matchLabel, moreLabel] of [
+    [{}, 'Dict · word-0（词形命中）', '显示更多释义（12/13）'],
+    [{ i18n: createI18n('en-US') }, 'Dict · word-0 (word form)', 'Show more definitions (12/13)'],
+  ]) {
+    const { doc, win } = makeEnv();
+    const body = new DomNode(doc, 'div');
+    const results = makeResults(13);
+    results[0].kind = 'form';
+    const display = displayResults({
+      doc, win, current: { body, position() {}, close() {} }, results,
+      original: false, isCurrent: () => true, ...options,
+    });
+    t.after(() => display.close());
+    await display.ready;
+    assert.equal(body.querySelector('.query-match').textContent, matchLabel);
+    const more = body.querySelector('.load-more');
+    assert.equal(more.textContent, moreLabel);
+    more.click();
+    await flush();
+    assert.equal(body.querySelectorAll('.result-section').length, 13);
+  }
+});
+
+test('Stage 6A: English native layout errors retain the plain text definition and localize resource details', async t => {
+  const { doc, win, iframes } = makeEnv({ brokenFrame: true });
+  const body = new DomNode(doc, 'div');
+  const { lease } = makeResourceLease();
+  const statuses = [];
+  let diagnostics;
+  const display = displayResults({
+    doc, win, current: { body, position() {}, close() {} },
+    results: makeResults(1, { html: () => '<p>safe fallback text</p>' }), original: true,
+    acquireResources: async () => lease, isCurrent: () => true, i18n: createI18n('en-US'),
+    onStatus: message => statuses.push(message),
+    onDiagnostics: (details, sources) => { diagnostics = [...details, ...sources]; },
+  });
+  t.after(() => display.close());
+  await display.ready;
+  iframes[0].dispatchEvent(new Event('load'));
+  assert.match(body.querySelector('.result-content').textContent, /safe fallback text/);
+  assert.deepEqual(statuses, [
+    'Could not display the original layout: Could not create the dictionary display area.',
+    'Could not display the original layout. The text definition is still available: Could not create the dictionary display area.',
+  ]);
+  assert.deepEqual(diagnostics, ['/dict/test.mdx\nResource folder candidates: /dict\nMDD search order: None']);
+});
+
+test('Stage 6A: native controls and media statuses are English, including missing and failed playback', async t => {
+  let playError;
+  const { doc, win, iframes, media } = makeEnv({
+    onAudioPlay: async () => { if (playError) throw playError; },
+  });
+  const i18n = createI18n('en-US');
+  const { lease } = makeResourceLease({
+    'voice.mp3': { bytes: Uint8Array.of(1, 2, 3), mime: 'audio/mpeg' },
+    'broken.spx': { bytes: Uint8Array.of(1), mime: 'audio/ogg' },
+  });
+  const scope = new ResourceScope(lease.resources, win);
+  t.after(() => scope.close());
+  const plan = await prepareNativeDefinition(
+    '<img src="missing.png"><audio src="voice.mp3"></audio><audio src="broken.spx"></audio>' +
+    '<a href="sound://missing.mp3">Another recording</a>', scope, { i18n });
+  const statuses = [];
+  let play;
+  const dispose = mountNativeDefinition(doc, doc.body, plan, scope, {
+    i18n, onStatus: message => statuses.push(message),
+    onAudio: event => { if (event.keys) play = event.play; },
+    onError: error => assert.fail(error),
+  });
+  t.after(dispose);
+  const [iframe] = iframes;
+  iframe.dispatchEvent(new Event('load'));
+  const frame = iframe.contentDocument;
+  const [image] = frame.querySelectorAll('img');
+  const [mp3, spx, link] = frame.querySelectorAll('[data-mdx-audio]');
+  assert.equal(iframe.getAttribute('title'), 'Original dictionary layout');
+  assert.equal(image.getAttribute('alt'), 'Image not found');
+  assert.equal(image.getAttribute('title'), 'Not found: missing.png');
+  assert.equal(mp3.textContent, 'Play audio');
+  assert.equal(mp3.getAttribute('aria-label'), 'Play audio');
+  assert.equal(mp3.getAttribute('title'), 'MP3 pronunciation');
+  assert.equal(spx.getAttribute('title'), 'SPX/Speex pronunciation (decoded offline by LexiBridge)');
+  assert.equal(link.getAttribute('aria-label'), 'Play audio');
+  assert.deepEqual(statuses, []);
+
+  await play('voice.mp3');
+  media.at(-1).dispatchEvent(new Event('ended'));
+  await play('missing.mp3');
+  playError = new DOMException('Unsupported encoding', 'NotSupportedError');
+  await play('voice.mp3');
+  playError = undefined;
+  await play('voice.mp3');
+  media.at(-1).dispatchEvent(new Event('error'));
+  await play('broken.spx');
+  assert.deepEqual(statuses, [
+    'Loading pronunciation…', 'Playing pronunciation', 'Pronunciation finished',
+    'Loading pronunciation…', 'Pronunciation failed: Audio not found: missing.mp3',
+    'Loading pronunciation…', 'Pronunciation failed: Unsupported encoding',
+    'Loading pronunciation…', 'Playing pronunciation',
+    'Audio playback failed: The file may be damaged or in an unsupported format.',
+    'Loading pronunciation…', 'Pronunciation failed: Could not decode the Speex audio: broken.spx',
+  ]);
+  assert.doesNotMatch([...statuses, ...scope.missing].join('\n'), /\p{Script=Han}/u);
 });

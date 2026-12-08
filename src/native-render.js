@@ -7,7 +7,9 @@ import { resourceKey } from './mdx.js';
 import { element, parseDefinitionFragment } from './render.js';
 import { decodeSpeex, isOggSpeex } from './speex.js';
 import { nativeAppearanceCSS } from './appearance-settings.js';
+import { createI18n } from './i18n.js';
 
+const defaultI18n = createI18n('zh-CN');
 const BLOCKED = new Set('script meta base iframe frame frameset object embed applet template noscript svg math form input button select textarea portal'.split(' '));
 const VOID = new Set('area br col hr img source track wbr'.split(' '));
 const BASE_STYLE = `
@@ -172,11 +174,12 @@ export class StaticAssetPool {
 
 // A popup owns private URLs and borrows reusable static URLs within its budget.
 export class ResourceScope {
-  constructor(resources, win, makeURL, budget = { bytes: 0, count: 0 }, { staticPool } = {}) {
+  constructor(resources, win, makeURL, budget = { bytes: 0, count: 0 }, { staticPool, i18n = defaultI18n } = {}) {
     this.resources = resources;
     this.win = win;
     this.makeURL = makeURL;
     this.budget = budget;
+    this.i18n = i18n;
     this.staticPool = makeURL ? undefined : staticPool;
     this.borrowed = new Map();
     this.urls = new Map(); this.pending = new Map(); this.missing = new Set();
@@ -187,14 +190,14 @@ export class ResourceScope {
   }
 
   _resourceURL(normalized, resource, allowPool = true) {
-    if (this.closed) throw new Error('查词窗口已关闭。');
+    if (this.closed) throw new Error(this.i18n.t('definition-window-closed'));
     const speex = isOggSpeex(resource.bytes);
     if (this.urls.has(normalized)) return { url: this.urls.get(normalized), speex };
     const pool = allowPool && !speex ? this.staticPool : undefined;
     const borrowed = pool?.borrow(this.resources, normalized);
     if (borrowed) return this._pooledURL(normalized, resource.key, borrowed);
     if (!this.canAllocate(resource.bytes.length)) {
-      return { url: '', reason: resource.key + '（超过窗口资源限额）' };
+      return { url: '', reason: this.i18n.t('definition-resource-limit', { name: resource.key }) };
     }
     const entry = pool?.acquire(this.resources, normalized, resource);
     if (entry) return this._pooledURL(normalized, resource.key, entry);
@@ -214,7 +217,7 @@ export class ResourceScope {
     if (!users) {
       if (!this.canAllocate(entry.bytes)) {
         entry.refs--;
-        return { url: '', reason: key + '（超过窗口资源限额）' };
+        return { url: '', reason: this.i18n.t('definition-resource-limit', { name: key }) };
       }
       this.budget.bytes += entry.bytes; this.budget.count++;
     }
@@ -228,7 +231,7 @@ export class ResourceScope {
     const normalized = resourceKey(key);
     if (!this.readPending.has(normalized)) {
       const pending = Promise.resolve().then(() => {
-        if (this.closed) throw new Error('查词窗口已关闭。');
+        if (this.closed) throw new Error(this.i18n.t('definition-window-closed'));
         return this.resources.read(key);
       });
       this.readPending.set(normalized, pending);
@@ -238,7 +241,7 @@ export class ResourceScope {
     return this.readPending.get(normalized);
   }
   async url(reference, base = '', { required = true } = {}) {
-    if (this.closed) throw new Error('查词窗口已关闭。');
+    if (this.closed) throw new Error(this.i18n.t('definition-window-closed'));
     if (/^data:(image\/(?:png|jpeg|gif|webp|svg\+xml)|font\/[^;,]+|application\/(?:font-woff|font-woff2|vnd.ms-fontobject|x-font-ttf|x-font-woff|x-font-opentype));/i.test(reference)) {
       return reference.length <= 4_000_000 ? reference : '';
     }
@@ -258,8 +261,9 @@ export class ResourceScope {
     if (!result.url && required) this.missing.add(result.reason);
     return result.url;
   }
-  async audioURL(reference, { required = true } = {}) {
-    if (this.closed) throw new Error('查词窗口已关闭。');
+  async audioURL(reference, { required = true, i18n = this.i18n } = {}) {
+    const { t } = i18n;
+    if (this.closed) throw new Error(t('definition-window-closed'));
     const key = localReference(reference);
     if (!key) return '';
     const normalized = 'audio:' + resourceKey(key);
@@ -267,7 +271,7 @@ export class ResourceScope {
     const original = resourceKey(key);
     if (!/\.spx$/i.test(key) && this.pending.has(original)) {
       const result = await this.pending.get(original);
-      if (this.closed) throw new Error('查词窗口已关闭。');
+      if (this.closed) throw new Error(t('definition-window-closed'));
       if (!result.speex) {
         if (!result.url && required) this.missing.add(result.reason || key);
         return result.url;
@@ -276,7 +280,7 @@ export class ResourceScope {
     if (!this.audioPending.has(normalized)) {
       this.audioPending.set(normalized, (async () => {
         const resource = await this._readResource(key);
-        if (this.closed) throw new Error('查词窗口已关闭。');
+        if (this.closed) throw new Error(t('definition-window-closed'));
         if (!resource) return { url: '', reason: key };
         if (!/\.spx$/i.test(key) && !isOggSpeex(resource.bytes)) {
           const result = this._resourceURL(original, resource, false);
@@ -287,9 +291,12 @@ export class ResourceScope {
           cancelled: () => this.closed,
           yieldControl: this.win ? () => new Promise(resolve => this.win.setTimeout(resolve, 0)) : undefined,
           randomFill: this.win ? buffer => this.win.crypto.getRandomValues(buffer) : undefined,
+        }).catch(error => {
+          if (i18n.locale !== 'en-US') throw error;
+          throw new Error(t('audio-decode-failed', { name: key }), { cause: error });
         });
         const result = this._resourceURL(normalized, { key, bytes, mime: 'audio/wav' });
-        if (!result.url) throw new Error('解码发音超过查词窗口资源限额。');
+        if (!result.url) throw new Error(t('audio-decode-limit'));
         return result;
       })());
     }
@@ -351,10 +358,10 @@ function importSlot(node) {
 }
 
 function compileStyles(css, context) {
-  if (css.length > 4_000_000) return { issue: '内嵌样式过大' };
+  if (css.length > 4_000_000) return { issue: 'definition-style-inline-limit' };
   let ast;
   try { ast = parseCSS(css, { context, parseCustomProperty: true }); }
-  catch { return { issue: '内嵌样式无法解析' }; }
+  catch { return { issue: 'definition-style-inline-invalid' }; }
   const fontGroups = [], fontSources = new Map(), locations = new Map();
   walkCSS(ast, {
     enter(node) {
@@ -409,8 +416,8 @@ function cssURL(url) {
   return 'url("' + escaped + '")';
 }
 
-async function externalStyle(resources, key) {
-  if (resources.closed) throw new Error('资源读取已结束。');
+async function externalStyle(resources, key, t) {
+  if (resources.closed) throw new Error(t('definition-resource-read-ended'));
   const cache = styleCache(resources);
   const normalized = resourceKey(key);
   if (cache.templates.has(normalized)) {
@@ -421,7 +428,7 @@ async function externalStyle(resources, key) {
   if (!cache.pending.has(normalized)) {
     const pending = (async () => {
       const resource = await resources.read(key);
-      if (resources.closed) throw new Error('资源读取已结束。');
+      if (resources.closed) throw new Error(t('definition-resource-read-ended'));
       if (!resource) return;
       const bytes = resource.bytes.length;
       if (bytes > MAX_STYLE_BYTES) return { bytes };
@@ -441,18 +448,22 @@ async function externalStyle(resources, key) {
 }
 
 class DictionaryStyles {
-  constructor(scope) { this.scope = scope; this.total = 0; this.loaded = 0; }
+  constructor(scope, t) { this.scope = scope; this.t = t; this.total = 0; this.loaded = 0; }
   async external(reference, base = '', ancestors = new Set()) {
     const key = localReference(reference, base);
     const normalized = key && resourceKey(key);
     if (!key || ancestors.has(normalized)) return '';
-    if (ancestors.size >= 12 || this.loaded >= 64) { this.scope.missing.add(key + '（样式导入超过限额）'); return ''; }
+    if (ancestors.size >= 12 || this.loaded >= 64) {
+      this.scope.missing.add(this.t('definition-style-import-limit', { name: key }));
+      return '';
+    }
     this.loaded++;
-    const sheet = await externalStyle(this.scope.resources, key);
-    if (this.scope.closed) throw new Error('查词窗口已关闭。');
+    const sheet = await externalStyle(this.scope.resources, key, this.t);
+    if (this.scope.closed) throw new Error(this.t('definition-window-closed'));
     if (!sheet) { this.scope.missing.add(key); return ''; }
     if (sheet.bytes > MAX_STYLE_BYTES || this.total + sheet.bytes > 12 * 1024 * 1024) {
-      this.scope.missing.add(key + '（样式文件过大）'); return '';
+      this.scope.missing.add(this.t('definition-style-file-limit', { name: key }));
+      return '';
     }
     this.total += sheet.bytes;
     return this.instantiate(sheet.template, key, new Set([...ancestors, normalized]));
@@ -464,7 +475,7 @@ class DictionaryStyles {
 
   async instantiate(template, base, ancestors) {
     if (template.issue) {
-      this.scope.missing.add(base || template.issue);
+      this.scope.missing.add(base || this.t(template.issue));
       return '';
     }
     const { chunks, slots, fontGroups } = template;
@@ -507,33 +518,41 @@ function nodeAttributes(node) {
   return Object.fromEntries((node.attrs || []).filter(a => !a.namespace && !a.prefix).map(a => [a.name, a.value]));
 }
 
-function audioHint(key) {
+function audioHint(key, t) {
   const extension = key.match(/\.([a-z\d]+)$/i)?.[1].toUpperCase();
-  if (extension === 'SPX') return 'SPX/Speex 发音（插件离线解码）';
-  return extension ? `${extension} 发音` : '播放发音';
+  if (extension === 'SPX') return t('audio-speex-hint');
+  return extension ? t('audio-format-hint', { ext: extension }) : t('audio-play');
 }
 
-function markAudioControl(attrs, key, hint = audioHint(key)) {
+function markAudioControl(attrs, key, label, hint) {
   attrs['data-mdx-audio'] = key;
   attrs.tabindex = '0';
   attrs.role = 'button';
-  attrs['aria-label'] ||= '播放发音';
+  attrs['aria-label'] ||= label;
   attrs.title = attrs.title ? attrs.title + ' · ' + hint : hint;
 }
 
 // Build a neutral plan with no DOM/network access. Keep source classes, IDs,
 // custom tags and CSS selectors rather than assigning a dictionary template.
 export async function prepareNativeDefinition(html, scope, options = {}) {
-  const source = parseDefinitionFragment(html, options);
-  const styles = new DictionaryStyles(scope);
+  const { i18n = defaultI18n } = options;
+  const { t } = i18n;
+  let source;
+  try { source = parseDefinitionFragment(html, options); }
+  catch (error) {
+    if (i18n.locale !== 'en-US' || !/\p{Script=Han}/u.test(error.message)) throw error;
+    throw new Error(t('definition-entry-too-large'), { cause: error });
+  }
+  const styles = new DictionaryStyles(scope, t);
+  const audioLabel = t('audio-play');
   const css = [];
   let count = 0;
   async function children(parent, depth) {
     if (depth > 100) return [];
     const result = [];
     for (const node of parent.childNodes || []) {
-      if (++count > 60000) throw new Error('词条结构过于复杂。');
-      if (scope.closed) throw new Error('查词窗口已关闭。');
+      if (++count > 60000) throw new Error(t('definition-entry-complex'));
+      if (scope.closed) throw new Error(t('definition-window-closed'));
       if (node.nodeName === '#text') { result.push({ text: node.value }); continue; }
       const tag = node.tagName?.replace(/^xhtml:/i, '');
       if (!tag || !/^[a-z][a-z\d-]*$/.test(tag) || BLOCKED.has(tag)) continue;
@@ -563,7 +582,10 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
       if (tag === 'img' && attributes.src) {
         const url = await scope.url(attributes.src);
         if (url) attrs.src = url;
-        else { attrs.alt ||= '图片未找到'; attrs.title = '未找到：' + attributes.src; }
+        else {
+          attrs.alt ||= t('definition-image-missing');
+          attrs.title = t('definition-image-missing-title', { name: attributes.src });
+        }
       }
       if (tag === 'audio') {
         const candidates = [];
@@ -575,7 +597,7 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
         if (depth < 100) {
           const sources = node.childNodes || [];
           count += sources.length;
-          if (count > 60000) throw new Error('词条结构过于复杂。');
+          if (count > 60000) throw new Error(t('definition-entry-complex'));
           for (const child of sources) {
             if (child.tagName?.replace(/^xhtml:/i, '') === 'source') addCandidate(nodeAttributes(child));
           }
@@ -583,10 +605,10 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
         delete attrs.controls;
         delete attrs.preload;
         if (candidates.length) {
-          const hint = [...new Set(candidates.map(({ key }) => audioHint(key)))].join(' / ');
-          markAudioControl(attrs, candidates[0].key, hint);
+          const hint = [...new Set(candidates.map(({ key }) => audioHint(key, t)))].join(' / ');
+          markAudioControl(attrs, candidates[0].key, audioLabel, hint);
           attrs['data-mdx-audio-candidates'] = JSON.stringify(candidates);
-          result.push({ tag: 'span', attrs, children: [{ text: '播放发音' }] });
+          result.push({ tag: 'span', attrs, children: [{ text: audioLabel }] });
         } else {
           // MDict also uses empty <audio name="..."> tags as metadata.
           result.push({ tag, attrs, children: [] });
@@ -597,12 +619,12 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
         try {
           const url = await scope.url(attributes.src);
           if (url) attrs.src = url;
-        } catch (error) { scope.missing.add(attributes.src + '（' + error.message + '）'); }
+        } catch (error) { scope.missing.add(t('definition-resource-error', { name: attributes.src, error: error.message })); }
       }
       if (tag === 'a' && attributes.href) {
         if (/^sound:\/\//i.test(attributes.href)) {
           const key = localReference(attributes.href);
-          if (key) markAudioControl(attrs, key);
+          if (key) markAudioControl(attrs, key, audioLabel, audioHint(key, t));
         } else {
           const entry = entryReference(attributes.href);
           if (entry) { attrs['data-mdx-entry'] = entry; attrs.tabindex = '0'; attrs.role = 'link'; }
@@ -629,9 +651,12 @@ export function appendNativeNodes(doc, target, plans) {
   }
 }
 
-export function mountNativeDefinition(doc, container, plan, scope, { onEntry, onStatus, onResize, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus }) {
+export function mountNativeDefinition(doc, container, plan, scope, {
+  onEntry, onStatus, onResize, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus, i18n = defaultI18n,
+} = {}) {
+  const { t } = i18n;
   const iframe = element(doc, 'iframe');
-  iframe.setAttribute('title', '词典原有排版');
+  iframe.setAttribute('title', t('definition-native-title'));
   iframe.setAttribute('sandbox', 'allow-same-origin');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
   const background = appearance?.theme === 'dark' ? '#1c2128' : 'white';
@@ -652,7 +677,7 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
     if (disposed || scope.closed) return;
     try {
       const frameDoc = iframe.contentDocument;
-      if (!frameDoc?.body) throw new Error('无法创建词典显示区域。');
+      if (!frameDoc?.body) throw new Error(t('definition-native-frame-missing'));
       const style = element(frameDoc, 'style');
       style.textContent = BASE_STYLE + '\n' + plan.css.join('\n') + '\n' + CONTROLS_STYLE + '\n' + nativeAppearanceCSS(appearance); frameDoc.head.append(style);
       appendNativeNodes(frameDoc, frameDoc.body, plan.nodes);
@@ -675,21 +700,22 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
         // A sound link may share its key with a native control that has fallbacks.
         if (!audioKeys.has(key) || audioKeys.get(key).length === 1) audioKeys.set(key, candidates);
       }
-      const play = async keyOrCandidates => {
+      const play = async (keyOrCandidates, { automatic = false } = {}) => {
         if (disposed || scope.closed) return;
         const candidates = Array.isArray(keyOrCandidates) ? keyOrCandidates : audioKeys.get(keyOrCandidates) || [keyOrCandidates];
         const ticket = ++audioRequest;
         const isCurrent = () => !disposed && !scope.closed && ticket === audioRequest;
-        stopAudio(); onStatus?.('正在读取发音…');
+        stopAudio();
+        onStatus?.(t('audio-loading'), { key: 'audio-loading', automatic });
         try {
           for (const [i, key] of candidates.entries()) {
             const last = i === candidates.length - 1;
             try {
               // Preserve literal separators in already-decoded dictionary filenames.
               const reference = key.replace(/[%?#]|^\s+|\s+$/g, encodeURIComponent);
-              const url = await scope.audioURL(reference, { required: last });
+              const url = await scope.audioURL(reference, { required: last, i18n });
               if (!isCurrent()) return;
-              if (!url) throw new Error('未找到音频：' + key);
+              if (!url) throw new Error(t('audio-not-found', { name: key }));
               // User activation flows to the parent reader document, which owns playback.
               audio = element(doc, 'audio');
               const media = audio;
@@ -697,13 +723,13 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
               const playbackError = new Promise((_, reject) => {
                 media.addEventListener('error', () => {
                   if (!isCurrent() || audio !== media) return;
-                  const message = '可能是文件损坏或当前环境不支持此格式。';
-                  if (started) onStatus?.('音频播放失败：' + message);
+                  const message = t('audio-unplayable');
+                  if (started) onStatus?.(t('audio-playback-failed', { error: message }));
                   else reject(new Error(message));
                 }, { once: true });
               });
               media.addEventListener('ended', () => {
-                if (isCurrent() && audio === media) onStatus?.('发音播放结束');
+                if (isCurrent() && audio === media) onStatus?.(t('audio-ended'));
               }, { once: true });
               media.src = url;
               await Promise.race([media.play(), playbackError]);
@@ -712,14 +738,18 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
             } catch (error) {
               if (!isCurrent()) return;
               stopAudio();
-              const blocked = error.name === 'NotAllowedError';
+              const blocked = error?.name === 'NotAllowedError';
               if (!blocked && !last) continue;
-              // The popup matches permission diagnostics to its requested key.
-              scope.missing.add((blocked ? candidates[0] : key) + '（' + error.message + '）');
-              onStatus?.('发音播放失败：' + (blocked ? '播放权限被阻止，请再次点击发音按钮或词条发音图标。' : error.message));
+              const message = String(error?.message || error);
+              // Policy denial on autoplay does not mean the resource is missing.
+              if (!blocked || !automatic) {
+                scope.missing.add(t('definition-resource-error', { name: blocked ? candidates[0] : key, error: message }));
+              }
+              const status = blocked ? 'audio-permission-blocked' : 'audio-pronunciation-failed';
+              onStatus?.(t(status, { error: message }), { key: status, automatic });
               return;
             }
-            onStatus?.('正在播放发音'); onAudio?.({ played: key, play });
+            onStatus?.(t('audio-playing')); onAudio?.({ played: key, play });
             return;
           }
         } finally {
@@ -748,7 +778,11 @@ export function mountNativeDefinition(doc, container, plan, scope, { onEntry, on
         else if (event.key === 'Enter' || event.key === ' ') activate(event);
       });
       resize();
-    } catch (e) { dispose(); onStatus?.('原有排版显示失败：' + e.message); onError?.(e); }
+    } catch (error) {
+      dispose();
+      onStatus?.(t('definition-native-failed', { error: error.message }));
+      onError?.(error);
+    }
   }, { once: true });
   // Only our empty document is parsed. Dictionary markup is inserted as fresh
   // filtered nodes after the sandbox and strict CSP are already active.
