@@ -3,10 +3,12 @@
 // hyphen can be marked ignorable by Zotero, so keep it as a query alternative.
 const MAX_LOCAL_TEXT = 256;
 const MAX_LOCAL_WORDS = 16;
+const CONTEXT_MARGIN = 600;
 export const MAX_TRANSLATION_TEXT = 1200;
 const LETTER = /[\p{L}\p{M}\p{N}]/u;
 const HYPHEN = /^[-\u00ad\u2010\u2011]$/u;
 const SENTENCE_PUNCTUATION = /[.?!。？！；;]/u;
+const SENTENCE_BOUNDARY = /[.!?…]+["'”’»)\]}]*(?=\s|$)|[。！？]+[」』】）》”’"']*|\n[ \t\r]*\n/gu;
 
 export function classifyQuery(query) {
   if (query.candidates?.length === 0) return 'sentence';
@@ -19,6 +21,26 @@ export function classifyQuery(query) {
 }
 
 const withinLocalLimit = text => text.length <= MAX_LOCAL_TEXT && text.split(/\s+/u).length <= MAX_LOCAL_WORDS;
+
+export function isShortSelection(text) {
+  return !!text && withinLocalLimit(text) && text.search(SENTENCE_BOUNDARY) === -1;
+}
+
+export function sentenceAround(text, start, end) {
+  const left = Math.max(0, start - CONTEXT_MARGIN);
+  const nearby = text.slice(left, end + CONTEXT_MARGIN);
+  const relativeStart = start - left, relativeEnd = end - left;
+  let first = 0, last = nearby.length;
+  for (const match of nearby.matchAll(SENTENCE_BOUNDARY)) {
+    const boundary = match.index + match[0].length;
+    if (boundary <= relativeStart) first = boundary;
+    else if (boundary >= relativeEnd) {
+      last = boundary;
+      break;
+    }
+  }
+  return nearby.slice(first, last).trim();
+}
 
 function tidy(value) {
   return value.replace(/[\u200b\ufeff]/g, '').replace(/’/g, "'")
@@ -61,14 +83,9 @@ function fingerprint(value) {
   return String(value || '').normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 }
 
-function rangeText(range, view) {
-  const fallback = typeof range.text === 'string' ? range.text : '';
-  const pageIndex = range.position?.pageIndex ?? range.pageIndex;
-  const chars = view?._pdfPages?.[pageIndex]?.chars;
-  const start = Math.min(range.anchorOffset, range.headOffset);
-  const end = Math.max(range.anchorOffset, range.headOffset);
+function pdfGlyphText(chars, start, end, paragraphSeparator = '\n') {
   if (!Array.isArray(chars) || !Number.isInteger(start) || !Number.isInteger(end)
-      || start < 0 || end > chars.length || end - start > 2048) return fallback;
+      || start < 0 || end <= start || end > chars.length || end - start > 2048) return '';
   let raw = '';
   for (let i = start; i < end; i++) {
     const char = chars[i];
@@ -76,17 +93,36 @@ function rangeText(range, view) {
     const keepHyphen = HYPHEN.test(char.c) && i > start && i + 1 < end
       && LETTER.test(chars[i - 1]?.c || '') && LETTER.test(chars[i + 1]?.c || '');
     if (char.ignorable && !keepHyphen) continue;
+    if (raw.length + char.c.length > 4096) return '';
     raw += char.c;
-    if (char.lineBreakAfter || char.paragraphBreakAfter) raw += '\n';
+    if (char.paragraphBreakAfter) raw += paragraphSeparator;
+    else if (char.lineBreakAfter) raw += '\n';
     else if (char.spaceAfter) raw += ' ';
-    if (raw.length > 4096) return fallback;
+    if (raw.length > 4096) return '';
   }
+  return raw;
+}
+
+function rangeText(range, view) {
+  const fallback = typeof range.text === 'string' ? range.text : '';
+  const pageIndex = range.position?.pageIndex ?? range.pageIndex;
+  const chars = view?._pdfPages?.[pageIndex]?.chars;
+  const raw = pdfGlyphText(chars, Math.min(range.anchorOffset, range.headOffset), Math.max(range.anchorOffset, range.headOffset));
   // Semantic selection can exclude a different column within the offset span.
   // Use raw glyphs only when they describe the reader's actual selected text.
   return fallback && fingerprint(raw) !== fingerprint(fallback) ? fallback : raw || fallback;
 }
 
-function activeRanges(view) {
+export function pdfContextSentence(chars, start, end, selectedText) {
+  const selected = pdfGlyphText(chars, start, end, '\n\n');
+  const selectedEnd = selected.trimEnd().length;
+  if (!selectedEnd || (selectedText && fingerprint(selected) !== fingerprint(selectedText))) return '';
+  const before = pdfGlyphText(chars, Math.max(0, start - CONTEXT_MARGIN), start, '\n\n');
+  const after = pdfGlyphText(chars, end, Math.min(chars.length, end + CONTEXT_MARGIN), '\n\n');
+  return sentenceAround(before + selected + after, before.length, before.length + selectedEnd);
+}
+
+export function activePdfRanges(view) {
   const ranges = view?._selectionRanges;
   return Array.isArray(ranges) ? ranges.filter(range => range && !range.collapsed
     && range.anchorOffset !== range.headOffset) : [];
@@ -100,7 +136,7 @@ export function isReaderBodyContent(node, doc) {
 
 export function selectionSignature(win, view, { readerType = 'pdf' } = {}) {
   if (readerType !== 'pdf') return readSelection(win, view, { readerType }).query?.translationText || '';
-  const ranges = activeRanges(view);
+  const ranges = activePdfRanges(view);
   if (ranges.length) return ranges.slice(0, 9).map(range => [
     range.position?.pageIndex ?? range.pageIndex, range.anchorOffset, range.headOffset,
     String(range.text || '').slice(0, MAX_TRANSLATION_TEXT),
@@ -118,7 +154,7 @@ export function readSelection(win, view, { readerType = 'pdf' } = {}) {
     }
     return { selected: true, query: queryFromText(String(selection), 'selection') };
   }
-  const ranges = activeRanges(view);
+  const ranges = activePdfRanges(view);
   if (ranges.length) {
     if (ranges.length > 8) return { selected: true, query: null };
     const ordered = ranges.slice().sort((a, b) =>

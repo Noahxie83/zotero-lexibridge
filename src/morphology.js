@@ -28,6 +28,7 @@ const irregular = {
   undergone: ['undergo'], underwent: ['undergo'], withstood: ['withstand'], overcame: ['overcome'],
 };
 const doubledConsonant = /([b-df-hj-np-tv-z])\1$/;
+const MAX_FORMS = 8;
 
 function simpleWordForms(word) {
   const forms = Object.hasOwn(irregular, word) ? [...irregular[word]] : [];
@@ -67,10 +68,26 @@ export function wordForms(value) {
   const forms = input === word ? [] : [word];
   if (compound) forms.push(...simpleWordForms(compound[2]).map(form => compound[1] + form));
   else forms.push(...simpleWordForms(word));
-  return forms.slice(0, 8);
+  return forms.slice(0, MAX_FORMS);
 }
 
+function phraseForms(value) {
+  const phrase = value.toLowerCase();
+  if (phrase === 'taken for granted') return ['take for granted'];
+  const match = /^((?:[a-z]{1,64} ){1,4})([a-z]{2,64})$/.exec(phrase);
+  if (!match) return [];
+  const [, prefix, lastWord] = match;
+  return simpleWordForms(lastWord).map(form => prefix + form);
+}
+
+const spelling = word => word.normalize('NFC').replace(/[\u2010\u2011]/g, '-').toLowerCase();
+
 export async function lookupWithForms(dictionary, query, { forms = true, cancelled = () => false, yieldControl } = {}) {
+  const { candidates } = query;
+  const original = spelling(candidates[0] || '');
+  const joined = original.replaceAll('-', '');
+  const dehyphenated = new Set(candidates.slice(1).map(spelling).filter(candidate =>
+    candidate.length < original.length && candidate.replaceAll('-', '') === joined));
   const results = new Map(), attempts = [], errors = [];
   const options = { cancelled, yieldControl };
   const lookup = async (candidate, kind) => {
@@ -83,17 +100,30 @@ export async function lookupWithForms(dictionary, query, { forms = true, cancell
         const key = entry.headword + '\0' + entry.html;
         const previous = results.get(key);
         if (previous) { if (!previous.matches.includes(candidate)) previous.matches.push(candidate); }
-        else results.set(key, { ...entry, matches: [candidate], kind });
+        else {
+          // A dictionary can return a joined headword even on a preserved-spelling lookup.
+          const headword = spelling(entry.headword);
+          let matchKind = kind === 'form' ? 'form' : 'exact';
+          if (kind === 'original' && headword !== original
+              && (dehyphenated.has(headword) || dehyphenated.has(spelling(candidate)))) matchKind = 'dehyphenated';
+          results.set(key, { ...entry, matches: [candidate], kind, matchKind });
+        }
       }
     } catch (error) {
       if (!cancelled()) errors.push(candidate + '：' + String(error.message || error));
     }
   };
-  for (const candidate of query.candidates) await lookup(candidate, 'original');
+  for (const candidate of candidates) await lookup(candidate, 'original');
   // Exact dictionary hits always win, including aliases and real compounds.
   if (!results.size && forms && query.source !== 'entry' && !cancelled()) {
-    const alternatives = [...new Set(query.candidates.flatMap(wordForms))].filter(word => !query.candidates.includes(word)).slice(0, 8);
+    const alternatives = [...new Set(candidates.flatMap(candidate => candidate.includes(' ') ? phraseForms(candidate) : wordForms(candidate)))]
+      .filter(word => !candidates.includes(word)).slice(0, MAX_FORMS);
     for (const candidate of alternatives) await lookup(candidate, 'form');
   }
-  return { results: [...results.values()], attempts, errors };
+  const ordered = [...results.values()];
+  if (dehyphenated.size) {
+    const rank = entry => entry.matchKind === 'exact' ? Number(spelling(entry.headword) !== original) : 2;
+    ordered.sort((a, b) => rank(a) - rank(b));
+  }
+  return { results: ordered, attempts, errors };
 }

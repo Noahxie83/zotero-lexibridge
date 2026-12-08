@@ -36,7 +36,8 @@
   <a href="#查询方式与在线翻译">翻译与 AI</a> ·
   <a href="#本地能力与词典格式">本地词典</a> ·
   <a href="#常见问题">常见问题</a> ·
-  <a href="RELEASE_NOTES.md">发布说明</a>
+  <a href="RELEASE_NOTES.md">发布说明</a> ·
+  <a href="docs/USER_GUIDE_EN.md">English User Guide</a>
 </p>
 
 ---
