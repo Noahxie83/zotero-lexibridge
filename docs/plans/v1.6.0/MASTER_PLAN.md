@@ -42,7 +42,7 @@
 | **Phase 2** | [PHASE_2_MDX_CANCEL_AND_BROWSE_CURSOR.md](PHASE_2_MDX_CANCEL_AND_BROWSE_CURSOR.md) | 2A：MDX 冷未命中 / MDD 取消穿透、分批让出与安全负缓存；`browseWordsAsync` 续页游标 | 2B：弹窗词目浏览接入续页游标、区分「末尾 / 预算用尽」提示与失效清理 | `[x]` 已完成 (`6b5d1b9`, `3e3eee4`) |
 | **Phase 3** | [PHASE_3_VOCAB_STORE_AND_PANEL_PERF.md](PHASE_3_VOCAB_STORE_AND_PANEL_PERF.md) | 3A：生词存储修订号、文献分组缓存、只读分页查询、待写合并快照；筛选导出与 Anki 语境首列 | 3B：设置页生词搜索局部刷新（不重建全页/来源区）、接入分页、支持筛选导出与 Anki 模板选项 | `[x]` 已完成 (`38a69ac`, `e8e2d5e`) |
 | **Phase 4** | [PHASE_4_LAZY_AUDIO_AND_RENDER_PERF.md](PHASE_4_LAZY_AUDIO_AND_RENDER_PERF.md) | 4A：共享只读 parse5 片段解析；原生 `<audio>`/`<source>` 编译为惰性播放描述（首屏 0 解码） | 4B：释义视图接入惰性音频触发、首条优先挂载与其余分帧渲染、自动朗读权限静默回归 | `[x]` 已完成 (`516b16b`, `69656db`) |
-| **Phase 5** | [PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md](PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md) | 5A：PDF caret / 单词划选真实邻句上下文、原拼写优先与有限末词变形；更新 `docs/USER_GUIDE.md` + 新增英文指南 `docs/USER_GUIDE_EN.md` | 5B：英文设置页隐私披露/来源名/批注标签全量本地化、设置页词典手动资源完整性检查与英文渲染单测 | `[~]` 5B 已完成 (`1beb998`)，5A 定时 20:51 启动 |
+| **Phase 5** | [PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md](PHASE_5_I18N_DOCS_AND_WORKFLOW_POLISH.md) | 5A：PDF caret / 单词划选真实邻句上下文、原拼写优先与有限末词变形；更新 `docs/USER_GUIDE.md` + 新增英文指南 `docs/USER_GUIDE_EN.md` | 5B：英文设置页隐私披露/来源名/批注标签全量本地化、设置页词典手动资源完整性检查与英文渲染单测 | `[x]` 已完成 (`1beb998`, `f41554b`) |
 
 ---
 
