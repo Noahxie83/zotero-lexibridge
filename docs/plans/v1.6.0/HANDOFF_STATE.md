@@ -1,9 +1,9 @@
 # v1.6.0 推进状态与换号交接台账（HANDOFF STATE）
 
-> **最后更新**：2026-12-08 23:55 (+08:00)
+> **最后更新**：2026-12-09 01:04 (+08:00)
 > **工作区路径**：`/home/noahxie/orca/workspaces/zotero-lexibridge/sevengill`（GitHub 同步分支：`dev/v1.6.0-roadmap`）
 > **开发分支**：`dev/v1.6.0-roadmap`（基线 `main@7f94bb4`）
-> **当前进度**：Phase 1–5 已在 Windows **Zotero 10.0.10**（含 `D:\Eu_en` 牛津第 9 版与 TLD 实库）完成独立真机实测；核心功能与性能项全部通过，但实机暴露出 **英文设置页静态 XUL 区与状态文本未本地化** 及 **`docs/interface-preview.html` 未随 Phase 5 重建**，已新增 **Phase 6**（Stage 6A + 6B）待执行端拉取修复。
+> **当前进度**：**Phase 6A 已验收提交（`aed4e06`，386/386 单测全绿）**，正在执行 **Phase 6B（前端 XUL `html:` 前缀修复、状态栏切语清理、XUL 回归单测与 `npm run build:site` 预览同步）**。
 
 ---
 
@@ -21,8 +21,8 @@
 | **Phase 4B** | AGY `gemini-4-neon` (`high`*) | `done` | `69656db` | `359/359` | 释义视图共享解析 AST、首条优先挂载 + rAF 分帧渲染与受控音频按钮样式 |
 | **Phase 5A** | Codex `gpt-6.2-sol` (`max`) | `done` | `f41554b` | `378/378` | PDF caret / 短选区真实邻句提取、连字符原拼写优先与短语末词变形、中英文使用指南更新 |
 | **Phase 5B** | AGY `gemini-4-neon` (`high`*) | `done` | `1beb998` | `367/367` | 英文设置页/划选菜单零中文泄露、手动词典资源完整性检查与绝对路径脱敏摘要复制 |
-| **Phase 6A** | Codex `gpt-6.2-sol` (`max`) | `pending` | — | — | `main.js` / `preferences-controller.js` / `definition-view.js` / `native-render.js` / `popup-controller.js` 英文状态与音频提示双语化（保持自动朗读静默） |
-| **Phase 6B** | AGY `gemini-4-neon` (`high`*) | `pending` | — | — | `preferences-panel.js` 修复 Zotero XUL `html:` 前缀匹配与 `status` 切换残留，补 XUL 回归单测，执行 `npm run build:site` 同步预览构建 |
+| **Phase 6A** | Codex `gpt-6.2-sol` (`max`) | `done` | `aed4e06` | `386/386` | `main.js` 惰性词典状态与启动面板标题、`preferences-controller.js` 选择器/错误双语、弹窗与音频结构化双语静默 |
+| **Phase 6B** | AGY `gemini-4-neon` (`high`*) | `in_progress` | — | — | 执行中：`preferences-panel.js` 修复 Zotero XUL `html:` 前缀匹配与 `status` 切换残留，补 XUL 回归单测，执行 `npm run build:site` 同步预览构建 |
 
 ---
 
