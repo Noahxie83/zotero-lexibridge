@@ -221,7 +221,7 @@
 
 - **兼容范围**：支持 **Zotero 10 系列**（`strict_min_version: "10.0"`, `strict_max_version: "10.*"`）；PDF 需包含文字层（扫描件请先 OCR）。
 - **验证记录**：`1.6.0` 通过 388 项自动化单测，并于发布前在 Windows **Zotero 10.0.10** 独立隔离配置中完成 8 项端到端实机验证（含双附件第 3 页合并笔记隔离、真实大型 MDX 词典快速切词与深分页、`.spx` 惰性音频、生词局部刷新与 Anki 语境导出、英文设置页与划选菜单零中文泄露、路径脱敏检查与 PDF 邻句提取）。历史版本记录见 [1.5.0 隔离实测报告](docs/verification/zotero-integration-1.5.0.json) 与 [合成基准](docs/verification/query-performance.json)。
-- **第三方安全评级**：`1.5.0` 已被 [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) 收录并评为 **A（Recommended / 推荐）**（2026-12-07 代码安全检查各项均为低风险；更新源指向本仓库 GitHub Releases，可选在线翻译域名全部可识别且默认关闭）。页面同步展示插件安全报告与 GitHub 发布文件累计下载统计（含版本更新，非独立用户数）。
+- **第三方安全评级**：`1.6.0` 已被 [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) 收录并评为 **A（Recommended / 推荐）**（2026-12-14 代码安全检查各项均为低风险，Atlas 尚未进行 Zotero 实机测试；更新源指向本仓库 GitHub Releases，可选在线翻译域名与本机环回地址全部可识别且默认关闭）。页面同步展示插件安全报告与 GitHub 发布文件累计下载统计（含版本更新，非独立用户数）。
 
 ## 开发与构建
 
