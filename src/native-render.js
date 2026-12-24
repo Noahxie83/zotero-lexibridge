@@ -327,19 +327,49 @@ export class ResourceScope {
 }
 
 const MAX_STYLE_BYTES = 4 * 1024 * 1024;
-const styleCaches = new WeakMap();
 
-function styleCache(resources) {
-  let cache = styleCaches.get(resources);
-  if (!cache) {
-    cache = { templates: new Map(), pending: new Map(), bytes: 0 };
-    styleCaches.set(resources, cache);
+export class TemplateCache {
+  constructor({ maxEntries, maxBytes }) { this.maxEntries = maxEntries; this.maxBytes = maxBytes; this.entries = new Map(); this.bytes = 0; }
+  get(key) {
+    const value = this.entries.get(key);
+    if (value) { this.entries.delete(key); this.entries.set(key, value); }
+    return value;
+  }
+  set(key, value) {
+    this.delete(key);
+    if (value.bytes > this.maxBytes) return;
+    this.entries.set(key, value); this.bytes += value.bytes;
+    while (this.entries.size > this.maxEntries || this.bytes > this.maxBytes) this.delete(this.entries.keys().next().value);
+  }
+  delete(key) {
+    const value = this.entries.get(key);
+    if (value) { this.entries.delete(key); this.bytes -= value.bytes; }
+  }
+  clear() { this.entries.clear(); this.bytes = 0; }
+}
+
+// Compiled style sheets contain no blob URLs or popup state. They outlive an
+// evicted dictionary and are keyed by the file path, size and modification time.
+const sheetTemplates = new TemplateCache({ maxEntries: 32, maxBytes: 8 * 1024 * 1024 });
+// Dictionaries repeat the same short style attributes thousands of times.
+const inlineTemplates = new TemplateCache({ maxEntries: 512, maxBytes: 512 * 1024 });
+const MAX_INLINE_KEY = 4096;
+const styleIndexes = new WeakMap();
+let styleIndexCount = 0;
+
+function styleIndex(resources) {
+  let index = styleIndexes.get(resources);
+  if (!index) {
+    index = { id: ++styleIndexCount, keys: new Map(), pending: new Map() };
+    styleIndexes.set(resources, index);
     resources.onClose?.(() => {
-      cache.templates.clear(); cache.pending.clear(); cache.bytes = 0;
-      styleCaches.delete(resources);
+      // Private templates have no verifiable file version and end with their source.
+      for (const { key, shared } of index.keys.values()) if (!shared) sheetTemplates.delete(key);
+      index.keys.clear(); index.pending.clear();
+      styleIndexes.delete(resources);
     });
   }
-  return cache;
+  return index;
 }
 
 function importSlot(node) {
@@ -418,33 +448,42 @@ function cssURL(url) {
 
 async function externalStyle(resources, key, t) {
   if (resources.closed) throw new Error(t('definition-resource-read-ended'));
-  const cache = styleCache(resources);
+  const index = styleIndex(resources);
   const normalized = resourceKey(key);
-  if (cache.templates.has(normalized)) {
-    const value = cache.templates.get(normalized);
-    cache.templates.delete(normalized); cache.templates.set(normalized, value);
-    return value;
-  }
-  if (!cache.pending.has(normalized)) {
+  const known = index.keys.has(normalized) && sheetTemplates.get(index.keys.get(normalized).key);
+  if (known) return known;
+  if (!index.pending.has(normalized)) {
     const pending = (async () => {
       const resource = await resources.read(key);
       if (resources.closed) throw new Error(t('definition-resource-read-ended'));
       if (!resource) return;
       const bytes = resource.bytes.length;
       if (bytes > MAX_STYLE_BYTES) return { bytes };
-      const value = { bytes, template: compileStyles(decodeStyle(resource.bytes), 'stylesheet') };
-      cache.templates.set(normalized, value); cache.bytes += bytes;
-      while (cache.templates.size > 32 || cache.bytes > 8 * 1024 * 1024) {
-        const oldest = cache.templates.keys().next().value;
-        cache.bytes -= cache.templates.get(oldest).bytes; cache.templates.delete(oldest);
+      const version = resources.versionKey?.(key, bytes);
+      const cacheKey = version || index.id + '\0' + normalized;
+      let value = version && sheetTemplates.get(cacheKey);
+      if (!value) {
+        value = { bytes, template: compileStyles(decodeStyle(resource.bytes), 'stylesheet') };
+        sheetTemplates.set(cacheKey, value);
       }
+      index.keys.set(normalized, { key: cacheKey, shared: !!version });
       return value;
     })();
-    cache.pending.set(normalized, pending);
-    const release = () => { if (cache.pending.get(normalized) === pending) cache.pending.delete(normalized); };
+    index.pending.set(normalized, pending);
+    const release = () => { if (index.pending.get(normalized) === pending) index.pending.delete(normalized); };
     pending.then(release, release);
   }
-  return cache.pending.get(normalized);
+  return index.pending.get(normalized);
+}
+
+function inlineTemplate(css) {
+  if (css.length > MAX_INLINE_KEY) return compileStyles(css, 'declarationList');
+  let value = inlineTemplates.get(css);
+  if (!value) {
+    value = { bytes: css.length * 2, template: compileStyles(css, 'declarationList') };
+    inlineTemplates.set(css, value);
+  }
+  return value.template;
 }
 
 class DictionaryStyles {
@@ -469,9 +508,9 @@ class DictionaryStyles {
     return this.instantiate(sheet.template, key, new Set([...ancestors, normalized]));
   }
 
-  rewrite(css, base = '', ancestors = new Set(), context = 'stylesheet') {
-    return this.instantiate(compileStyles(css, context), base, ancestors);
-  }
+  rewrite(css) { return this.instantiate(compileStyles(css, 'stylesheet'), '', new Set()); }
+
+  inline(css) { return this.instantiate(inlineTemplate(css), '', new Set()); }
 
   async instantiate(template, base, ancestors) {
     if (template.issue) {
@@ -574,7 +613,7 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
         if (/^on/i.test(key) || !/^[a-z_][a-z\d_.-]*$/i.test(key) || /^data-mdx-/i.test(key)) continue;
         if (['src', 'srcset', 'href', 'poster', 'background', 'action', 'formaction', 'ping', 'is', 'autofocus', 'autoplay', 'contenteditable', 'xmlns', 'slot'].includes(key)) continue;
         if (key === 'style') {
-          const style = await styles.rewrite(value, '', new Set(), 'declarationList');
+          const style = await styles.inline(value);
           if (style) attrs.style = style;
         } else attrs[key] = value.slice(0, 10000);
       }

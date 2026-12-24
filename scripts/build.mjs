@@ -4,13 +4,13 @@ import { readFile, writeFile, mkdir, readdir, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { pluginBundle } from './plugin-bundle.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 await build({
   entryPoints: [path.join(root, 'src/main.js')],
   outfile: path.join(root, 'addon/content/plugin.js'),
-  bundle: true, format: 'iife', globalName: 'LocalDictionaryModule',
-  platform: 'browser', target: ['firefox140'], legalComments: 'inline',
+  ...pluginBundle,
 });
 await cp(path.join(root, 'src/vendor/speex/decoder.wasm'), path.join(root, 'addon/content/speex-decoder.wasm'));
 await mkdir(path.join(root, 'addon/licenses'), { recursive: true });

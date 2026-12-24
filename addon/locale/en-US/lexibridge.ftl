@@ -121,6 +121,7 @@ dictionary-status-unselected = No dictionary selected.
 dictionary-status-indexing = Building the headword index…
 dictionary-status-ready = Dictionary ready ({$count} entries).
 dictionary-status-ready-format = Dictionary ready ({$format} · {$count} entries).
+dictionary-status-listed = {$count} dictionaries found (current: {$format}). The index is built on first lookup.
 dictionary-status-read-failed = Failed to read dictionary: {$error}
 dictionary-status-validating = Validating the dictionary and building its index…
 dictionary-status-switch-failed = Could not switch dictionaries. The previous dictionary is still active. {$error}

@@ -9,6 +9,7 @@ import { createI18n, resolveUiLocale } from './i18n.js';
 const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
 const CONTROL_CHARS = /\p{Cc}/u;
 const VOCABULARY_PAGE_SIZE = 20;
+const VOCABULARY_SEARCH_DELAY = 140;
 
 const safeBasename = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
 const tagNameOf = node => String(node?.localName || node?.tagName || '').replace(/^html:/i, '').toLowerCase();
@@ -640,7 +641,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   vocabularyFilters.append(searchInput, paperSelect);
   const records = element(doc, 'div'); vocabularySection.append(vocabularyFilters, records);
   let offset = 0, searchQuery = '', selectedPaper = '', ankiContextKey = false;
-  const exportOptions = () => ({ search: searchQuery, title: selectedPaper, uniqueContextKey: ankiContextKey });
+  let filterTimer, composing = false;
+  const exportOptions = () => {
+    // Export what the field shows, even while the filter is still pending.
+    if (filterTimer !== undefined) applyFilter();
+    return { search: searchQuery, title: selectedPaper, uniqueContextKey: ankiContextKey };
+  };
   const exports = actionRow(vocabularySection);
   const exportCsvButton = button(exports, ui.t('settings-export-csv'), () => onExport('csv', exportOptions()), () => refreshVocabulary());
   exportCsvButton.setAttribute('data-vocab-export', 'csv');
@@ -821,6 +827,8 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     try { result = queryVocabulary(); }
     catch (error) {
       setStatus(error?.message || '', { active });
+      // Try the file again instead of requiring a restart after a disk error.
+      if (vocabulary?.failed) vocabulary.ready().then(() => { clearStatus(); refreshVocabulary(); }, () => {});
       result = {
         mode: 'error',
         revision: 'error:' + error.message,
@@ -897,15 +905,25 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       nextPage.disabled = offset + pageSize >= result.filteredTotal;
     }
   };
-  const onFilterChange = () => {
+  const applyFilter = () => {
+    win?.clearTimeout?.(filterTimer); filterTimer = undefined;
     const nextQuery = searchInput.value || '';
     const nextPaper = paperSelect.value || '';
     if (nextQuery === searchQuery && nextPaper === selectedPaper) return;
     searchQuery = nextQuery; selectedPaper = nextPaper; offset = 0; refreshVocabulary();
   };
-  searchInput.addEventListener('input', onFilterChange);
-  searchInput.addEventListener('search', onFilterChange);
-  paperSelect.addEventListener('change', onFilterChange);
+  const scheduleFilter = event => {
+    // An input method reports every keystroke of an unfinished word.
+    if (composing || event?.isComposing) return;
+    if (typeof win?.setTimeout !== 'function') { applyFilter(); return; }
+    win.clearTimeout?.(filterTimer);
+    filterTimer = win.setTimeout(applyFilter, VOCABULARY_SEARCH_DELAY);
+  };
+  searchInput.addEventListener('input', scheduleFilter);
+  searchInput.addEventListener('compositionstart', () => { composing = true; win?.clearTimeout?.(filterTimer); filterTimer = undefined; });
+  searchInput.addEventListener('compositionend', () => { composing = false; applyFilter(); });
+  searchInput.addEventListener('search', () => { if (!composing) applyFilter(); });
+  paperSelect.addEventListener('change', applyFilter);
   applyStaticPreferences(ui);
   const refresh = () => {
     ui = resolveI18n();

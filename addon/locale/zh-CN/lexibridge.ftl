@@ -121,6 +121,7 @@ dictionary-status-unselected = 尚未选择词典。
 dictionary-status-indexing = 正在建立词目索引…
 dictionary-status-ready = 词典已就绪（{$count} 个词目）。
 dictionary-status-ready-format = 词典已就绪（{$format} · {$count} 个词目）。
+dictionary-status-listed = 已找到 {$count} 部词典（当前为 {$format}），首次查询时建立索引。
 dictionary-status-read-failed = 读取失败：{$error}
 dictionary-status-validating = 正在验证词典并建立索引…
 dictionary-status-switch-failed = 切换失败，保留原词典：{$error}

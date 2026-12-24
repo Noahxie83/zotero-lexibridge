@@ -49,12 +49,14 @@ export function createApp(env, pluginID) {
     const apiKey = getSecretState(secretKey) === 'bound' ? getSecret(secretKey) : '';
     return { endpoint, model: getPref('aiModel'), apiKey };
   };
-  let stopped = false, timer, dictionaryPromise, dictionaryPath, generation = 0, resourceGeneration = 0, folderEpoch = 0;
-  let dictionaries = [], loadedDictionary, loadedResources, resourcesPromise;
+  let stopped = false, timer, dictionaryPromise, dictionaryPath, generation = 0, folderEpoch = 0;
+  let dictionaries = [], loadedDictionary, loadedResources, deferredPath;
   let status = ui => ui.t('dictionary-status-unselected');
   let selectionEpoch = 0, writingPopupSize = false;
   const dictionaryPool = new DictionaryPool(IOUtils, 6);
   const resourcePool = new ResourcePool(openResources);
+  // The resource settings each cached source was opened with.
+  const resourceSettings = new Map();
   const preferenceObservers = [];
   const dataDir = Zotero.DataDirectory?.dir;
   const fileVocabulary = !!dataDir && ['writeUTF8', 'readUTF8', 'makeDirectory'].every(key => typeof IOUtils?.[key] === 'function');
@@ -92,6 +94,7 @@ export function createApp(env, pluginID) {
     try { return JSON.parse(getPref('resources') || '{}'); } catch { return {}; }
   };
   const resourceOptions = () => configurations()[getPath()] || {};
+  const resourceSignature = (path, config = configurations()) => JSON.stringify(config[path] || {});
 
   const isStopped = () => stopped;
   const readers = createReaderSessions({
@@ -167,9 +170,10 @@ export function createApp(env, pluginID) {
   }
 
   function loadResources(path = getPath()) { return resourcePool.load(path); }
-  async function openResources(path) {
-    const token = resourceGeneration;
-    const guard = () => { if (stopped || token !== resourceGeneration) throw new ResourceCancelledError('词典或资源配置已变更。'); };
+  async function openResources(path, closed = () => false) {
+    const guard = () => { if (stopped || closed()) throw new ResourceCancelledError('词典或资源配置已变更。'); };
+    const config = configurations();
+    resourceSettings.set(path, resourceSignature(path, config));
     const fs = {
       dirname, basename, guard,
       list: async path => { guard(); const result = await IOUtils.getChildren(path); guard(); return result; },
@@ -177,7 +181,7 @@ export function createApp(env, pluginID) {
       source: async path => {
         guard(); const stat = await IOUtils.stat(path); guard();
         if (stat.type !== 'regular') throw new Error('资源包不是可读取的文件。');
-        return { size: stat.size, read: async (offset, length) => { guard(); const result = await IOUtils.read(path, { offset, maxBytes: length }); guard(); return result; } };
+        return { size: stat.size, mtime: stat.lastModified, read: async (offset, length) => { guard(); const result = await IOUtils.read(path, { offset, maxBytes: length }); guard(); return result; } };
       },
       readFile: async path => {
         guard(); const stat = await IOUtils.stat(path); guard();
@@ -185,14 +189,10 @@ export function createApp(env, pluginID) {
         const result = await IOUtils.read(path, { maxBytes: MAX_RESOURCE }); guard(); return result;
       },
     };
-    const pending = LocalResources.open({ mdxPath: path, ...(configurations()[path] || {}), fs });
-    if (path === getPath()) resourcesPromise = pending;
-    try {
-      const resources = await pending;
-      if (stopped || token !== resourceGeneration) { resources.close(); throw new ResourceCancelledError('词典或资源配置已变更。'); }
-      if (path === getPath()) loadedResources = resources;
-      updateUI(); return resources;
-    } catch (e) { if (resourcesPromise === pending) resourcesPromise = undefined; throw e; }
+    const resources = await LocalResources.open({ mdxPath: path, ...(config[path] || {}), fs });
+    try { guard(); } catch (error) { resources.close(); throw error; }
+    if (path === getPath()) loadedResources = resources;
+    updateUI(); return resources;
   }
 
   async function loadDictionary() {
@@ -224,6 +224,28 @@ export function createApp(env, pluginID) {
     return pending;
   }
 
+  // Startup lists dictionaries without opening one. The first lookup, or an
+  // idle moment, builds the index and then replaces the provisional status.
+  const dictionaryReady = ({ stats: { format }, count }) => ui => ui.t('dictionary-status-ready-format', { format, count });
+  const isDeferred = path => !stopped && path === deferredPath && path === getPath();
+  dictionaryPool.onOpened = (path, dictionary) => {
+    if (!isDeferred(path)) return;
+    deferredPath = undefined; loadedDictionary = dictionary;
+    status = dictionaryReady(dictionary);
+    updateUI();
+  };
+  dictionaryPool.onOpenFailed = (path, error) => {
+    if (!isDeferred(path)) return;
+    status = failureStatus('dictionary-status-read-failed', error, 'dictionary-check-file');
+    updateUI();
+  };
+  function openWhenIdle() {
+    if (selectedSource()?.kind !== 'local') return;
+    Zotero.getMainWindow?.()?.requestIdleCallback?.(() => {
+      if (deferredPath && isDeferred(deferredPath)) void loadDictionary().catch(log);
+    });
+  }
+
   function dismissAll() { readers.closeOthers(); }
   function setEnabled(value) {
     setPref('enabled', !!value);
@@ -238,7 +260,7 @@ export function createApp(env, pluginID) {
     const epoch = options.selectionEpoch ?? ++selectionEpoch;
     let prepared;
     try {
-      if (path) {
+      if (path && !options.defer) {
         status = ui => ui.t('dictionary-status-validating');
         updateUI();
         prepared = await dictionaryPool.load(path, { reload: !!options.reload });
@@ -258,7 +280,7 @@ export function createApp(env, pluginID) {
     dictionaryPool.activePath = path;
     if (options.settings) for (const [key, value] of Object.entries(options.settings)) if (key !== 'vocabulary') setPref(key, value);
     loadedDictionary = prepared;
-    invalidateResources();
+    deferredPath = path && !prepared ? path : undefined;
     dictionaryPromise = prepared ? Promise.resolve(prepared) : undefined; dictionaryPath = path || undefined;
     if (options.list) dictionaries = options.list;
     const sources = getSources(); setPref('sources', JSON.stringify(sources));
@@ -267,11 +289,14 @@ export function createApp(env, pluginID) {
     if (options.folder != null) setPref('folder', options.folder);
     if (options.folders) setPref('directories', JSON.stringify(options.folders));
     setPref('path', path || '');
+    // An explicit refresh rereads every file. Switching keeps opened sources.
+    invalidateResources({ all: !!options.reload });
     readers.closeOthers(keepSession);
     if (options.settings) readers.refreshMenus();
-    if (path) {
-      const { stats: { format }, count } = prepared;
-      status = ui => ui.t('dictionary-status-ready-format', { format, count });
+    if (prepared) status = dictionaryReady(prepared);
+    else if (path) {
+      const format = list.find(item => item.path === path).format || 'MDX';
+      status = ui => ui.t('dictionary-status-listed', { format, count: list.length });
     } else {
       status = ui => ui.t('dictionary-status-no-supported-files');
     }
@@ -279,20 +304,24 @@ export function createApp(env, pluginID) {
     return true;
   }
 
-  function invalidateResources() {
-    resourceGeneration++;
-    resourcePool.clear();
-    loadedResources?.close(); loadedResources = undefined; resourcesPromise = undefined;
+  // Close only sources whose settings changed, unless the caller asks for more.
+  function invalidateResources({ all = false, path } = {}) {
+    const config = configurations();
+    for (const [key, signature] of [...resourceSettings]) {
+      if (!all && key !== path && resourcePool.entries.has(key) && signature === resourceSignature(key, config)) continue;
+      resourcePool.invalidate(key); resourceSettings.delete(key);
+    }
+    loadedResources = resourcePool.peek(getPath());
   }
 
   function refreshResources() {
-    invalidateResources(); dismissAll(); updateUI();
+    invalidateResources({ path: getPath() }); dismissAll(); updateUI();
   }
 
-  async function scanFolder(folder = getFolder(), preferredPath = getPath()) {
-    return scanLibrary(folder ? [folder] : [], preferredPath);
+  async function scanFolder(folder = getFolder(), preferredPath = getPath(), options) {
+    return scanLibrary(folder ? [folder] : [], preferredPath, options);
   }
-  async function scanLibrary(folders = getFolders(), preferredPath = getPath()) {
+  async function scanLibrary(folders = getFolders(), preferredPath = getPath(), { defer = false } = {}) {
     const epoch = ++folderEpoch;
     status = ui => ui.t('dictionary-status-scanning');
     updateUI();
@@ -303,7 +332,7 @@ export function createApp(env, pluginID) {
       if (stopped || epoch !== folderEpoch) return dictionaries.slice();
       const next = found.find(d => d.path === preferredPath) || found[0];
       // Refresh invalidates an index too: the same file may have been replaced.
-      await selectDictionary(next?.path || '', undefined, { list: found, folder: folders[0] || '', folders, folderEpoch: epoch, reload: true });
+      await selectDictionary(next?.path || '', undefined, { list: found, folder: folders[0] || '', folders, folderEpoch: epoch, reload: true, defer });
       return dictionaries.slice();
     } catch (e) {
       if (!stopped && epoch === folderEpoch) {
@@ -336,12 +365,13 @@ export function createApp(env, pluginID) {
       Zotero.Reader.registerEventListener('renderToolbar', readers.toolbar, pluginID);
       timer = env.setInterval(readers.scanReaders, 1000);
       readers.scanReaders();
-      if (getFolders().length) await scanLibrary().catch(log);
+      if (getFolders().length) await scanLibrary(undefined, undefined, { defer: true }).catch(log);
       else if (getPath()) {
         // Preserve a configuration from an earlier single-file build.
         const path = getPath();
-        await scanFolder(dirname(path)).catch(log);
+        await scanFolder(dirname(path), path, { defer: true }).catch(log);
       }
+      if (!stopped) openWhenIdle();
     },
     stop() {
       stopped = true;
@@ -351,7 +381,7 @@ export function createApp(env, pluginID) {
       Zotero.Reader.unregisterEventListener('renderToolbar', readers.toolbar);
       readers.clear(); preferences.clear();
       loadedDictionary?.clearCache(); loadedDictionary = undefined;
-      invalidateResources(); dictionaryPromise = undefined;
+      resourcePool.clear(); resourceSettings.clear(); loadedResources = undefined; dictionaryPromise = undefined;
       if (fileVocabulary) return vocabulary.flush().catch(log);
     },
     mountPreferences: preferences.mountPreferences,

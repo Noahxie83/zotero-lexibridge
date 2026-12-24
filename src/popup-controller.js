@@ -84,6 +84,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       onHistory: delta => { const entry = history.move(delta); if (entry) void show(entry.query, x, y, entry.annotation, { preservePosition: true, record: false, preferredPath: entry.preferredPath, context: entry.context }).catch(log); },
       onCollect: async () => {
         try {
+          if (vocabulary.failed) await vocabulary.ready();
           makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
           if (current.host.isConnected) {
@@ -95,6 +96,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       onNote: async () => {
         current.noteButton.disabled = true;
         try {
+          if (vocabulary.failed) await vocabulary.ready();
           const row = makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
           await saveVocabularyNote(Zotero, row, { merge: getPref('noteMergeMode') !== 'separate' });

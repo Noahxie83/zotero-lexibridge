@@ -320,11 +320,11 @@ test('Speex loads only for valid decoding, compiles once across concurrent calls
 
 test('plugin.js builds without a binary loader or WASM bytes and keeps all five E2E injection anchors', async () => {
   const { build } = await import('esbuild');
+  const { pluginBundle, reprintBundle } = await import('../scripts/plugin-bundle.mjs');
   const { outputFiles, metafile } = await build({
-    entryPoints: ['src/main.js'], outfile: 'plugin.js', bundle: true, format: 'iife', globalName: 'LocalDictionaryModule',
-    platform: 'browser', target: ['firefox140'], legalComments: 'inline', write: false, metafile: true,
+    entryPoints: ['src/main.js'], outfile: 'plugin.js', ...pluginBundle, write: false, metafile: true,
   });
-  const bundle = outputFiles[0].text;
+  const bundle = await reprintBundle(outputFiles[0].text);
   const decoder = await readFile(new URL('../src/vendor/speex/decoder.wasm', import.meta.url));
   assert.equal(Object.keys(metafile.inputs).some(path => path.endsWith('.wasm')), false);
   assert.equal(bundle.includes(decoder.toString('base64').slice(0, 256)), false);

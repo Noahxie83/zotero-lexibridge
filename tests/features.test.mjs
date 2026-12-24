@@ -64,7 +64,7 @@ test('Malformed vocabulary context is rejected before backup import or preferenc
 });
 test('Resource sources retain active leases and evict excess idle dictionaries', async () => {
   const closed = new Set(); let opens = 0;
-  const pool = new ResourcePool(async path => ({ id: ++opens, close: () => closed.add(path) }));
+  const pool = new ResourcePool(async path => ({ id: ++opens, close: () => closed.add(path) }), 3);
   const active = await pool.acquire('active');
   for (const path of ['A', 'B', 'C', 'D']) await pool.load(path);
   await new Promise(resolve => setImmediate(resolve));
