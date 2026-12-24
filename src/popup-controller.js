@@ -34,9 +34,14 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
   const refreshTheme = () => {
     if (!card) return;
     const surface = card.host.shadowRoot.querySelector('.card');
-    if (surface) surface.dataset.theme = theme();
+    if (surface) {
+      // The surface changes at once, so button colours must not fade behind it.
+      surface.dataset.switching = '';
+      surface.dataset.theme = theme();
+    }
     card.setDefinitionAppearance?.(definitionAppearance());
     card.syncTheme?.(looksDark(theme()));
+    if (surface) { void surface.offsetWidth; delete surface.dataset.switching; }
   };
   const toggleTheme = () => {
     const previous = theme(), dark = looksDark(previous);

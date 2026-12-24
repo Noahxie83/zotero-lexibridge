@@ -135,6 +135,21 @@ test('the active section follows scrolling, and the end of the page marks the la
   assert.equal(scroll(4200), 'advanced');
 });
 
+test('an outer page or a nested list at its end does not mark the last section', () => {
+  const page = openPreferences(), toolbar = page.one('.settings-toolbar');
+  toolbar.getBoundingClientRect = () => ({ bottom: 42 });
+  ['lookup', 'sources', 'appearance', 'vocabulary', 'advanced'].forEach((name, i) => {
+    page.one(`[id="local-mdx-group-${name}"]`).getBoundingClientRect = () => ({ top: i <= 3 ? 40 : 900 });
+  });
+  const box = (contains, scrollTop) => ({ scrollHeight: 1000, clientHeight: 500, scrollTop, contains });
+  const panel = box(node => node === toolbar || node === panel, 300);
+  const outer = box(node => node === toolbar || node === panel, 500), list = box(() => false, 500);
+  for (const target of [panel, outer, list]) {
+    page.doc.dispatchEvent(Object.defineProperty(new Event('scroll'), 'target', { value: target }));
+    assert.equal(page.all('.settings-nav button').find(node => node.getAttribute('aria-current')).dataset.settingsNav, 'vocabulary');
+  }
+});
+
 test('the preview follows unsaved appearance changes at once', () => {
   const page = openPreferences({ prefs: { uiLanguage: 'en-US' } });
   const preview = page.one('.appearance-preview'), sheet = page.one('.preview-page');

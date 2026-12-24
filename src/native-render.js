@@ -18,7 +18,7 @@ const BASE_STYLE = `
   body { margin: 0; padding: 12px 14px; font: 16px/1.5 ${FONT_UI}; overflow-wrap: break-word; }
   img { max-width: 100%; } a { color: inherit; text-decoration: none; }
   [data-mdx-audio],a[data-mdx-entry] { cursor: pointer; }
-  [data-mdx-audio]:focus-visible,[data-mdx-entry]:focus-visible { outline: 2px solid #0088d6; }
+  [data-mdx-audio]:focus-visible,[data-mdx-entry]:focus-visible { outline: 2px solid #246a96; }
 `;
 export const NATIVE_CSP = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; media-src blob: data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 // Some dictionaries hide pronunciation images until their own script starts.

@@ -47,6 +47,7 @@ export const popupCSS = `
     color:var(--ink); font:12px/1.4 var(--font-ui);
     cursor:pointer; white-space:nowrap; transition:background-color 120ms, border-color 120ms;
   }
+  .card[data-switching] button { transition:none; }
   button:hover:not(:disabled) { background:var(--hover); border-color:var(--muted); }
   button:active:not(:disabled) { transform:translateY(1px); }
   button:disabled { color:var(--disabled); background:var(--chrome); cursor:default; }

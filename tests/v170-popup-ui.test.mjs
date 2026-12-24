@@ -148,6 +148,8 @@ test('the theme button switches in place, keeps results and restores the automat
   button.click();
   assert.equal(popup.store.get('theme'), 'dark');
   assert.equal(popup.card().dataset.theme, 'dark');
+  assert.equal(popup.card().dataset.switching, undefined, 'button transitions are back on afterwards');
+  assert.match(popupCSS, /\.card\[data-switching\] button \{ transition:none; \}/);
   assert.equal(button.getAttribute('aria-pressed'), 'true');
   assert.notEqual(button.getAttribute('title'), title);
   button.click();

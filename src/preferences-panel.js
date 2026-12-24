@@ -277,6 +277,9 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   }
   markActive(SETTING_GROUPS[0]);
   const releaseChoice = () => { chosenGroup = undefined; };
+  // The innermost scrolling box around the panel. A page outside it, or a list
+  // inside it, can reach its own end without the settings being at theirs.
+  let panelScroller;
   const trackScroll = event => {
     if (!toolbar.isConnected) {
       doc.removeEventListener?.('scroll', trackScroll, true);
@@ -286,6 +289,9 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     // The last groups may be too short to reach the top, so keep a clicked one.
     if (chosenGroup) return;
     const scroller = event.target?.scrollHeight ? event.target : doc.scrollingElement;
+    if (scroller?.contains?.(toolbar) === false) return;
+    if (!panelScroller?.contains?.(toolbar) || panelScroller.contains(scroller)) panelScroller = scroller;
+    if (scroller !== panelScroller) return;
     const line = toolbar.getBoundingClientRect().bottom + 32;
     let active = SETTING_GROUPS[0];
     for (const [name, group] of groups) if (group.getBoundingClientRect().top <= line) active = name;
