@@ -17,7 +17,7 @@ const definitions = {
     disclosure: '开启后，最多 1200 字符的查询文本会发送给有道翻译网页体验服务；接口可能变化或限流。',
   },
   mymemory: {
-    engineId: 'mymemory', sourceId: 'online:mymemory', name: 'MyMemory 翻译（英→简中，实验性）', recipient: 'MyMemory',
+    engineId: 'mymemory', sourceId: 'online:mymemory', name: 'MyMemory 翻译（实验性）', recipient: 'MyMemory',
     disclosure: '开启后，最多 1200 字符的查询文本会发送给 MyMemory。默认从英语翻译到目标语言，目标为英语时按简体中文到英语查询。不发送邮箱。',
   },
   ai: {
@@ -52,6 +52,20 @@ export function onlineEngineName(engineId, i18n) {
     if (translated && translated !== key) return translated;
   }
   return definition.name;
+}
+
+// Saved online sources keep the name they were created with, so show the
+// catalog's name in the interface language. Local names are dictionary titles.
+export function sourceDisplayName(source, i18n) {
+  const saved = String(source?.name || source?.id || '');
+  return source?.kind === 'online' ? onlineEngineName(source.engineId, i18n) || saved : saved;
+}
+
+// For places that already mark the source as experimental in another way.
+export function sourcePlainName(source, i18n) {
+  const name = sourceDisplayName(source, i18n);
+  if (source?.kind !== 'online') return name;
+  return name.replace(/\s*[（(][^（()）]*(?:实验性|Experimental)[^（()）]*[)）]/gu, '').trim() || name;
 }
 
 export function onlineEngineDisclosure(engineId, i18n) {

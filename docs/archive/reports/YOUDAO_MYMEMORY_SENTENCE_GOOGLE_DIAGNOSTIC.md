@@ -11,14 +11,14 @@
 | 有道 | `youdao` / `online:youdao` | 200 | `errorCode=0` | 神经网络可以学习有用的表示。 | 复制匹配；诊断隐藏 |
 | MyMemory | `mymemory` / `online:mymemory` | 200 | `responseStatus=200`，`quotaFinished=false` | 神经网络可以学习有用的表示。 | 复制匹配；诊断隐藏 |
 
-原始隔离报告位于 `verification-youdao-mymemory-sentence-20261015/report.json`；脱敏证据见 [短句验证记录](verification/youdao-mymemory-sentence-zotero.json)。验证器从已验收 XPI 解包插件代码后运行，记录的包和插件 bundle 哈希均与上轮验收一致。
+原始隔离报告位于 `verification-youdao-mymemory-sentence-20261015/report.json`；脱敏证据见 [短句验证记录](../verification/youdao-mymemory-sentence-zotero.json)。验证器从已验收 XPI 解包插件代码后运行，记录的包和插件 bundle 哈希均与上轮验收一致。
 
 ## Google 路径核对
 
 - 本次诊断工具进程仍配置 `HTTP_PROXY` 和 `HTTPS_PROXY`，Windows 用户级手动代理也仍启用、无 PAC。代理 host:port 在内存中比较后相同；原始值和 userinfo 未显示或保存。Zotero 默认 profile 没有显式代理覆盖，按默认 `network.proxy.type=5` 使用 Windows 系统代理；没有读取 Zotero 进程环境变量。
 - 默认 Zotero profile 的 `prefs.js` 没有显式 `network.proxy.type` 或手动代理覆盖。Zotero 文档说明默认 `network.proxy.type=5` 使用系统代理，因此有效配置继承 Windows 用户级代理。上轮记录的配置状态与本轮一致；由于旧代理端点值没有留存，不能确认端点本身是否变化。
 - 没有普通程序对 Google 的连接超时实测证据。本轮独立 UI 运行的 Google 状态仅推断为冷却，没有记录 HTTP 数字状态；这不是 429 证据。历史另一份 Zotero 记录有 429，但不属于本轮验收包的请求。
-- Google 严格 HTTP 状态校验只修复缺失状态/0 被误解析的问题，**不能解释或修复 429**。没有证据表明路由有变化，本轮不重复请求；Google 状态仍为“未恢复”。见[代理核对记录](verification/google-proxy-path-diagnostic.json)。
+- Google 严格 HTTP 状态校验只修复缺失状态/0 被误解析的问题，**不能解释或修复 429**。没有证据表明路由有变化，本轮不重复请求；Google 状态仍为“未恢复”。见[代理核对记录](../verification/google-proxy-path-diagnostic.json)。
 
 ## 下一步
 

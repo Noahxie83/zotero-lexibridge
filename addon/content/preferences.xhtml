@@ -2,7 +2,7 @@
   <html:div class="dictionary-settings">
     <html:h2>LexiBridge · 词译桥</html:h2>
     <html:p class="settings-intro">添加本地词典，在阅读中查询、听发音和记录生词；也可选择开启实验性在线翻译。</html:p>
-    <html:section class="settings-section">
+    <html:section class="settings-section" data-settings-group="lookup">
       <html:h3>查词方式</html:h3>
       <html:label class="settings-toggle"><html:input id="local-mdx-enabled" type="checkbox"/>启用查词与翻译（总开关）</html:label>
       <html:label class="settings-toggle"><html:input id="local-mdx-click-enabled" type="checkbox"/>点击单词后自动查询</html:label>
@@ -16,7 +16,7 @@
         <html:p>如同时启用 Hover Translate Eudic 的点击取词，建议在其设置中关闭点击取词，避免两个弹窗同时出现。</html:p>
       </html:details>
     </html:section>
-    <html:section class="settings-section">
+    <html:section class="settings-section" data-settings-group="sources">
       <html:h3>词典库</html:h3>
       <html:p class="settings-help">添加本地词典目录，选择当前词典；可查询当前词典、依次回退，或联合查询。</html:p>
       <html:div class="settings-actions">
@@ -34,7 +34,7 @@
         <html:p>按查询需要建立词目索引，最多保留六部空闲词典的索引，使用中的索引另行保护。本地词典只在本机读取；在线翻译需单独启用。</html:p>
       </html:details>
     </html:section>
-    <html:section class="settings-section">
+    <html:section class="settings-section" data-settings-group="lookup">
       <html:h3>查询与显示</html:h3>
       <html:label class="settings-toggle"><html:input id="local-mdx-word-forms" type="checkbox"/>原词未命中时尝试词形还原</html:label>
       <html:div class="settings-grid">
@@ -42,7 +42,7 @@
         <html:label class="settings-field">显示方式<html:select id="local-mdx-mode"><html:option value="original">词典原有排版（样式、图片、字体与发音）</html:option><html:option value="text">简洁文字排版</html:option></html:select></html:label>
       </html:div>
     </html:section>
-    <html:details class="settings-section">
+    <html:details class="settings-section" data-settings-group="advanced">
       <html:summary>当前词典的配套资源</html:summary>
       <html:p class="settings-help">自动关联同目录的同名 .mdd、.1.mdd、.2.mdd 等分卷，同时读取词条引用的外置资源。不同名称或不同目录的资源包可以手动添加。</html:p>
       <html:div class="settings-actions">
@@ -55,6 +55,7 @@
       <html:p id="local-mdx-resource-status" role="status"></html:p>
       <html:p class="settings-help">资源选择按词典分别保存。点击发音图标或音标播放本地音频；已内置标准 Ogg/SPX 的 Speex 解码器，无需另装程序。词典自带脚本不运行，因此脚本控制的特殊功能可能无法呈现。</html:p>
     </html:details>
+    <!-- preferences-panel.js adds the section navigation here and sorts the sections above into it. -->
     <html:div id="local-mdx-enhancements"></html:div>
   </html:div>
 </vbox>

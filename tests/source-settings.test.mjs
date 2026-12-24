@@ -8,7 +8,7 @@ const local = { id: 'kept-id', kind: 'local', path: '/old/A.mdx', name: 'A', ena
 const google = { id: 'online:google', kind: 'online', engineId: 'google', name: 'Google 翻译（实验性）', enabled: false };
 const bing = { id: 'online:bing', kind: 'online', engineId: 'bing', name: 'Microsoft 翻译（Edge，实验性）', enabled: false };
 const youdao = { id: 'online:youdao', kind: 'online', engineId: 'youdao', name: '有道翻译（网页体验，实验性）', enabled: false };
-const mymemory = { id: 'online:mymemory', kind: 'online', engineId: 'mymemory', name: 'MyMemory 翻译（英→简中，实验性）', enabled: false };
+const mymemory = { id: 'online:mymemory', kind: 'online', engineId: 'mymemory', name: 'MyMemory 翻译（实验性）', enabled: false };
 const ai = { id: 'online:ai', kind: 'online', engineId: 'ai', name: 'AI 语境释义（BYOK / Ollama）', enabled: false };
 const backup = settings => ({ format: 'local-dictionary-settings', version: 1, settings });
 
@@ -91,7 +91,7 @@ test('Relocation moves only local source paths and preserves IDs, online engine 
 // Small DOM surface: only creation, fields and event dispatch are replaced.
 // The real preferences panel owns all source mutations and rendering.
 class PreferenceNode {
-  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.listeners = {}; this.attributes = {}; this.classList = { add() {} }; }
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.style = {}; this.listeners = {}; this.attributes = {}; this.classList = { add() {} }; }
   append(...nodes) { this.children.push(...nodes); }
   prepend(...nodes) { this.children.unshift(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }

@@ -566,6 +566,12 @@ class MDictContainer {
     return [...unique.values()];
   }
 
+  // Decoded blocks have exact sizes; block metadata is a rounded estimate.
+  get memoryBytes() {
+    return this._cacheBytes + (this._keyCacheBytes || 0) + (this._lookupCacheBytes || 0) + (this._filterBytes || 0)
+      + (this._keyBlocks?.length || 0) * 256 + this._records.length * 64;
+  }
+
   clearCache() {
     this._cacheEpoch++; this._pending.clear();
     this._cache.clear();

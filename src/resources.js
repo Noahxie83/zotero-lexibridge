@@ -64,6 +64,7 @@ export class LocalResources {
     this.extraArchives = extraArchives;
     this.archives = [];
     this.archivePromises = new Map();
+    this.openArchives = new Map();
     this.locations = new Map();
     this.directoryMaps = new Map();
     this.errors = new Set();
@@ -114,7 +115,11 @@ export class LocalResources {
     this._checkActive();
     if (!this.archivePromises.has(path)) {
       this.archivePromises.set(path, (async () => {
-        try { return await MDDArchive.open(await this.fs.source(path)); }
+        try {
+          const source = await this.fs.source(path), archive = await MDDArchive.open(source);
+          if (!this.closed) this.openArchives.set(path, { archive, size: source.size, mtime: source.mtime });
+          return archive;
+        }
         catch (e) { this._failure(path, e); return null; }
       })());
     }
@@ -158,7 +163,7 @@ export class LocalResources {
       this._checkActive(cancelled);
       if (i === segments.length - 1) {
         if (stat.type !== 'regular' || stat.size > MAX_RESOURCE) return null;
-        return path;
+        return { file: path, size: stat.size, mtime: stat.lastModified };
       }
       if (stat.type !== 'directory') return null;
       directory = path;
@@ -181,11 +186,11 @@ export class LocalResources {
       if (this.locations.get(normalized) === location) this.locations.delete(normalized);
     }
     for (const folder of this.folders) {
-      const path = await this._loose(folder, key, cancelled);
+      const location = await this._loose(folder, key, cancelled);
       this._checkActive(cancelled);
-      if (!path || tried.has('file:' + path)) continue;
-      tried.add('file:' + path);
-      const location = { file: path }, resource = await this._readLocation(location, key, options);
+      if (!location || tried.has('file:' + location.file)) continue;
+      tried.add('file:' + location.file);
+      const resource = await this._readLocation(location, key, options);
       this._checkActive(cancelled);
       if (resource) { this._remember(normalized, location); return resource; }
     }
@@ -238,6 +243,27 @@ export class LocalResources {
     if (this.locations.size > 2048) this.locations.delete(this.locations.keys().next().value);
   }
 
+  // Identify the exact file version behind a resource that was just read.
+  // Without a modification time the version is unknown and must not be shared.
+  versionKey(key, byteLength) {
+    const normalized = resourceKey(key), location = this.locations.get(normalized);
+    if (!location) return undefined;
+    const { file, archive } = location;
+    const { size, mtime } = file ? location : this.openArchives.get(archive) || {};
+    if (!Number.isFinite(mtime) || !Number.isFinite(size) || (file && size !== byteLength)) return undefined;
+    return JSON.stringify([file || archive, size, mtime, file ? '' : normalized]);
+  }
+
+  get memoryBytes() {
+    let total = 0;
+    for (const { archive } of this.openArchives.values()) total += archive.memoryBytes;
+    return total;
+  }
+
+  clearCache() {
+    for (const { archive } of this.openArchives.values()) archive.clearCache();
+  }
+
   onClose(callback) {
     if (this.closed) callback();
     else this.closeCallbacks.add(callback);
@@ -250,6 +276,6 @@ export class LocalResources {
     for (const callback of this.closeCallbacks) { try { callback(); } catch {} }
     this.closeCallbacks.clear();
     for (const pending of this.archivePromises.values()) pending.then(archive => archive?.clearCache()).catch(() => {});
-    this.archivePromises.clear(); this.locations.clear(); this.directoryMaps.clear();
+    this.archivePromises.clear(); this.openArchives.clear(); this.locations.clear(); this.directoryMaps.clear();
   }
 }

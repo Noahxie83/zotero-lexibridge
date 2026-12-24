@@ -12,7 +12,7 @@ pref("extensions.zotero.localMDXClick.wordForms", true);
 pref("extensions.zotero.localMDXClick.queryMode", "single");
 pref("extensions.zotero.localMDXClick.vocabulary", "[]");
 pref("extensions.zotero.localMDXClick.noteMergeMode", "merge");
-pref("extensions.zotero.localMDXClick.theme", "original");
+pref("extensions.zotero.localMDXClick.theme", "auto");
 pref("extensions.zotero.localMDXClick.fontSize", 16);
 pref("extensions.zotero.localMDXClick.popupWidth", 540);
 pref("extensions.zotero.localMDXClick.popupHeight", 580);

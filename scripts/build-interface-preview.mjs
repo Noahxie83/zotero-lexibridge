@@ -10,9 +10,9 @@ const preferences = (await readFile(path.join(root, 'addon/content/preferences.x
   .replace(/<(p|select|div)([^>]*)\/>/g, '<$1$2></$1>');
 const template = await readFile(path.join(root, 'examples/interface-preview.html'), 'utf8');
 const bundle = await build({ entryPoints: [path.join(root, 'examples/interface-preview.js')], write: false,
-  bundle: true, format: 'iife', target: ['firefox140'], legalComments: 'inline' });
-const html = template.replace('<!-- PREFERENCES -->', preferences)
-  .replace('<!-- SCRIPT -->', '<script>' + bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+  bundle: true, format: 'iife', target: ['firefox140'], minify: true, legalComments: 'none' });
+const html = template.replace('<!-- PREFERENCES -->', () => preferences)
+  .replace('<!-- SCRIPT -->', () => '<script>' + bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
 // This preview contains only original fixtures and browser-only mock callbacks.
 const output = path.join(root, 'docs/interface-preview.html');
 await writeFile(path.join(root, 'docs/interface-preview.html'), html);

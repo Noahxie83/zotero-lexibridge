@@ -10,7 +10,7 @@
 
 ## 包与代码校验和
 
-使用的已验收测试包：[local-dictionary-1.2.2-youdao-mymemory-test.xpi](../dist/local-dictionary-1.2.2-youdao-mymemory-test.xpi)
+使用的已验收测试包：`local-dictionary-1.2.2-youdao-mymemory-test.xpi`（本地测试包，未入库）
 
 - 原测试包 SHA-256：`175828f7dbf1638c5a321a8079acbb2ecd421e6924a7e717f5e2040518fa7567`
 - 原包产品 `content/plugin.js` SHA-256：`0e7fa6fce48126600e1b0fc7b66b242676848b2a133ec3c936df50f478b0fd14`
@@ -19,4 +19,4 @@
 
 隔离运行使用原测试包解包出的产品代码；隔离 XPI 只增加验证 harness 与轻量观测插桩，不改翻译适配器。测试包版本未变，未重新构建。
 
-完整脱敏数值和状态记录见 [JSON 证据](verification/google-zotero-recovery-20261015.json)。此前 Google 失败报告均保留；本记录仅补充当前环境下的成功证据。
+完整脱敏数值和状态记录见 [JSON 证据](../verification/google-zotero-recovery-20261015.json)。此前 Google 失败报告均保留；本记录仅补充当前环境下的成功证据。

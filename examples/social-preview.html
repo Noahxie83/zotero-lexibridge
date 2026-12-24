@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1280">
+  <title>LexiBridge 词译桥社交预览图</title>
+  <style>
+    @font-face { font-family:'LexiBridge Display'; src:url('../docs/assets/fonts/lxgw-zhenkai-cover.woff2') format('woff2'); }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f5f8fa; color:#253440; font-family:system-ui,'Segoe UI','PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif; }
+    .preview { position:relative; width:1280px; height:640px; overflow:hidden; background:#f5f8fa; }
+    .copy { position:absolute; inset:0 auto 0 0; width:680px; display:flex; flex-direction:column; justify-content:space-between; padding:60px 0 58px 64px; }
+    .brand { display:flex; align-items:center; gap:20px; }
+    .brand img { display:block; width:296px; height:58px; margin-right:-42px; }
+    .brand span { padding-left:20px; border-left:1.5px solid #c3d2dd; color:#536575; font:27px 'LexiBridge Display',serif; letter-spacing:.08em; }
+    h1 { margin:0; font:400 92px/1.36 'LexiBridge Display',serif; font-synthesis:none; }
+    h1 span { display:block; white-space:nowrap; }
+    h1 span:last-child { color:#246a96; }
+    .facts { margin:0; color:#415363; font-size:27px; font-weight:500; line-height:1.55; }
+    .photo { position:absolute; top:0; right:0; width:570px; height:640px; object-fit:cover; object-position:93% 50%; }
+    .card { position:absolute; right:56px; bottom:48px; width:424px; overflow:hidden; border:1px solid #cbd5de; border-radius:16px; background:#fbfcfd; box-shadow:0 4px 12px #1c30402e,0 28px 64px #1c304057; }
+    .bar { display:flex; gap:9px; padding:13px 18px; border-bottom:1px solid #e0e6ec; background:#f0f4f7; }
+    .bar span { padding:3px 13px; border:1px solid #9fb0bd; border-radius:99px; background:#fbfcfd; font-size:16px; }
+    .bar span:first-child { border-color:#246a96; background:#e8f1f7; color:#246a96; font-weight:600; }
+    .entry { padding:15px 22px 21px; }
+    .entry .word { margin:0; display:flex; align-items:baseline; gap:14px; color:#246a96; font:700 39px/1.25 'Palatino Linotype',Palatino,P052,Georgia,serif; }
+    .entry small { color:#536575; font-size:21px; font-weight:400; }
+    .entry p { margin:7px 0 0; font-size:20px; line-height:1.5; }
+    .entry .gloss { color:#415363; }
+  </style>
+</head>
+<body>
+  <main class="preview">
+    <img class="photo" src="../docs/assets/reading-desk.webp" alt="">
+    <div class="copy">
+      <div class="brand"><img src="../docs/assets/wordmark.svg" alt="LexiBridge"><span>词译桥</span></div>
+      <h1><span>查一个词，</span><span>读懂下一句。</span></h1>
+      <p class="facts">Zotero 10 · Local Dictionaries<br>Online Translation · AI Context</p>
+    </div>
+    <div class="card">
+      <div class="bar"><span>MDX</span><span>StarDict</span><span>DSL</span><span>AI</span></div>
+      <div class="entry"><p class="word">network <small>/ˈnetwɜːk/</small></p><p>connected nodes that exchange information</p><p class="gloss">网络；相互连接并交换信息的节点</p></div>
+    </div>
+  </main>
+</body>
+</html>

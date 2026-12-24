@@ -19,6 +19,20 @@ export function resolveUiLocale(prefValue, hostLocale) {
 
 const catalogs = Object.fromEntries(Object.entries(I18N_CATALOG).map(([locale, text]) => [locale, parseFtl(text)]));
 
+const ERROR_KEYS = {
+  TIMEOUT: 'online-error-timeout', NETWORK_ERROR: 'online-error-network', INVALID_QUERY: 'online-error-query',
+  UNSUPPORTED_LANGUAGE: 'online-error-language', PROVIDER_ERROR: 'online-error-provider',
+  MALFORMED_RESPONSE: 'online-error-response', COOLDOWN: 'online-error-cooldown', CONFIGURATION_ERROR: 'online-error-configuration',
+};
+
+// Readers and network adapters describe problems in Chinese. An English
+// interface shows its own sentence for the error code, or the fallback.
+export function localizedMessage(error, { t, locale }, fallback, code = error?.code) {
+  const message = String(error?.message ?? error);
+  if (locale !== 'en-US' || !/\p{Script=Han}/u.test(message)) return message;
+  return t(Object.hasOwn(ERROR_KEYS, code) ? ERROR_KEYS[code] : fallback);
+}
+
 export function createI18n(locale) {
   locale = resolveUiLocale(locale);
   const messages = catalogs[locale], fallback = catalogs['zh-CN'];

@@ -3,6 +3,17 @@
     "local-mdx-click@noahx.local": {
       "updates": [
         {
+          "version": "1.7.0",
+          "update_link": "https://github.com/Noahxie83/zotero-lexibridge/releases/download/v1.7.0/lexibridge-1.7.0.xpi",
+          "update_hash": "sha256:49298483b87ed6899fbf4935b925c30e4e1694761057d94f76eca7b59805c67e",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "10.0",
+              "strict_max_version": "10.*"
+            }
+          }
+        },
+        {
           "version": "1.6.0",
           "update_link": "https://github.com/Noahxie83/zotero-lexibridge/releases/download/v1.6.0/lexibridge-1.6.0.xpi",
           "update_hash": "sha256:92ca1b600b922e12dfc1905097a729620a15d53f2d4916cc65e9346929af4350",

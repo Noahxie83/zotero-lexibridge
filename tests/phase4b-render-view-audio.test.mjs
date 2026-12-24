@@ -718,8 +718,9 @@ test('Stage 4B: CONTROLS_STYLE styles span[data-mdx-audio-candidates] as a compa
 
     env.iframes[0].dispatchEvent(new Event('load'));
     const frameDoc = env.iframes[0].contentDocument;
-    const style = frameDoc.head.querySelector('style');
-    assert.ok(style, `style element must exist in ${theme} theme`);
+    // Structure and theme live in separate style elements.
+    const style = { textContent: frameDoc.head.querySelectorAll('style').map(node => node.textContent).join('\n') };
+    assert.ok(style.textContent, `style element must exist in ${theme} theme`);
     assert.match(style.textContent, /span\[data-mdx-audio-candidates\]\s*\{[^}]*display:\s*inline-flex/s);
     assert.match(style.textContent, /span\[data-mdx-audio-candidates\]\s*\{[^}]*align-items:\s*center/s);
     assert.match(style.textContent, /span\[data-mdx-audio-candidates\]\s*\{[^}]*border-radius:/s);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { makeDictionary, speexSilence } from '../tests/fixtures.mjs';
 import { makeStarDict, dictzip } from '../tests/format-fixtures.mjs';
+import { reprintBundle } from './plugin-bundle.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 if (!process.argv[2]) throw new Error('Pass an explicit fresh verification directory.');
 const base = path.resolve(process.argv[2]), profile = path.join(base, 'profile'), data = path.join(base, 'data');
@@ -62,12 +63,13 @@ async function walk(dir, prefix = '') {
 if (packagedFiles) Object.assign(files, packagedFiles);
 else await walk(path.join(root, 'addon'));
 // Instrument only this isolated test copy, never the distributable package.
-let probeBundle = new TextDecoder().decode(files['content/plugin.js']);
-probeBundle = probeBundle.replace('const origin = down;', 'Zotero.__localQueryTrace?.push({ stage: "up", down: !!down, request }); const origin = down;')
-  .replace('if (stopped || ticket !== request || !enabled()) return;', 'Zotero.__localQueryTrace?.push({ stage: "wait", ticket, request, stopped }); if (stopped || ticket !== request || !enabled()) return;')
-  .replace('if (word) void show(word,', 'Zotero.__localQueryTrace?.push({ stage: "word", word }); if (word) void show(word,');
-probeBundle = probeBundle.replace('if (disposed || drag || resizing || isInteractive(event.target)', 'Zotero.__localQueryTrace?.push({ stage: "drag-start", same: event.target === header2, nodeSame: header2.isSameNode(event.target), target: event.target.localName, button: event.button, primary: event.isPrimary, x: event.clientX, y: event.clientY }); if (disposed || drag || resizing || isInteractive(event.target)')
-  .replace('if (!drag || event.pointerId !== drag.pointerId ||', 'Zotero.__localQueryTrace?.push({ stage: "drag-move", drag: !!drag, pointer: event.pointerId, expected: drag?.pointerId, x: event.clientX, y: event.clientY }); if (!drag || event.pointerId !== drag.pointerId ||');
+let probeBundle = await reprintBundle(new TextDecoder().decode(files['content/plugin.js']));
+probeBundle = probeBundle.replace('let origin = down;', 'Zotero.__localQueryTrace?.push({ stage: "up", down: !!down, request }); let origin = down;')
+  .replace('stopped || ticket !== request || !enabled()) return;', 'Zotero.__localQueryTrace?.push({ stage: "wait", ticket, request, stopped }), stopped || ticket !== request || !enabled()) return;')
+  .replace('word && show(word,', 'Zotero.__localQueryTrace?.push({ stage: "word", word }), word && show(word,');
+probeBundle = probeBundle.replace('if (!(disposed || drag || resizing || isInteractive(event.target)', 'Zotero.__localQueryTrace?.push({ stage: "drag-start", same: event.target === header2, nodeSame: header2.isSameNode(event.target), target: event.target.localName, button: event.button, primary: event.isPrimary, x: event.clientX, y: event.clientY }); if (!(disposed || drag || resizing || isInteractive(event.target)')
+  .replace('!drag || event.pointerId !== drag.pointerId ||', 'Zotero.__localQueryTrace?.push({ stage: "drag-move", drag: !!drag, pointer: event.pointerId, expected: drag?.pointerId, x: event.clientX, y: event.clientY }), !drag || event.pointerId !== drag.pointerId ||');
+if (probeBundle.split('Zotero.__localQueryTrace').length !== 6) throw new Error('Missing interaction probe hooks.');
 // Let the headless backup probe exercise real file I/O without a native dialog.
 const backupPicker = 'async function pick(parent, title, extension, save = true) {';
 if (!probeBundle.includes(backupPicker)) throw new Error('Missing backup file picker probe hook.');

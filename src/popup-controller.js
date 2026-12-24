@@ -3,15 +3,18 @@ import { queryFromText, selectionSignature } from './selection-query.js';
 import { annotationCommentFromPopup, renderSelectionTools, saveSelectionAnnotation } from './selection-menu.js';
 import { createCard, element } from './render.js';
 import { querySources, createQueryScope, orderQuerySources } from './query-sources.js';
-import { TARGET_LANGUAGES } from './online-engine-catalog.js';
+import { TARGET_LANGUAGES, sourceDisplayName } from './online-engine-catalog.js';
 import { displayResults } from './definition-view.js';
 import { QueryHistory } from './history.js';
-import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer, sourceShortName, isCompletedSourceStatus } from './query-controls.js';
+import { queryControls, shouldShowQueryDiagnostics, querySourceStatus, canRetrySource, selectPreferredAudioPlayer, isCompletedSourceStatus,
+  createSourcePill, createSourceSection, createWordList } from './query-controls.js';
 import { readerContext } from './reader-adapter.js';
 import { saveVocabularyNote } from './vocabulary.js';
-import { appearanceSettings, applyAppearance, preferredAudio } from './appearance-settings.js';
+import { appearanceSettings, applyAppearance, effectiveTheme, preferredAudio, systemDark, watchSystemTheme } from './appearance-settings.js';
 import { spellingSuggestions } from './word-search.js';
-import { createI18n, resolveUiLocale } from './i18n.js';
+import { createI18n, localizedMessage, resolveUiLocale } from './i18n.js';
+
+const reducedMotion = win => { try { return !!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
 
 export function createPopupController({ Zotero, Cu, view, win, internal, readerWindow, reader, staticPool,
   advanceRequest, getRequest, getSession, isStopped, getPref, setPref, savePopupSize, getSources, selectedSource, selectSource,
@@ -20,7 +23,35 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
   const history = new QueryHistory();
   const errorText = error => String(error?.message || error);
   const resolveI18n = () => typeof i18n === 'function' ? i18n() : (i18n || createI18n(resolveUiLocale(getPref?.('uiLanguage'), Zotero?.locale)));
-  let card, returnFocus;
+  let card, returnFocus, themeBeforeToggle;
+  const theme = () => appearanceSettings(getPref).theme;
+  const definitionAppearance = () => ({ ...appearanceSettings(getPref), theme: effectiveTheme(theme(), win) });
+  // Original dictionary pages keep their own colours unless the theme is dark.
+  // The popup itself, and text drawn in it, also darkens with the system.
+  const looksDark = value => getMode() === 'original' && card?.results?.length
+    ? effectiveTheme(value, win) === 'dark'
+    : value === 'dark' || (value !== 'light' && systemDark(win));
+  const refreshTheme = () => {
+    if (!card) return;
+    const surface = card.host.shadowRoot.querySelector('.card');
+    if (surface) {
+      // The surface changes at once, so button colours must not fade behind it.
+      surface.dataset.switching = '';
+      surface.dataset.theme = theme();
+    }
+    card.setDefinitionAppearance?.(definitionAppearance());
+    card.syncTheme?.(looksDark(theme()));
+    if (surface) { void surface.offsetWidth; delete surface.dataset.switching; }
+  };
+  const toggleTheme = () => {
+    const previous = theme(), dark = looksDark(previous);
+    // Going back restores the earlier choice, so "follow system" survives.
+    const next = [themeBeforeToggle, ...(dark ? ['original', 'light'] : ['dark'])]
+      .find(value => value && looksDark(value) !== dark);
+    themeBeforeToggle = previous;
+    setPref('theme', next);
+    refreshTheme();
+  };
   const close = (restoreFocus = true) => {
     advanceRequest();
     try { card?.cleanup?.(); } catch {}
@@ -43,13 +74,14 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     };
     const ui = resolveI18n();
     const { t } = ui;
-    card = createCard(doc, x, y, word, close, { positionState, onResizeEnd, i18n: ui });
+    card = createCard(doc, x, y, word, close, { positionState, anchorRect: options.anchorRect, onResizeEnd, i18n: ui });
     const current = card;
     current.pinned = pinned;
     if ((reader?.type === 'epub' || reader?.type === 'snapshot') && query.source === 'selection') {
       current.selectionSignature = selectionSignature(win, view, { readerType: reader.type });
     }
-    const appearance = appearanceSettings(getPref); applyAppearance(current, appearance);
+    applyAppearance(current, appearanceSettings(getPref));
+    current.addCleanup(watchSystemTheme(win, refreshTheme));
     const context = options.context || readerContext(Zotero, reader, view, annotation, options.anchor);
     if (options.record !== false && hasQuery) history.add({ query, annotation, preferredPath: options.preferredPath, context });
     const makeRecord = () => vocabulary.add({ word, results: (current.results || []).filter(result => result.type === 'local').map(result => ({ ...result })), context });
@@ -79,28 +111,30 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     };
     current.addCleanup(resetBrowseSession);
     queryControls(doc, current, {
-      query, history, i18n: ui,
-      onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.footer.textContent = t('popup-query-limit'); },
+      query, history, i18n: ui, onTheme: toggleTheme,
+      onQuery: text => { const next = queryFromText(text, 'manual'); if (next) void show(next, x, y, undefined, { preservePosition: true, context: readerContext(Zotero, reader, view) }).catch(log); else current.report(t('popup-query-limit')); },
       onHistory: delta => { const entry = history.move(delta); if (entry) void show(entry.query, x, y, entry.annotation, { preservePosition: true, record: false, preferredPath: entry.preferredPath, context: entry.context }).catch(log); },
       onCollect: async () => {
         try {
+          if (vocabulary.failed) await vocabulary.ready();
           makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
           if (current.host.isConnected) {
             current.collectButton.textContent = t('popup-collected');
-            current.footer.textContent = t('popup-word-saved-detail');
+            current.report(t('popup-word-saved-detail'));
           }
-        } catch (error) { if (current.host.isConnected) current.footer.textContent = errorText(error); }
+        } catch (error) { if (current.host.isConnected) current.report(localizedMessage(error, ui, 'popup-collect-failed')); }
       },
       onNote: async () => {
         current.noteButton.disabled = true;
         try {
+          if (vocabulary.failed) await vocabulary.ready();
           const row = makeRecord();
           if (vocabulary.flush) await vocabulary.flush();
-          await saveVocabularyNote(Zotero, row, { merge: getPref('noteMergeMode') !== 'separate' });
-          current.noteButton.textContent = t('popup-note-saved'); current.footer.textContent = t('popup-note-saved-detail');
+          await saveVocabularyNote(Zotero, row, { merge: getPref('noteMergeMode') !== 'separate', i18n: ui });
+          current.noteButton.textContent = t('popup-note-saved'); current.report(t('popup-note-saved-detail'));
         }
-        catch (error) { current.footer.textContent = errorText(error); current.noteButton.disabled = false; }
+        catch (error) { current.report(localizedMessage(error, ui, 'popup-note-failed')); current.noteButton.disabled = false; }
       },
       onBrowse: allSources.some(source => source.kind === 'local') ? async prefix => {
         resetBrowseSession();
@@ -110,13 +144,15 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         activeBrowseSession = session;
         const active = () => browse === browseRequest && activeBrowseSession === session && ticket === getRequest() && current.host.isConnected;
         const onBrowseError = error => {
-          if (active()) { current.setState('error'); current.body.textContent = errorText(error); current.position(); }
+          if (!active()) return;
+          const message = localizedMessage(error, ui, 'popup-dictionary-error');
+          current.setState('error'); current.body.textContent = message; current.announce(message); current.position();
         };
-        current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; current.body.textContent = t('popup-browse-loading');
+        current.browsing = true; scope.cancel(); displays.forEach(display => display.close()); current.audioButton.disabled = true; current.replayButton.disabled = true; current.collectButton.disabled = true; current.noteButton.disabled = true; current.body.hidden = false; delete current.body.dataset.layout; current.wordList = undefined; current.body.textContent = t('popup-browse-loading');
         if (current.sourcePills) { current.sourcePills.hidden = true; current.sourcePills.replaceChildren(); }
         current.setDiagnostics?.([]);
         current.setState('loading');
-        current.footer.textContent = t('popup-browse-loading');
+        current.report(t('popup-browse-loading'));
         try {
           const browseSources = getSources().filter(source => source.enabled);
           const currentSelected = selectedSource(browseSources);
@@ -140,10 +176,11 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
             const isEnd = page.exhausted || !page.more;
             current.body.replaceChildren();
             current.setState(page.words.length || isBudgetEmpty ? 'ready' : 'empty');
-            for (const headword of page.words) {
-              const button = element(doc, 'button', headword); button.type = 'button'; button.className = 'load-more';
-              button.addEventListener('click', () => { void show(queryFromText(headword, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: browseSource.path, context }).catch(log); }); current.body.append(button);
-            }
+            current.wordList = page.words.length ? createWordList(doc, page.words, {
+              className: 'word-list', itemClass: 'word-row', label: t('popup-browse-list'), onLeave: () => current.queryInput.focus(),
+              onPick: headword => { void show(queryFromText(headword, 'entry'), x, y, undefined, { preservePosition: true, preferredPath: browseSource.path, context }).catch(log); },
+            }) : undefined;
+            if (current.wordList) current.body.append(current.wordList.list);
             if (!page.words.length) {
               const notice = element(doc, 'p', isBudgetEmpty ? t('popup-browse-budget-empty') : hasPriorWords ? t('popup-browse-end-empty') : t('popup-browse-empty'));
               notice.className = 'browse-notice';
@@ -161,11 +198,12 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
             next.setAttribute('data-browse-action', 'next');
             next.addEventListener('click', () => { void showPage(session.pageIndex + 1).catch(onBrowseError); });
             nextNavButton = next;
-            current.body.append(prev, next);
+            const pages = element(doc, 'div'); pages.className = 'browse-pages';
+            pages.append(prev, next); current.body.append(pages);
             const footerKey = isEnd ? 'popup-browse-footer-end'
               : page.budgetReached && page.more ? (page.words.length ? 'popup-browse-footer-budget' : 'popup-browse-footer-budget-empty')
               : 'popup-browse-footer';
-            current.footer.textContent = t(footerKey, { page: pageIndex + 1, prefix: displayPrefix });
+            current.report(t(footerKey, { page: pageIndex + 1, prefix: displayPrefix }));
             current.position();
           };
           const showPage = async targetIndex => {
@@ -216,23 +254,25 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         add: (type, color, options) => saveSelectionAnnotation({
           view, readerWindow, Cu, annotation: snapshot, type, color,
           comment: (options?.attachComment ?? (getPref('annotationIncludeComment') === true))
-            ? annotationCommentFromPopup(query, snapshots) : '',
+            ? annotationCommentFromPopup(query, snapshots, ui) : '', i18n: ui,
           readOnly: !!internal?._annotationManager?._readOnly,
         }),
-        onStatus: message => { if (current.host.isConnected) current.footer.textContent = message; },
+        onStatus: message => { if (current.host.isConnected) current.report(message); },
       });
     }
     const scope = createQueryScope(), displays = [];
     current.cancelQuery = () => { resetBrowseSession(); scope.cancel(); displays.forEach(display => display.close()); };
     current.addCleanup(() => scope.cancel());
     current.addCleanup(() => displays.forEach(display => display.close()));
+    current.setDefinitionAppearance = next => displays.forEach(display => display.setAppearance(next));
+    refreshTheme();
     fillSelect(current.selector);
     current.selector.addEventListener('change', async () => {
       resetBrowseSession();
       try { if (await selectSource(current.selector.value, getSession()) && ticket === getRequest() && current.host.isConnected) await show(query, x, y, annotation, { preservePosition: true, record: false, context }); }
       catch (error) {
         if (current.host.isConnected) {
-          current.footer.textContent = t('popup-switch-failed', { error: errorText(error) });
+          current.report(t('popup-switch-failed', { error: localizedMessage(error, ui, 'popup-dictionary-error') }));
           fillSelect(current.selector);
         }
       }
@@ -240,7 +280,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
     if (!hasQuery) {
       current.setState('idle');
       current.body.hidden = true;
-      current.footer.textContent = t(annotation ? 'popup-annotation-hint' : 'popup-manual-hint');
+      current.report(t(annotation ? 'popup-annotation-hint' : 'popup-manual-hint'));
       current.position(); return;
     }
     const isCurrent = () => !isStopped() && !scope.cancelled() && !current.browsing && ticket === getRequest() && current.host.isConnected;
@@ -301,6 +341,11 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       const load = path => dictionaryPool.acquire(path);
       const forms = getPref('wordForms') !== false;
       let cooldownTimer;
+      const showStatus = (group, now) => {
+        const text = querySourceStatus(group, now, ui);
+        slots.get(group.sourceId)?.setStatus(group.status, text);
+        pills.get(group.sourceId)?.setStatus(group.status, text);
+      };
       const stopCooldownTimer = () => { if (cooldownTimer !== undefined) { win.clearInterval(cooldownTimer); cooldownTimer = undefined; } };
       current.addCleanup(stopCooldownTimer);
       const refreshCooldowns = () => {
@@ -309,9 +354,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         let waiting = false;
         for (const group of snapshots.values()) if (group.status === 'cooldown' && Number.isFinite(group.retryAt)) {
           const slot = slots.get(group.sourceId);
-          slot.state.textContent = querySourceStatus(group, now, ui);
-          const pill = pills.get(group.sourceId);
-          if (pill) pill.setAttribute('title', `${group.source.name} · ${slot.state.textContent}`);
+          showStatus(group, now);
           slot.retry.hidden = !canRetrySource(group, now);
           if (slot.retry.hidden) waiting = true;
         }
@@ -369,31 +412,30 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       };
       const resourceBudget = { bytes: 0, count: 0 };
       current.body.replaceChildren(); current.results = [];
-      for (const source of sources) {
-        const section = element(doc, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
-        const title = element(doc, 'h3', source.name), state = element(doc, 'p', t('source-queued')), content = element(doc, 'div'), diagnostic = element(doc, 'pre'), footer = element(doc, 'div');
-        state.className = 'source-status'; diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true; footer.className = 'source-footer';
-        const retry = element(doc, 'button', t('popup-retry')); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
-        section.append(title, state, retry, content, diagnostic, footer); current.body.append(section);
-        slots.set(source.id, { section, state, content, diagnostic, footer, retry });
+      if (sources.length) current.body.dataset.layout = 'sources';
+      current.announce(t('popup-searching'));
+      for (const [index, source] of sources.entries()) {
+        const slot = createSourceSection(doc, source, index, ui);
+        const { section, retry } = slot;
+        slot.toggle.addEventListener('click', () => { slot.setExpanded(!slot.expanded()); schedulePosition(); });
+        slot.setStatus('queued', t('source-queued'));
+        current.body.append(section);
+        slots.set(source.id, slot);
         if (pillsBar && sources.length >= 2) {
-          const pill = element(doc, 'button'); pill.type = 'button'; pill.className = 'source-pill';
-          pill.dataset.targetSource = source.id; pill.dataset.status = 'queued';
-          pill.setAttribute('title', source.name);
-          const dot = element(doc, 'span'); dot.className = 'source-pill-dot'; dot.setAttribute('aria-hidden', 'true');
-          const label = element(doc, 'span', sourceShortName(source)); label.className = 'source-pill-name';
-          pill.append(dot, label);
-          pill.addEventListener('click', () => {
+          const entry = createSourcePill(doc, source, ui);
+          entry.setStatus('queued', t('source-queued'));
+          entry.pill.addEventListener('click', () => {
             if (!isCurrent()) return;
             for (const other of pills.values()) {
-              if (other === pill) other.setAttribute('aria-current', 'true');
-              else other.removeAttribute?.('aria-current');
+              if (other === entry) other.pill.setAttribute('aria-current', 'true');
+              else other.pill.removeAttribute?.('aria-current');
             }
             if (fallbackDetails && collapsedIds.has(source.id)) fallbackDetails.open = true;
-            section.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+            slot.setExpanded(true);
+            section.scrollIntoView?.({ behavior: reducedMotion(win) ? 'auto' : 'smooth', block: 'nearest' });
           });
-          pillsBar.append(pill);
-          pills.set(source.id, pill);
+          pillsBar.append(entry.pill);
+          pills.set(source.id, entry);
         }
         let activeRetry;
         retry.addEventListener('click', async () => {
@@ -421,7 +463,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           const group = snapshots.get(source.id);
           if (!shouldShowQueryDiagnostics(group)) return [];
           const slot = slots.get(source.id), extra = resourceDiagnostics.get(source.id) || [];
-          return [{ name: source.name, group, text: slot.diagnostic.textContent || extra.join('\n') }];
+          return [{ name: sourceDisplayName(source, ui), group, text: slot.diagnostic.textContent || extra.join('\n') }];
         });
         current.setDiagnostics?.(failures);
       };
@@ -429,7 +471,11 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         const slot = slots.get(sourceId); if (!slot) return;
         const extra = resourceDiagnostics.get(sourceId) || [];
         const attempts = (group?.attempts || []).map(({ word, found }) => found ? word + ' ✓' : t('popup-attempt-not-found', { word }));
-        slot.diagnostic.textContent = [...attempts, ...(group?.errors || []), ...(group?.warnings || []), ...extra].join('\n');
+        const errors = (group?.errors || []).map(error =>
+          localizedMessage(error, ui, group.kind === 'online' ? 'popup-diagnostics-error' : 'popup-dictionary-error', group.errorCode));
+        const warnings = (group?.warnings || []).map(warning =>
+          localizedMessage(warning, ui, query.candidates.length ? 'popup-warning-formatting' : 'popup-warning-too-long'));
+        slot.diagnostic.textContent = [...attempts, ...new Set([...errors, ...warnings]), ...extra].join('\n');
         slot.diagnostic.hidden = !shouldShowQueryDiagnostics(group);
       };
       const isActiveStatus = status => status === 'queued' || status === 'running';
@@ -450,30 +496,28 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
       };
       const syncSummary = () => {
         current.setState(totalResultCount > 0 ? 'ready' : activeCount > 0 ? 'loading' : 'empty');
-        current.footer.textContent = t('popup-sources-summary', {
+        const summary = t('popup-sources-summary', {
           completed: completedCount,
           total: sources.length,
           count: totalResultCount,
         });
+        // Announce the outcome once instead of every step on the way.
+        if (activeCount) current.footer.textContent = summary;
+        else current.report(summary);
       };
       const renderUpdate = group => {
         if (!isCurrent()) return;
         const slot = slots.get(group.sourceId); if (!slot) return;
         const prev = applySnapshot(group);
         const now = Date.now();
-        slot.state.textContent = querySourceStatus(group, now, ui);
-        const pill = pills.get(group.sourceId);
-        if (pill) {
-          pill.dataset.status = group.status;
-          pill.setAttribute('title', `${group.source.name} · ${slot.state.textContent}`);
-        }
+        showStatus(group, now);
         slot.retry.hidden = !canRetrySource(group, now);
         if (group.status === 'cooldown' && slot.retry.hidden && cooldownTimer === undefined) {
           cooldownTimer = win.setInterval(refreshCooldowns, 1000);
         }
         renderSourceDiagnostics(group.sourceId, group);
         syncFallbackSkipped();
-        slot.footer.textContent = t('popup-source-results', { name: group.source.name, count: group.results.length })
+        slot.footer.textContent = t('popup-source-results', { name: sourceDisplayName(group.source, ui), count: group.results.length })
           + (group.elapsedMs == null ? '' : ' · ' + group.elapsedMs + ' ms');
         if (mode === 'single' && group.kind === 'local' && group.status === 'empty' && !query.candidates.length) {
           slot.footer.textContent = t('popup-use-online-source');
@@ -484,6 +528,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           current.results = sources.flatMap(source => snapshots.get(source.id)?.results || []).filter(result => result.type === 'local');
           current.collectButton.disabled = !current.results.length;
           current.noteButton.disabled = !current.results.length || !context.itemID || !!internal?._annotationManager?._readOnly;
+          current.syncTheme?.(looksDark(theme()));
         }
         syncSummary();
         if (shouldShowQueryDiagnostics(prev) || shouldShowQueryDiagnostics(group)) refreshDiagnostics();
@@ -493,7 +538,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
             for (const result of group.results) {
               const text = element(doc, 'p', result.text); text.style.whiteSpace = 'pre-wrap';
               const copy = element(doc, 'button', t('popup-copy')); copy.type = 'button';
-              copy.addEventListener('click', () => { if (isCurrent()) { try { Zotero.Utilities.Internal.copyTextToClipboard(result.text); slot.footer.textContent = t('popup-copied'); } catch (error) { slot.footer.textContent = errorText(error); } } });
+              copy.addEventListener('click', () => { if (isCurrent()) { try { Zotero.Utilities.Internal.copyTextToClipboard(result.text); slot.footer.textContent = t('popup-copied'); current.announce(slot.footer.textContent); } catch (error) { slot.footer.textContent = errorText(error); } } });
               slot.content.append(text, copy);
             }
           } else {
@@ -504,14 +549,14 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
               onStatus: (message, status) => {
                 if (!isCurrent()) return;
                 if (status?.automatic && (status.key === 'audio-loading' || status.key === 'audio-permission-blocked')) return;
-                slot.footer.textContent = message;
+                slot.footer.textContent = message; current.announce(message);
               },
               onDiagnostics: (details, resources = []) => {
                 if (!isCurrent()) return;
                 resourceDiagnostics.set(group.sourceId, [...details, ...resources]);
                 renderSourceDiagnostics(group.sourceId, snapshots.get(group.sourceId));
                 refreshDiagnostics();
-              }, appearance,
+              }, appearance: definitionAppearance(),
               onAudio: player => {
                 if (!isCurrent()) return;
                 if (player.keys?.length && !audioPlayers.has(group.sourceId)) {
@@ -543,7 +588,7 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
         }
         schedulePosition();
       };
-      if (!sources.length) { current.setState('empty'); current.body.textContent = t('popup-no-sources'); }
+      if (!sources.length) { current.setState('empty'); current.body.textContent = t('popup-no-sources'); current.announce(t('popup-no-sources')); }
       const found = await querySources(query, sources, { load, mode, forms, smartRouting, targetLanguage, context, scope, onUpdate: renderUpdate, translate });
       if (!isCurrent()) return;
       if (mode === 'fallback') {
@@ -559,17 +604,9 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
               status: 'skipped', results: [], attempts: [], errors: [], warnings: [],
             };
           applySnapshot(skippedGroup);
-          const statusText = querySourceStatus(skippedGroup, now, ui);
+          showStatus(skippedGroup, now);
           const slot = slots.get(source.id);
-          if (slot) {
-            slot.state.textContent = statusText;
-            slot.retry.hidden = true;
-          }
-          const pill = pills.get(source.id);
-          if (pill) {
-            pill.dataset.status = 'skipped';
-            pill.setAttribute('title', `${source.name} · ${statusText}`);
-          }
+          if (slot) slot.retry.hidden = true;
           skippedUpdated = true;
         }
         if (skippedUpdated) syncSummary();
@@ -583,19 +620,21 @@ export function createPopupController({ Zotero, Cu, view, win, internal, readerW
           try {
             const suggestions = await spellingSuggestions(lease.dictionary, word, { cancelled: () => !isCurrent(), yieldControl: () => new Promise(resolve => win.setTimeout(resolve, 0)) });
             if (isCurrent() && suggestions.length) {
-              const slot = slots.get(local.id); slot.content.append(element(doc, 'p', t('popup-suggestion-label')));
-              for (const suggestion of suggestions) {
-                const button = element(doc, 'button', suggestion); button.type = 'button'; button.className = 'load-more';
-                button.addEventListener('click', () => { void show(queryFromText(suggestion, 'entry'), x, y, undefined, { preservePosition: true, context, preferredPath: local.path }).catch(log); }); slot.content.append(button);
-              }
+              const slot = slots.get(local.id);
+              const hint = element(doc, 'p', t('popup-suggestion-label')); hint.className = 'suggestion-label';
+              current.wordList = createWordList(doc, suggestions, {
+                className: 'suggestion-list', itemClass: 'suggestion-chip', label: t('popup-suggestion-label'), onLeave: () => current.queryInput.focus(),
+                onPick: suggestion => { void show(queryFromText(suggestion, 'entry'), x, y, undefined, { preservePosition: true, context, preferredPath: local.path }).catch(log); },
+              });
+              slot.content.append(hint, current.wordList.list);
             }
           } finally { lease.release(); }
         }
       }
     } catch (error) {
-      if (!scope.cancelled() && ticket === getRequest() && current.host.isConnected) { current.setState('error'); current.footer.textContent = errorText(error); log(error); }
+      if (!scope.cancelled() && ticket === getRequest() && current.host.isConnected) { current.setState('error'); current.report(localizedMessage(error, ui, 'popup-diagnostics-error')); log(error); }
     }
     if (isCurrent()) schedulePosition();
   };
-  return { show, close, currentCard: () => card, cancelQuery: () => card?.cancelQuery?.() };
+  return { show, close, refreshTheme, currentCard: () => card, cancelQuery: () => card?.cancelQuery?.() };
 }

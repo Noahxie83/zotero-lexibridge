@@ -4,6 +4,7 @@ import { fileSource, gzipSource, readWhole, check } from './compressed-source.js
 import { IndexedDictionary } from './indexed-dictionary.js';
 import { escapeHTML } from './vocabulary.js';
 import { dirname } from './local-path.js';
+import { cooperativeTicker } from './cooperative.js';
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const plain = text => '<p>' + escapeHTML(text).replace(/\n/g, '<br>') + '</p>';
 function xmlMeaning(text) {
@@ -33,7 +34,7 @@ export function starDictMeaning(bytes, sequence, warnings = new Set()) {
     else if (type === 'x') html.push(xmlMeaning(text));
     else if (type === 'r') for (const line of text.split('\n')) {
       const match = line.match(/^(img|snd):(.*)$/); if (!match) continue;
-      html.push(match[1] === 'img' ? '<img src="' + escapeHTML(match[2]) + '">' : '<a href="sound://' + escapeHTML(match[2]) + '">播放发音</a>');
+      html.push(match[1] === 'img' ? '<img src="' + escapeHTML(match[2]) + '">' : '<a href="sound://' + escapeHTML(match[2]) + '" class="lexibridge-audio">播放发音</a>');
     }
     else if (['t', 'y'].includes(type)) html.push('<p class="phon">' + escapeHTML(text) + '</p>');
     else if (type === 'g') html.push(xmlMeaning(text));
@@ -44,7 +45,7 @@ export function starDictMeaning(bytes, sequence, warnings = new Set()) {
   check(at === bytes.length, 'StarDict 释义长度不匹配。'); return html.join('\n');
 }
 export class StarDictDictionary extends IndexedDictionary {
-  static async open(fs, path, guard = () => {}) {
+  static async open(fs, path, guard = () => {}, options = {}) {
     const dictionary = new StarDictDictionary(), metadata = utf8.decode(await readWhole(await fileSource(fs, path, guard), 1024 * 1024)).replace(/^\uFEFF/, '').split(/\r?\n/);
     check(metadata.shift() === "StarDict's dict ifo file", '这不是 StarDict 词典入口文件。');
     const info = Object.fromEntries(metadata.filter(line => line.includes('=')).map(line => { const at = line.indexOf('='); return [line.slice(0, at), line.slice(at + 1)]; }));
@@ -58,6 +59,7 @@ export class StarDictDictionary extends IndexedDictionary {
     let index = await fileSource(fs, indexPath, guard); if (/\.gz$/i.test(indexPath)) index = await gzipSource(index);
     const bytes = await readWhole(index), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); check(bytes.length === indexSize, 'StarDict idxfilesize 与实际索引不一致。');
     dictionary.data = await fileSource(fs, dataPath, guard); if (/\.dz$/i.test(dataPath)) dictionary.data = await gzipSource(dictionary.data);
+    const tick = cooperativeTicker({ ...options, guard });
     const rows = []; let at = 0;
     while (at < bytes.length) {
       const zero = bytes.indexOf(0, at), width = Number(bits) / 8; check(zero > at && zero - at < 256 && zero + 1 + width + 4 <= bytes.length, 'StarDict 索引项不完整。');
@@ -66,12 +68,13 @@ export class StarDictDictionary extends IndexedDictionary {
       const size = view.getUint32(at, false); at += 4;
       check(Number.isSafeInteger(offset) && size <= 16 * 1024 * 1024 && offset + size <= dictionary.data.size && rows.length < 2000000, 'StarDict 释义偏移或长度无效。');
       const entry = { headword, offset, size }; rows.push(entry); dictionary.addKey(headword, entry);
+      const pause = tick(); if (pause) await pause;
     }
     check(rows.length === count, 'StarDict wordcount 与实际索引不一致。');
     const synPath = locate(['.syn']);
     if (synPath) {
       const bytes = await readWhole(await fileSource(fs, synPath, guard)), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let at = 0, synonyms = 0;
-      while (at < bytes.length) { const zero = bytes.indexOf(0, at); check(zero > at && zero - at < 256 && zero + 5 <= bytes.length, 'StarDict 同义词索引不完整。'); const word = utf8.decode(bytes.subarray(at, zero)), target = view.getUint32(zero + 1, false); at = zero + 5; check(target < rows.length, 'StarDict 同义词指向不存在的词目。'); dictionary.addKey(word, rows[target]); synonyms++; }
+      while (at < bytes.length) { const zero = bytes.indexOf(0, at); check(zero > at && zero - at < 256 && zero + 5 <= bytes.length, 'StarDict 同义词索引不完整。'); const word = utf8.decode(bytes.subarray(at, zero)), target = view.getUint32(zero + 1, false); at = zero + 5; check(target < rows.length, 'StarDict 同义词指向不存在的词目。'); dictionary.addKey(word, rows[target]); synonyms++; const pause = tick(); if (pause) await pause; }
       check(Number(info.synwordcount) === synonyms, 'StarDict synwordcount 与实际索引不一致。');
     } else check(!Number(info.synwordcount), 'StarDict 缺少 .syn 文件。');
     dictionary.sequence = info.sametypesequence || ''; dictionary.count = count; dictionary.bookname = info.bookname;

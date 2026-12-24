@@ -4,9 +4,10 @@ import { relocatePath } from './local-path.js';
 import { validateSources } from './source-settings.js';
 import { validateAiEndpoint, validateAiModel } from './ai-translate.js';
 import { UI_LANGUAGES } from './i18n.js';
+import { THEMES } from './appearance-settings.js';
 import { TARGET_LANGUAGES } from './online-engine-catalog.js';
 export const SETTING_KEYS = ['enabled', 'clickEnabled', 'selectionEnabled', 'selectionMenu', 'annotationColor', 'path', 'folder', 'directories', 'dictionaryOrder', 'sources', 'selectedSource', 'recursive', 'displayMode', 'resources', 'wordForms', 'queryMode', 'vocabulary', 'theme', 'fontSize', 'popupWidth', 'popupHeight', 'pronunciation', 'targetLanguage', 'autoPronounce', 'smartRouting', 'annotationIncludeComment', 'noteMergeMode', 'aiEndpoint', 'aiModel', 'uiLanguage'];
-const enumValues = { uiLanguage: UI_LANGUAGES, selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: ['original', 'light', 'dark'], pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES, noteMergeMode: ['merge', 'separate'] };
+const enumValues = { uiLanguage: UI_LANGUAGES, selectionMenu: ['integrated', 'native'], displayMode: ['original', 'text'], queryMode: ['single', 'fallback', 'all'], theme: THEMES, pronunciation: ['first', 'uk', 'us'], targetLanguage: TARGET_LANGUAGES, noteMergeMode: ['merge', 'separate'] };
 export function validateSettings(backup) {
   if (!backup || !['local-dictionary-settings', 'local-mdx-settings'].includes(backup.format) || backup.version !== 1 || !backup.settings || typeof backup.settings !== 'object' || Array.isArray(backup.settings)) throw new Error('这不是支持的词译桥备份。');
   const result = Object.create(null);

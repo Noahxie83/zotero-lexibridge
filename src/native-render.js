@@ -6,7 +6,8 @@ import { localReference, decodeStyle, mimeType } from './resources.js';
 import { resourceKey } from './mdx.js';
 import { element, parseDefinitionFragment } from './render.js';
 import { decodeSpeex, isOggSpeex } from './speex.js';
-import { nativeAppearanceCSS } from './appearance-settings.js';
+import { nativeAppearanceCSS, nativeBackground } from './appearance-settings.js';
+import { FONT_UI } from './ui-theme.js';
 import { createI18n } from './i18n.js';
 
 const defaultI18n = createI18n('zh-CN');
@@ -14,10 +15,10 @@ const BLOCKED = new Set('script meta base iframe frame frameset object embed app
 const VOID = new Set('area br col hr img source track wbr'.split(' '));
 const BASE_STYLE = `
   html { color-scheme: light; background: white; color: #222; }
-  body { margin: 0; padding: 12px 14px; font: 16px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; overflow-wrap: break-word; }
+  body { margin: 0; padding: 12px 14px; font: 16px/1.5 ${FONT_UI}; overflow-wrap: break-word; }
   img { max-width: 100%; } a { color: inherit; text-decoration: none; }
   [data-mdx-audio],a[data-mdx-entry] { cursor: pointer; }
-  [data-mdx-audio]:focus-visible,[data-mdx-entry]:focus-visible { outline: 2px solid #0088d6; }
+  [data-mdx-audio]:focus-visible,[data-mdx-entry]:focus-visible { outline: 2px solid #246a96; }
 `;
 export const NATIVE_CSP = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; media-src blob: data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 // Some dictionaries hide pronunciation images until their own script starts.
@@ -327,19 +328,49 @@ export class ResourceScope {
 }
 
 const MAX_STYLE_BYTES = 4 * 1024 * 1024;
-const styleCaches = new WeakMap();
 
-function styleCache(resources) {
-  let cache = styleCaches.get(resources);
-  if (!cache) {
-    cache = { templates: new Map(), pending: new Map(), bytes: 0 };
-    styleCaches.set(resources, cache);
+export class TemplateCache {
+  constructor({ maxEntries, maxBytes }) { this.maxEntries = maxEntries; this.maxBytes = maxBytes; this.entries = new Map(); this.bytes = 0; }
+  get(key) {
+    const value = this.entries.get(key);
+    if (value) { this.entries.delete(key); this.entries.set(key, value); }
+    return value;
+  }
+  set(key, value) {
+    this.delete(key);
+    if (value.bytes > this.maxBytes) return;
+    this.entries.set(key, value); this.bytes += value.bytes;
+    while (this.entries.size > this.maxEntries || this.bytes > this.maxBytes) this.delete(this.entries.keys().next().value);
+  }
+  delete(key) {
+    const value = this.entries.get(key);
+    if (value) { this.entries.delete(key); this.bytes -= value.bytes; }
+  }
+  clear() { this.entries.clear(); this.bytes = 0; }
+}
+
+// Compiled style sheets contain no blob URLs or popup state. They outlive an
+// evicted dictionary and are keyed by the file path, size and modification time.
+const sheetTemplates = new TemplateCache({ maxEntries: 32, maxBytes: 8 * 1024 * 1024 });
+// Dictionaries repeat the same short style attributes thousands of times.
+const inlineTemplates = new TemplateCache({ maxEntries: 512, maxBytes: 512 * 1024 });
+const MAX_INLINE_KEY = 4096;
+const styleIndexes = new WeakMap();
+let styleIndexCount = 0;
+
+function styleIndex(resources) {
+  let index = styleIndexes.get(resources);
+  if (!index) {
+    index = { id: ++styleIndexCount, keys: new Map(), pending: new Map() };
+    styleIndexes.set(resources, index);
     resources.onClose?.(() => {
-      cache.templates.clear(); cache.pending.clear(); cache.bytes = 0;
-      styleCaches.delete(resources);
+      // Private templates have no verifiable file version and end with their source.
+      for (const { key, shared } of index.keys.values()) if (!shared) sheetTemplates.delete(key);
+      index.keys.clear(); index.pending.clear();
+      styleIndexes.delete(resources);
     });
   }
-  return cache;
+  return index;
 }
 
 function importSlot(node) {
@@ -418,33 +449,42 @@ function cssURL(url) {
 
 async function externalStyle(resources, key, t) {
   if (resources.closed) throw new Error(t('definition-resource-read-ended'));
-  const cache = styleCache(resources);
+  const index = styleIndex(resources);
   const normalized = resourceKey(key);
-  if (cache.templates.has(normalized)) {
-    const value = cache.templates.get(normalized);
-    cache.templates.delete(normalized); cache.templates.set(normalized, value);
-    return value;
-  }
-  if (!cache.pending.has(normalized)) {
+  const known = index.keys.has(normalized) && sheetTemplates.get(index.keys.get(normalized).key);
+  if (known) return known;
+  if (!index.pending.has(normalized)) {
     const pending = (async () => {
       const resource = await resources.read(key);
       if (resources.closed) throw new Error(t('definition-resource-read-ended'));
       if (!resource) return;
       const bytes = resource.bytes.length;
       if (bytes > MAX_STYLE_BYTES) return { bytes };
-      const value = { bytes, template: compileStyles(decodeStyle(resource.bytes), 'stylesheet') };
-      cache.templates.set(normalized, value); cache.bytes += bytes;
-      while (cache.templates.size > 32 || cache.bytes > 8 * 1024 * 1024) {
-        const oldest = cache.templates.keys().next().value;
-        cache.bytes -= cache.templates.get(oldest).bytes; cache.templates.delete(oldest);
+      const version = resources.versionKey?.(key, bytes);
+      const cacheKey = version || index.id + '\0' + normalized;
+      let value = version && sheetTemplates.get(cacheKey);
+      if (!value) {
+        value = { bytes, template: compileStyles(decodeStyle(resource.bytes), 'stylesheet') };
+        sheetTemplates.set(cacheKey, value);
       }
+      index.keys.set(normalized, { key: cacheKey, shared: !!version });
       return value;
     })();
-    cache.pending.set(normalized, pending);
-    const release = () => { if (cache.pending.get(normalized) === pending) cache.pending.delete(normalized); };
+    index.pending.set(normalized, pending);
+    const release = () => { if (index.pending.get(normalized) === pending) index.pending.delete(normalized); };
     pending.then(release, release);
   }
-  return cache.pending.get(normalized);
+  return index.pending.get(normalized);
+}
+
+function inlineTemplate(css) {
+  if (css.length > MAX_INLINE_KEY) return compileStyles(css, 'declarationList');
+  let value = inlineTemplates.get(css);
+  if (!value) {
+    value = { bytes: css.length * 2, template: compileStyles(css, 'declarationList') };
+    inlineTemplates.set(css, value);
+  }
+  return value.template;
 }
 
 class DictionaryStyles {
@@ -469,9 +509,9 @@ class DictionaryStyles {
     return this.instantiate(sheet.template, key, new Set([...ancestors, normalized]));
   }
 
-  rewrite(css, base = '', ancestors = new Set(), context = 'stylesheet') {
-    return this.instantiate(compileStyles(css, context), base, ancestors);
-  }
+  rewrite(css) { return this.instantiate(compileStyles(css, 'stylesheet'), '', new Set()); }
+
+  inline(css) { return this.instantiate(inlineTemplate(css), '', new Set()); }
 
   async instantiate(template, base, ancestors) {
     if (template.issue) {
@@ -574,7 +614,7 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
         if (/^on/i.test(key) || !/^[a-z_][a-z\d_.-]*$/i.test(key) || /^data-mdx-/i.test(key)) continue;
         if (['src', 'srcset', 'href', 'poster', 'background', 'action', 'formaction', 'ping', 'is', 'autofocus', 'autoplay', 'contenteditable', 'xmlns', 'slot'].includes(key)) continue;
         if (key === 'style') {
-          const style = await styles.rewrite(value, '', new Set(), 'declarationList');
+          const style = await styles.inline(value);
           if (style) attrs.style = style;
         } else attrs[key] = value.slice(0, 10000);
       }
@@ -631,7 +671,9 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
           else if (attributes.href.startsWith('#')) attrs['data-mdx-anchor'] = attributes.href.slice(1);
         }
       }
-      const nested = VOID.has(tag) ? [] : await children(node, depth + 1);
+      // The StarDict and DSL readers label their own sound links.
+      const generated = attrs['data-mdx-audio'] && attributes.class === 'lexibridge-audio';
+      const nested = VOID.has(tag) ? [] : generated ? [{ text: audioLabel }] : await children(node, depth + 1);
       result.push({ tag, attrs, children: nested });
     }
     return result;
@@ -651,17 +693,54 @@ export function appendNativeNodes(doc, target, plans) {
   }
 }
 
+// Images and fonts change the height after the first layout. Wait for them
+// briefly, so a slow resource cannot keep the original layout hidden.
+const SETTLE_TIMEOUT = 300;
+const LIGHT_PAGE = 'data-mdx-light-page';
+
+function whenSettled(frameDoc, win, run) {
+  const images = [...frameDoc.querySelectorAll('img')].filter(image => image.complete === false);
+  const waiting = images.map(image => new Promise(resolve => {
+    image.addEventListener('load', resolve, { once: true });
+    image.addEventListener('error', resolve, { once: true });
+  }));
+  if (frameDoc.fonts?.status === 'loading') waiting.push(frameDoc.fonts.ready);
+  if (!waiting.length || typeof win?.setTimeout !== 'function') { run(); return; }
+  const timer = win.setTimeout(run, SETTLE_TIMEOUT);
+  void Promise.all(waiting).then(() => { win.clearTimeout?.(timer); run(); });
+}
+
+function markLightPage(frameDoc) {
+  const colour = frameDoc.defaultView?.getComputedStyle?.(frameDoc.body)?.backgroundColor || '';
+  const [red, green, blue, alpha = 1] = (colour.match(/[\d.]+/g) || []).map(Number);
+  if (alpha > 0 && red * .299 + green * .587 + blue * .114 > 128) frameDoc.documentElement?.setAttribute(LIGHT_PAGE, '');
+}
+
+// The frame lays out invisibly over the text definition in the container.
+// onReady runs once, when its height is known and it can replace that text.
 export function mountNativeDefinition(doc, container, plan, scope, {
-  onEntry, onStatus, onResize, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus, i18n = defaultI18n,
+  onEntry, onStatus, onResize, onReady, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus, i18n = defaultI18n,
 } = {}) {
   const { t } = i18n;
   const iframe = element(doc, 'iframe');
   iframe.setAttribute('title', t('definition-native-title'));
   iframe.setAttribute('sandbox', 'allow-same-origin');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
-  const background = appearance?.theme === 'dark' ? '#1c2128' : 'white';
-  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:' + background + ';';
-  let disposed = false, observer, audio, audioRequest = 0;
+  iframe.style.cssText = 'display:block;position:absolute;top:0;left:0;visibility:hidden;width:100%;height:420px;border:0;background:'
+    + nativeBackground(appearance) + ';';
+  // Clip the hidden frame, or it would add scroll space below the text.
+  const clip = { position: container.style.position, overflow: container.style.overflow };
+  container.style.position = 'relative'; container.style.overflow = 'hidden';
+  const unclip = () => Object.assign(container.style, clip);
+  let disposed = false, revealed = false, observer, audio, audioRequest = 0, themeStyle;
+  const reveal = () => {
+    if (disposed || revealed) return;
+    revealed = true;
+    onReady?.();
+    iframe.style.position = ''; iframe.style.visibility = '';
+    unclip();
+    onResize?.();
+  };
   const stopAudio = () => {
     const media = audio;
     audio = undefined;
@@ -672,6 +751,7 @@ export function mountNativeDefinition(doc, container, plan, scope, {
     stopAudio();
     try { for (const media of iframe.contentDocument?.querySelectorAll('audio,video') || []) { media.pause(); media.removeAttribute('src'); } } catch {}
     iframe.remove();
+    if (!revealed) unclip();
   };
   iframe.addEventListener('load', () => {
     if (disposed || scope.closed) return;
@@ -679,15 +759,21 @@ export function mountNativeDefinition(doc, container, plan, scope, {
       const frameDoc = iframe.contentDocument;
       if (!frameDoc?.body) throw new Error(t('definition-native-frame-missing'));
       const style = element(frameDoc, 'style');
-      style.textContent = BASE_STYLE + '\n' + plan.css.join('\n') + '\n' + CONTROLS_STYLE + '\n' + nativeAppearanceCSS(appearance); frameDoc.head.append(style);
+      style.textContent = BASE_STYLE + '\n' + plan.css.join('\n') + '\n' + CONTROLS_STYLE;
+      // Separate, so changing the theme leaves dictionary styles loaded.
+      themeStyle = element(frameDoc, 'style');
+      themeStyle.textContent = nativeAppearanceCSS(appearance);
+      frameDoc.head.append(style);
       appendNativeNodes(frameDoc, frameDoc.body, plan.nodes);
+      markLightPage(frameDoc);
+      frameDoc.head.append(themeStyle);
       normalizeListNumbers(frameDoc);
       const resize = () => {
         if (disposed) return;
         // The outer popup supplies scrolling; do not clamp content height.
         const height = Math.max(70, Math.ceil(frameDoc.body.scrollHeight), Math.ceil(frameDoc.body.getBoundingClientRect().height));
         const next = Math.min(height, 100000) + 'px';
-        if (iframe.style.height !== next) { iframe.style.height = next; onResize?.(); }
+        if (iframe.style.height !== next) { iframe.style.height = next; if (revealed) onResize?.(); }
       };
       const win = frameDoc.defaultView;
       observer = new win.ResizeObserver(resize); observer.observe(frameDoc.body);
@@ -778,6 +864,7 @@ export function mountNativeDefinition(doc, container, plan, scope, {
         else if (event.key === 'Enter' || event.key === ' ') activate(event);
       });
       resize();
+      whenSettled(frameDoc, doc.defaultView, () => { resize(); reveal(); });
     } catch (error) {
       dispose();
       onStatus?.(t('definition-native-failed', { error: error.message }));
@@ -788,5 +875,11 @@ export function mountNativeDefinition(doc, container, plan, scope, {
   // filtered nodes after the sandbox and strict CSP are already active.
   iframe.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + NATIVE_CSP + '"></head><body></body></html>';
   container.append(iframe);
+  dispose.setAppearance = next => {
+    if (disposed) return;
+    appearance = next;
+    iframe.style.background = nativeBackground(next);
+    if (themeStyle) themeStyle.textContent = nativeAppearanceCSS(next);
+  };
   return dispose;
 }

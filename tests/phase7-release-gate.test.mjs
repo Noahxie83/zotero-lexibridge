@@ -13,6 +13,7 @@ import { createOnlineTranslator } from '../src/online-translators.js';
 import { shouldShowQueryDiagnostics } from '../src/query-controls.js';
 import { createQueryScope } from '../src/query-sources.js';
 import { SETTING_KEYS, settingsBackup, validateSettings } from '../src/settings-backup.js';
+import { pluginBundle, reprintBundle } from '../scripts/plugin-bundle.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
@@ -176,10 +177,9 @@ test('release metadata, build and source packaging settings stay in sync', async
 test('a fresh plugin bundle contains all six isolated verification anchors and no inlined WASM', async () => {
   const { outputFiles, metafile } = await build({
     absWorkingDir: fileURLToPath(root), entryPoints: ['src/main.js'], outfile: 'plugin.js',
-    bundle: true, format: 'iife', globalName: 'LocalDictionaryModule', platform: 'browser',
-    target: ['firefox140'], legalComments: 'inline', write: false, metafile: true,
+    ...pluginBundle, write: false, metafile: true,
   });
-  const bundle = outputFiles[0].text;
+  const bundle = await reprintBundle(outputFiles[0].text);
   assert.ok(!Object.keys(metafile.inputs).some(path => path.endsWith('.wasm')));
   assert.doesNotMatch(bundle, /AGFzbQ/);
   const preparer = await read('scripts/prepare-zotero-verification.mjs');

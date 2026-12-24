@@ -273,7 +273,7 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     }
     if (!rows.length) throw new Error(activeUi().t(filtering ? 'settings-export-no-matches' : 'settings-export-empty'));
     const path = await pick(parent, 'settings-picker-export-vocabulary', format === 'anki' ? 'tsv' : 'csv');
-    if (path && !isStopped()) await IOUtils.writeUTF8(path, exportVocabulary(rows, format, { uniqueContextKey }));
+    if (path && !isStopped()) await IOUtils.writeUTF8(path, exportVocabulary(rows, format, { uniqueContextKey, i18n: activeUi() }));
   }
   async function backupSettings(parent) {
     const path = await pick(parent, 'settings-picker-backup', 'json'); if (!path || isStopped()) return;
@@ -367,7 +367,7 @@ export function createPreferencesController(env, { isStopped, getPref, setPref, 
     if (getPath()) loadDictionary().catch(log);
     preferencePanels.set(win, mountEnhancements(win, {
       get: getPref, getSecret, getSecretState, setSecret, hostLocale: Zotero?.locale,
-      set: (key, value) => { setPref(key, value); dismissAll(); if (key === 'uiLanguage') refreshWindows(); },
+      set: (key, value) => { setPref(key, value); if (key !== 'theme') dismissAll(); if (key === 'uiLanguage') refreshWindows(); },
       onInspectResources: () => inspectResources(),
       onCopyText: text => {
         if (typeof Zotero?.Utilities?.Internal?.copyTextToClipboard === 'function') {

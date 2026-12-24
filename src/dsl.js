@@ -2,6 +2,7 @@
 import { fileSource, gzipSource, MAX_TEXT_FILE, check } from './compressed-source.js';
 import { IndexedDictionary } from './indexed-dictionary.js';
 import { escapeHTML } from './vocabulary.js';
+import { cooperativeTicker } from './cooperative.js';
 export function dslHeadwords(heading) {
   const escapes = [], protectedText = heading.replace(/\\(.)/g, (_, char) => { escapes.push(char); return '\uE000' + (escapes.length - 1) + '\uE001'; }).replace(/\{[^{}]*\}/g, '');
   let variants = [protectedText];
@@ -27,7 +28,7 @@ export function dslMeaning(body, heading, warnings = new Set()) {
   text = text.replace(/\[s\]([\s\S]*?)\[\/s\]/gi, (_, value) => {
     const file = unescape(value);
     if (/\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(file)) return insert('<img src="' + escapeHTML(file) + '" alt="' + escapeHTML(file) + '">');
-    if (/\.(?:wav|mp3|ogg|oga|spx|flac|m4a|aac)$/i.test(file)) return insert('<a href="sound://' + escapeHTML(file) + '">播放发音</a>');
+    if (/\.(?:wav|mp3|ogg|oga|spx|flac|m4a|aac)$/i.test(file)) return insert('<a href="sound://' + escapeHTML(file) + '" class="lexibridge-audio">播放发音</a>');
     warnings.add('DSL 资源暂不显示：' + file); return insert('<span>' + escapeHTML(file) + '</span>');
   });
   text = text.replace(/\[ref([^\]]*)\]([\s\S]*?)\[\/ref\]|<<([^<>\n]+)>>/gi, (_, attributes, value, shorthand) => {
@@ -144,7 +145,7 @@ async function* dslLines(source, format, guard, literalFrom) {
   if (line) yield finishLine(byte, 0);
 }
 
-async function indexDSL(source, format, guard, literalFrom = Infinity) {
+async function indexDSL(source, format, guard, tick, literalFrom = Infinity) {
   const dictionary = new DSLDictionary();
   let heads = [], start, sub, textEnd = 0, includes = false, indexError;
   const add = (names, begin, end, base) => {
@@ -170,8 +171,9 @@ async function indexDSL(source, format, guard, literalFrom = Infinity) {
   for await (const row of dslLines(source, format, guard, literalFrom)) {
     if (row.commentAt !== undefined) {
       // The previous parser treated an unclosed opener as literal text.
-      return indexDSL(source, format, guard, row.commentAt);
+      return indexDSL(source, format, guard, tick, row.commentAt);
     }
+    const pause = tick(); if (pause) await pause;
     const { line } = row;
     textEnd = row.nextPosition;
     if (!line.trim()) continue;
@@ -204,12 +206,12 @@ async function indexDSL(source, format, guard, literalFrom = Infinity) {
 }
 
 export class DSLDictionary extends IndexedDictionary {
-  static async open(fs, path, guard = () => {}) {
+  static async open(fs, path, guard = () => {}, options = {}) {
     let source = await fileSource(fs, path, guard);
     if (/\.(?:dz|gz)$/i.test(path)) source = await gzipSource(source);
     const format = dslEncoding(await source.read(0, Math.min(4096, source.size)));
     guard();
-    const dictionary = await indexDSL(source, format, guard);
+    const dictionary = await indexDSL(source, format, guard, cooperativeTicker({ ...options, guard }));
     dictionary._source = source;
     dictionary._decoder = new TextDecoder(format.encoding, { fatal: true, ignoreBOM: true });
     dictionary.stats = { entries: dictionary.count, format: 'DSL', encoding: format.encoding };

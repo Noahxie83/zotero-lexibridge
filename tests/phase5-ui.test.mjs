@@ -304,19 +304,19 @@ test('Task 5.4B: mountEnhancements exposes noteMergeMode and annotationIncludeCo
   const noteMergeMode = host.querySelector('[data-setting="noteMergeMode"]');
   const includeComment = host.querySelector('[data-setting="annotationIncludeComment"]');
   assert.ok(noteMergeMode, 'noteMergeMode select must exist');
-  assert.ok(includeComment, 'annotationIncludeComment select must exist');
+  assert.ok(includeComment, 'annotationIncludeComment checkbox must exist');
 
   assert.match(noteMergeMode.closest('label').textContent, /写入文献笔记方式/);
   assert.deepEqual(noteMergeMode.querySelectorAll('option').map(o => o.value), ['merge', 'separate']);
   assert.equal(noteMergeMode.value, 'merge');
 
   assert.match(includeComment.closest('label').textContent, /高亮\/下划线默认附带释义/);
-  assert.deepEqual(includeComment.querySelectorAll('option').map(o => o.value), ['false', 'true']);
-  assert.equal(includeComment.value, 'false');
+  assert.equal(includeComment.type, 'checkbox');
+  assert.equal(includeComment.checked, false);
 
   noteMergeMode.value = 'separate';
   noteMergeMode.dispatchEvent(new Event('change'));
-  includeComment.value = 'true';
+  includeComment.checked = true;
   includeComment.dispatchEvent(new Event('change'));
   assert.deepEqual(writes, [['noteMergeMode', 'separate'], ['annotationIncludeComment', true]]);
 
@@ -324,7 +324,7 @@ test('Task 5.4B: mountEnhancements exposes noteMergeMode and annotationIncludeCo
   store.set('annotationIncludeComment', false);
   refresh();
   assert.equal(noteMergeMode.value, 'merge');
-  assert.equal(includeComment.value, 'false');
+  assert.equal(includeComment.checked, false);
 
   // Respects activeElement guard during refresh
   doc.activeElement = noteMergeMode;
@@ -415,8 +415,7 @@ test('Task 5.4B: vocabulary filters search word/headwords/definition/sentence/ti
   search.dispatchEvent(new Event('input'));
   assert.equal(countText(), '匹配 0 / 共 4 条');
   assert.deepEqual(visibleWords(), []);
-  const emptyPrompt = host.querySelectorAll('.settings-empty').at(-1).textContent;
-  assert.match(emptyPrompt, /没有匹配/);
+  assert.ok(host.querySelectorAll('.settings-empty').some(node => /没有匹配/.test(node.textContent)));
 
   // Clear search restores all rows
   search.value = '';

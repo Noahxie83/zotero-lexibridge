@@ -1,0 +1,34 @@
+name: 功能建议 / Feature request
+description: 建议新功能或改进。Suggest a feature or an improvement.
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: 你想完成什么？ / What are you trying to do?
+      description: 描述阅读或整理生词时遇到的情况。Describe the reading or vocabulary task.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 希望怎样工作？ / How should it work?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: 现在的做法 / What you do today
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关部分 / Area
+      multiple: true
+      options:
+        - 本地词典 / Local dictionaries
+        - 在线翻译与 AI / Translation and AI
+        - 弹窗与外观 / Popup and appearance
+        - 批注、生词与笔记 / Annotations, vocabulary and notes
+        - 设置与语言 / Settings and language
+        - 其他 / Other

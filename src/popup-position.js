@@ -1,17 +1,56 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 // Coordinates belong to the reader iframe's viewport, just like position:fixed.
-export function createPopupPosition({ host, header, win, x, y, state, resizeHandle, resizeTarget, onResizeEnd }) {
+const MARGIN = 8;
+const GAP = 8;
+// Without a word rectangle, keep this far from the clicked point.
+const POINT_X = 60;
+const POINT_Y = 18;
+// Below these sizes a popup shows its toolbars but hardly any definition.
+const COMFORTABLE_HEIGHT = 240;
+const COMFORTABLE_WIDTH = 320;
+const MINIMUM_HEIGHT = 160;
+
+function wordZone(rect) {
+  const values = [rect?.left, rect?.top, rect?.right, rect?.bottom];
+  if (!values.every(Number.isFinite)) return;
+  const [left, top, right, bottom] = values;
+  return { left: Math.min(left, right) - GAP, right: Math.max(left, right) + GAP,
+    top: Math.min(top, bottom) - GAP, bottom: Math.max(top, bottom) + GAP };
+}
+
+// The side depends only on the viewport and the word, never on the size of the
+// popup, so growing content cannot flip the popup or push it over the word.
+export function choosePlacement({ width, height, x, y, rect }) {
+  const point = { left: x - POINT_X, right: x + POINT_X, top: y - POINT_Y, bottom: y + POINT_Y };
+  const vertical = zone => {
+    const above = zone.top - MARGIN, below = height - MARGIN - zone.bottom;
+    return below >= above ? { side: 'below', zone, height: below } : { side: 'above', zone, height: above };
+  };
+  const word = wordZone(rect);
+  // A long selection may leave no room around it. Then avoid only its end.
+  for (const zone of word ? [word, point] : [point]) {
+    const choice = vertical(zone);
+    if (choice.height >= COMFORTABLE_HEIGHT) return choice;
+    const before = zone.left - MARGIN, after = width - MARGIN - zone.right;
+    if (Math.max(before, after) >= COMFORTABLE_WIDTH) {
+      return { side: after >= before ? 'right' : 'left', zone, height: height - 2 * MARGIN, width: Math.max(before, after) };
+    }
+  }
+  const choice = vertical(point);
+  // A tiny viewport cannot show both, so keep the popup usable.
+  return { ...choice, height: Math.max(choice.height, Math.min(MINIMUM_HEIGHT, height - 2 * MARGIN)) };
+}
+
+export function createPopupPosition({ host, header, win, x, y, anchorRect, state, resizeHandle, resizeTarget, onResizeEnd }) {
   const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
   const anchorX = finite(state?.x, finite(x, 0));
   const anchorY = finite(state?.y, finite(y, 0));
-  const restored = (state?.mode === 'manual' || state?.mode === 'auto') &&
-    Number.isFinite(state.left) && Number.isFinite(state.top);
+  const rect = state ? state.rect : anchorRect;
   let mode = state?.mode === 'manual' && Number.isFinite(state.left) && Number.isFinite(state.top)
     ? 'manual' : 'auto';
   let left = finite(state?.left, anchorX + 12);
-  let top = finite(state?.top, anchorY + 18);
-  let positioned = restored;
+  let top = finite(state?.top, anchorY + POINT_Y);
   let disposed = false;
   let drag;
   let resizing;
@@ -28,23 +67,51 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     return false;
   };
 
+  // The card's own CSS combines these limits with the configured size.
+  const limit = (name, value) => {
+    const text = Number.isFinite(value) ? Math.max(0, Math.floor(value)) + 'px' : '';
+    if (host.style.setProperty) host.style.setProperty(name, text);
+    else host.style[name] = text;
+  };
   const clamp = () => {
     const rect = host.getBoundingClientRect();
-    left = Math.max(8, Math.min(left, win.innerWidth - rect.width - 8));
-    top = Math.max(8, Math.min(top, win.innerHeight - rect.height - 8));
+    left = Math.max(MARGIN, Math.min(left, win.innerWidth - rect.width - MARGIN));
+    top = Math.max(MARGIN, Math.min(top, win.innerHeight - rect.height - MARGIN));
     host.style.left = left + 'px';
     host.style.top = top + 'px';
+    host.style.bottom = 'auto';
   };
-  const position = ({ clampOnly = false } = {}) => {
-    if (disposed) return;
-    if (!positioned && mode === 'auto' && !clampOnly) {
-      const rect = host.getBoundingClientRect();
-      left = anchorX + 12;
-      top = anchorY + 18 + rect.height <= win.innerHeight - 8
-        ? anchorY + 18 : anchorY - rect.height - 12;
-    }
+  const place = () => {
+    const choice = choosePlacement({ width: win.innerWidth, height: win.innerHeight, x: anchorX, y: anchorY, rect });
+    const { side, zone } = choice;
+    limit('--popup-space', choice.height);
+    limit('--popup-room', choice.width);
+    const size = host.getBoundingClientRect();
+    left = side === 'right' ? zone.right : side === 'left' ? zone.left - size.width : anchorX + 12;
+    const wanted = side === 'below' ? zone.bottom : side === 'above' ? zone.top - size.height : zone.top;
+    top = wanted;
     clamp();
-    positioned = true;
+    if (side === 'above' && top === wanted) {
+      // Anchor the lower edge so content grows upward without a visible jump.
+      host.style.top = 'auto';
+      host.style.bottom = win.innerHeight - zone.top + 'px';
+    }
+  };
+  const position = () => {
+    if (disposed || drag || resizing) return;
+    if (mode === 'auto') { place(); return; }
+    // Grow downward from the chosen corner instead of moving it.
+    limit('--popup-space', Math.max(COMFORTABLE_HEIGHT, win.innerHeight - top - MARGIN));
+    limit('--popup-room');
+    clamp();
+  };
+  // Pointer gestures work from the upper-left corner at its current size.
+  const holdCorner = () => {
+    const rect = host.getBoundingClientRect();
+    left = rect.left; top = rect.top;
+    limit('--popup-space', rect.height);
+    host.style.top = top + 'px';
+    host.style.bottom = 'auto';
   };
   const suppress = event => {
     event.preventDefault?.();
@@ -85,6 +152,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     // Capture may already have been released by cancellation, DOM removal or
     // window teardown. Selection and listeners must still be restored.
     try { header.releasePointerCapture?.(finished.pointerId); } catch (_) { /* already released */ }
+    position();
     if (event?.type === 'pointerup' || event?.type === 'pointercancel') suppress(event);
   };
   const move = event => {
@@ -99,6 +167,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
   const start = event => {
     if (disposed || drag || resizing || isInteractive(event.target) || event.button !== 0 || event.isPrimary === false ||
         !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+    holdCorner();
     drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left, top, ...lockSelection() };
     if (header.dataset) header.dataset.dragging = 'true';
     win.addEventListener('pointermove', move, true);
@@ -122,6 +191,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     restoreSelection(finished);
     try { resizeHandle?.releasePointerCapture?.(finished.pointerId); } catch (_) { /* already released */ }
     if (event?.type === 'pointerup' || event?.type === 'pointercancel') suppress(event);
+    position();
     if (!disposed && finished.moved && event?.type !== 'pointercancel') {
       onResizeEnd?.(Math.round(finished.currentWidth), Math.round(finished.currentHeight));
     }
@@ -136,6 +206,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     resizing.currentWidth = width;
     resizing.currentHeight = height;
     resizing.moved = true;
+    mode = 'manual';
     const surface = resizing.surface;
     if (surface?.style) {
       surface.style.width = Math.round(width) + 'px';
@@ -147,6 +218,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
   const startResize = event => {
     if (disposed || drag || resizing || event.button !== 0 || event.isPrimary === false ||
         !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+    holdCorner();
     const surface = resizeTarget || host.shadowRoot?.querySelector?.('.card') || host;
     const rect = surface.getBoundingClientRect?.() || host.getBoundingClientRect();
     resizing = {
@@ -164,7 +236,6 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     suppress(event);
   };
 
-  const resize = () => position({ clampOnly: true });
   const cleanup = () => {
     if (disposed) return;
     disposed = true;
@@ -176,7 +247,7 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
       resizeHandle.removeEventListener('pointerdown', startResize);
       resizeHandle.removeEventListener('lostpointercapture', endResize);
     }
-    win.removeEventListener('resize', resize);
+    win.removeEventListener('resize', position);
     win.removeEventListener('unload', cleanup);
   };
   header.addEventListener('pointerdown', start);
@@ -185,8 +256,9 @@ export function createPopupPosition({ host, header, win, x, y, state, resizeHand
     resizeHandle.addEventListener('pointerdown', startResize);
     resizeHandle.addEventListener('lostpointercapture', endResize);
   }
-  win.addEventListener('resize', resize);
+  win.addEventListener('resize', position);
   win.addEventListener('unload', cleanup);
   try { position(); } catch (error) { cleanup(); throw error; }
-  return { position, snapshot: () => ({ mode, left, top, x: anchorX, y: anchorY }), cleanup };
+  const snapshot = () => ({ mode, left, top, x: anchorX, y: anchorY, ...(rect ? { rect } : {}) });
+  return { position, snapshot, cleanup };
 }

@@ -43,13 +43,17 @@ export class FileVocabularyStore extends VocabularyStore {
   get revision() { return this._revision; }
 
   init() {
-    return this._initPromise ??= this._load().catch(error => {
-      this._initError = error;
-      throw error;
-    });
+    // A transient disk error must not disable the vocabulary until a restart.
+    return this._initPromise ??= this._load().then(
+      () => { this._initError = undefined; },
+      error => { this._initError = error; this._initPromise = undefined; throw error; },
+    );
   }
 
   ready() { return this.init(); }
+
+  // The last load failed; ready() tries again.
+  get failed() { return !!this._initError; }
 
   async _load() {
     const rows = await this._readFile();

@@ -20,7 +20,7 @@
 | 布局检查 | 成功来源的来源诊断和全局入口均 `hidden` 且布局高度为 0；失败来源诊断可见。混合查询只显示限流来源 |
 | 构建 | 成功；版本仍为 1.2.2，测试包独立命名 |
 
-日志与结构化证据：[产品测试](verification/query-diagnostics-npm-test.log)、[F1 回归](verification/query-diagnostics-f1-regression.log)、[隔离 Zotero 原始报告](verification/query-diagnostics-zotero-integration.json)。隔离 profile 位置为 `verification-diagnostics-20261015-final-ui`。
+日志与结构化证据：[产品测试](../verification/query-diagnostics-npm-test.log)、[F1 回归](../verification/query-diagnostics-f1-regression.log)、[隔离 Zotero 原始报告](../verification/query-diagnostics-zotero-integration.json)。隔离 profile 位置为 `verification-diagnostics-20261015-final-ui`。
 
 ## 安装包
 

@@ -157,7 +157,7 @@ async function runZoteroVerification(config) {
     const dictionaryPaths = app.getDictionaries().map(dictionary => dictionary.path);
     Zotero.Prefs.set('localMDXClick.resources', JSON.stringify({ [app.getPath()]: { extraArchives: ['test-first.mdd', 'test-second.mdd'] } }));
     app.mountPreferences(preferencesFrame.contentWindow);
-    const changeSetting = (key, value) => { const control = preferencesDoc.querySelector('[data-setting="' + key + '"]'); require(control, 'Missing preference: ' + key); control.value = value; control.dispatchEvent(new preferencesFrame.contentWindow.Event('change', { bubbles: true })); };
+    const changeSetting = (key, value) => { const control = preferencesDoc.querySelector('[data-setting="' + key + '"]'); require(control, 'Missing preference: ' + key); if (control.type === 'checkbox') control.checked = value === 'true'; else control.value = value; control.dispatchEvent(new preferencesFrame.contentWindow.Event('change', { bubbles: true })); };
     changeSetting('recursive', 'true'); require(Zotero.Prefs.get('localMDXClick.recursive') === true, 'Recursive preference must be a boolean'); changeSetting('recursive', 'false');
     changeSetting('fontSize', '18.4'); require(Zotero.Prefs.get('localMDXClick.fontSize') === 18, 'Font size was not rounded');
     const resourceRow = [...preferencesDoc.querySelectorAll('#local-mdx-enhancements p')].find(row => row.textContent.startsWith('test-first.mdd'));

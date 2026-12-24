@@ -57,11 +57,14 @@ export class DictionaryPool {
         }
         this.cache.delete(path); this.cache.set(path, dictionary);
         this.evict();
+        this.onOpened?.(path, dictionary);
       }
       return dictionary;
     })();
     this.pending.set(path, pending);
-    try { return await pending; } finally { if (this.pending.get(path) === pending) this.pending.delete(path); }
+    try { return await pending; }
+    catch (error) { if (this.pending.get(path) === pending && epoch === this.epoch) this.onOpenFailed?.(path, error); throw error; }
+    finally { if (this.pending.get(path) === pending) this.pending.delete(path); }
   }
   clear() { this.epoch++; this.leases.clear(); this.pending.clear(); for (const dictionary of [...this.cache.values(), ...this.retired.values()]) dictionary.clearCache(); this.cache.clear(); this.retired.clear(); }
 }
