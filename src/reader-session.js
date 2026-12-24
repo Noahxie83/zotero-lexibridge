@@ -25,7 +25,7 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     const currentSelectionSignature = () => selectionSignature(win, view, selectionOptions);
     const staticPool = new StaticAssetPool(win);
     let down, request = 0, moved = false, selectionTimer, menu, passthroughSelection = false, stopped = false;
-    const { show, close, currentCard, cancelQuery } = createPopup({ view, win, internal, readerWindow, reader, staticPool,
+    const { show, close, currentCard, cancelQuery, refreshTheme } = createPopup({ view, win, internal, readerWindow, reader, staticPool,
       advanceRequest: () => ++request, getRequest: () => request,
       getSession: () => sessions.get(win), isStopped: () => stopped || isStopped(),
     });
@@ -38,14 +38,24 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       const card = currentCard();
       return card && event.composedPath().includes(card.host);
     };
+    // The popup keeps clear of this rectangle, not only of the pointer.
+    const selectedRect = () => {
+      if (pdf) {
+        const [left, top, right, bottom] = menu?.popup?.rect || [];
+        return { left, top, right, bottom };
+      }
+      const selection = win.getSelection?.();
+      const box = selection?.rangeCount ? selection.getRangeAt?.(0)?.getBoundingClientRect?.() : undefined;
+      return box?.height ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : undefined;
+    };
     const showSelection = (selected, x, y) => {
       if (!integratedMenu() || (pdf && !menu)) return;
       const annotation = menu?.popup?.annotation;
       const query = selectionEnabled() && getSources().some(source => source.enabled) ? selected.query : null;
       if (!query && !annotation) return;
-      const input = query || { text: annotation.text?.slice(0, 80) || '已选文字', candidates: [], source: 'selection' };
+      const input = query || { text: annotation.text?.slice(0, 80) || currentI18n().t('popup-selected-text'), candidates: [], source: 'selection' };
       if (currentCard()?.selectionSignature === currentSelectionSignature()) return;
-      const options = pdf ? undefined : { anchor: { sentence: input.translationText } };
+      const options = { anchorRect: selectedRect(), ...(pdf ? {} : { anchor: { sentence: input.translationText } }) };
       void show(input, x, y, annotation, options).catch(log);
     };
     if (pdf) menu = replaceSelectionMenu(view, {
@@ -94,8 +104,10 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       }
       if (view.action?.type === 'drag' || !clickEnabled() || !getSources().some(source => source.enabled) || wasMoved || Date.now() - origin.time > 650 || (pdf && view._isSelectionCollapsed?.() === false)) return;
       const anchor = {};
-      const word = wordAtPoint(win, event.clientX, event.clientY, view, info => Object.assign(anchor, info), selectionOptions);
-      if (word) void show(word, event.clientX, event.clientY, undefined, { anchor }).catch(log);
+      let anchorRect;
+      const word = wordAtPoint(win, event.clientX, event.clientY, view, info => Object.assign(anchor, info),
+        { ...selectionOptions, onRect: rect => { anchorRect = rect; } });
+      if (word) void show(word, event.clientX, event.clientY, undefined, { anchor, anchorRect }).catch(log);
     }, true);
     on(win, 'pointercancel', () => { down = undefined; win.clearTimeout(selectionTimer); });
     on(win, 'keydown', event => {
@@ -107,7 +119,7 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       }
     }, true);
     on(win, 'scroll', event => { if (!inside(event) && !currentCard()?.pinned) close(); }, true);
-    on(win, 'resize', () => currentCard()?.position({ clampOnly: true }));
+    on(win, 'resize', () => currentCard()?.position());
     const cleanup = () => {
       if (stopped) return;
       stopped = true;
@@ -117,7 +129,7 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
       listeners.forEach(f => { try { f(); } catch {} }); sessions.delete(win);
     };
     on(win, 'unload', cleanup);
-    sessions.set(win, { close, cleanup, show, view, menu, cancelQuery });
+    sessions.set(win, { close, cleanup, show, view, menu, cancelQuery, refreshTheme });
   }
 
   function scanReaders() {
@@ -209,6 +221,10 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     for (const session of sessions.values()) session.cancelQuery();
   }
 
+  function refreshTheme() {
+    for (const session of sessions.values()) session.refreshTheme?.();
+  }
+
   function clear() {
     for (const session of [...sessions.values()]) session.cleanup();
     for (const controls of [toolbarButtons, selectors, extraToolbar]) {
@@ -217,5 +233,5 @@ export function createReaderSessions({ Zotero, Cu, isStopped, enabled, clickEnab
     }
   }
 
-  return { scanReaders, queryReader, toolbar, refreshToolbar, closeOthers, refreshMenus, cancelQueries, clear };
+  return { scanReaders, queryReader, toolbar, refreshToolbar, closeOthers, refreshMenus, cancelQueries, refreshTheme, clear };
 }

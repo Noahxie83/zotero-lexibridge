@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { element } from './render.js';
 import { createI18n } from './i18n.js';
+import { sourceDisplayName, sourcePlainName } from './online-engine-catalog.js';
 
 const defaultI18n = createI18n('zh-CN');
 const STATUS_KEYS = {
@@ -39,17 +40,87 @@ export function querySourceStatus(group, now = Date.now(), i18n = defaultI18n) {
     const seconds = Math.max(0, Math.ceil((group.retryAt - now) / 1000));
     return seconds ? t('source-cooldown-seconds', { seconds }) : t('source-cooldown-ended');
   }
-  const key = STATUS_KEYS[group.status];
-  return key ? t(key) : group.status;
+  return t(STATUS_KEYS[group.status] || STATUS_KEYS.idle);
 }
 
-export function sourceShortName(source) {
-  const raw = String(source?.name || source?.id || '').replace(/（[^）]*实验性[^）]*）/g, '').trim()
-    || String(source?.name || source?.id || '');
-  return raw.length > 16 ? raw.slice(0, 15) + '…' : raw;
+export function sourceShortName(source, i18n = defaultI18n) {
+  const name = sourcePlainName(source, i18n);
+  return name.length > 20 ? name.slice(0, 19) + '…' : name;
 }
 
-export function queryControls(doc, current, { query, history, onQuery, onHistory, onPin, onCollect, onNote, onBrowse, i18n }) {
+// CSS draws a different shape for every status, so colour is never the only
+// difference. The label carries the same meaning for screen readers.
+export function createSourcePill(doc, source, i18n = defaultI18n) {
+  const pill = element(doc, 'button'); pill.type = 'button'; pill.className = 'source-pill';
+  pill.dataset.targetSource = source.id;
+  const mark = element(doc, 'span'); mark.className = 'source-pill-dot'; mark.setAttribute('role', 'img');
+  const label = element(doc, 'span', sourceShortName(source, i18n)); label.className = 'source-pill-name';
+  pill.append(mark, label);
+  return { pill, setStatus(status, text) {
+    pill.dataset.status = status;
+    pill.setAttribute('title', `${sourceDisplayName(source, i18n)} · ${text}`);
+    mark.setAttribute('aria-label', text);
+  } };
+}
+
+export function createSourceSection(doc, source, index, i18n = defaultI18n) {
+  const { t } = i18n;
+  const name = sourceDisplayName(source, i18n);
+  const section = element(doc, 'section'); section.className = 'query-source'; section.dataset.sourceId = source.id;
+  const header = element(doc, 'div'); header.className = 'source-header';
+  const title = element(doc, 'h3');
+  const toggle = element(doc, 'button', name); toggle.type = 'button'; toggle.className = 'source-toggle';
+  const state = element(doc, 'p'); state.className = 'source-status';
+  const retry = element(doc, 'button', t('popup-retry')); retry.className = 'source-retry'; retry.type = 'button'; retry.hidden = true;
+  title.append(toggle); header.append(title, state, retry);
+  const panel = element(doc, 'div'); panel.className = 'source-panel'; panel.id = 'source-panel-' + index;
+  const content = element(doc, 'div'); content.className = 'source-content';
+  const diagnostic = element(doc, 'pre'); diagnostic.className = 'source-diagnostic'; diagnostic.hidden = true;
+  const footer = element(doc, 'div'); footer.className = 'source-footer';
+  panel.append(content, diagnostic, footer);
+  section.append(header, panel);
+  toggle.setAttribute('aria-controls', panel.id);
+  const setExpanded = expanded => {
+    panel.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('title', t(expanded ? 'popup-source-collapse' : 'popup-source-expand', { name }));
+  };
+  setExpanded(true);
+  const setStatus = (status, text) => { section.dataset.status = status; state.dataset.status = status; state.textContent = text; };
+  return { section, toggle, state, retry, content, diagnostic, footer, setExpanded, setStatus, expanded: () => !panel.hidden };
+}
+
+// A list of words with one tab stop. Arrow keys move inside the list and are
+// kept away from the reader, which would turn or scroll the page.
+export function createWordList(doc, words, { className, itemClass, label, onPick, onLeave }) {
+  const list = element(doc, 'div'); list.className = className;
+  list.setAttribute('role', 'group'); list.setAttribute('aria-label', label);
+  const items = words.map((word, index) => {
+    const item = element(doc, 'button', word); item.type = 'button'; item.className = 'load-more ' + itemClass;
+    item.setAttribute('tabindex', index ? '-1' : '0');
+    item.addEventListener('click', () => onPick(word));
+    return item;
+  });
+  const focus = index => {
+    const target = items[index];
+    if (!target) return;
+    for (const item of items) item.setAttribute('tabindex', item === target ? '0' : '-1');
+    target.focus();
+  };
+  list.addEventListener('keydown', event => {
+    const at = items.indexOf(event.target);
+    if (at < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
+    const next = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault(); event.stopPropagation();
+    if (next < 0 && event.key === 'ArrowUp') onLeave?.();
+    else focus(Math.max(0, Math.min(items.length - 1, next)));
+  });
+  list.append(...items);
+  return { list, focusFirst: () => focus(0) };
+}
+
+export function queryControls(doc, current, { query, history, onQuery, onHistory, onPin, onCollect, onNote, onBrowse, onTheme, i18n }) {
   const { t } = i18n || defaultI18n;
   const root = current.host.shadowRoot, card = root.querySelector('.card');
   const header = current.header || card.children?.find?.(node => node.tagName?.toLowerCase() === 'header') || root.querySelector('header');
@@ -61,6 +132,11 @@ export function queryControls(doc, current, { query, history, onQuery, onHistory
   input.spellcheck = false;
   const submit = element(doc, 'button', t('popup-query')); submit.type = 'submit'; submit.className = 'query-submit';
   form.append(input, submit);
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' || event.isComposing || !current.wordList) return;
+    event.preventDefault(); event.stopPropagation();
+    current.wordList.focusFirst();
+  });
   form.addEventListener('submit', event => { event.preventDefault(); if (input.value.trim()) onQuery(input.value); });
   const tools = element(doc, 'div'); tools.className = 'query-actions';
   const saved = element(doc, 'div'); saved.className = 'action-group';
@@ -79,6 +155,14 @@ export function queryControls(doc, current, { query, history, onQuery, onHistory
   };
   headerButton('←', t('popup-back'), () => onHistory(-1), !history.canBack);
   headerButton('→', t('popup-forward'), () => onHistory(1), !history.canForward);
+  if (onTheme) {
+    const theme = headerButton('◐', t('popup-theme-toggle'), onTheme);
+    theme.setAttribute('data-theme-toggle', '');
+    current.syncTheme = dark => {
+      theme.setAttribute('title', t(dark ? 'popup-theme-original' : 'popup-theme-dark'));
+      theme.setAttribute('aria-pressed', String(dark));
+    };
+  }
   const pin = headerButton(current.pinned ? t('popup-unpin') : t('popup-pin'), '', () => {
     current.pinned = !current.pinned;
     pin.textContent = current.pinned ? t('popup-unpin') : t('popup-pin');
@@ -104,7 +188,7 @@ export function queryControls(doc, current, { query, history, onQuery, onHistory
     const entries = (failures || []).filter(item => shouldShowQueryDiagnostics(item.group));
     details.hidden = entries.length === 0;
     summary.textContent = t('popup-diagnostics-summary', { count: entries.length });
-    diagnosticText.textContent = entries.map(({ name, group, text }) => `${name} · ${group.status}\n${text || (group.status === 'empty' ? t('popup-diagnostics-empty') : t('popup-diagnostics-error'))}`).join('\n\n');
+    diagnosticText.textContent = entries.map(({ name, group, text }) => `${name} · ${querySourceStatus(group, Date.now(), i18n || defaultI18n)}\n${text || (group.status === 'empty' ? t('popup-diagnostics-empty') : t('popup-diagnostics-error'))}`).join('\n\n');
   };
   card.insertBefore(form, current.selectionTools);
   card.insertBefore(tools, current.footer); card.insertBefore(details, current.footer);

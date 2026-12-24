@@ -423,7 +423,7 @@ test('Task 4.4: nativeAppearanceCSS uses color-preserving dark invert filter wit
   const dark = nativeAppearanceCSS({ theme: 'dark', fontSize: 18 });
   assert.ok(dark.includes('color-scheme:dark'), 'must preserve color-scheme:dark');
   assert.ok(dark.includes('font-size:18px!important'), 'preserves fontSize');
-  assert.match(dark, /html\{[^}]*min-height:100%;background:#eef1f5!important;filter:invert/);
+  assert.match(dark, /html\{[^}]*min-height:100%;background:#d9e6f0!important;filter:invert/);
   assert.doesNotMatch(dark, /html\{[^}]*background:#1c2128/);
   assert.match(dark, /invert\(\.?92\)/);
   assert.match(dark, /hue-rotate\(180deg\)/);
@@ -440,7 +440,7 @@ test('Native iframe starts with the correct background before the definition loa
   });
   t.after(() => app.stop());
   await app.scanFolder('/dict');
-  for (const [theme, background] of [['dark', '#1c2128'], ['original', 'white'], ['light', 'white']]) {
+  for (const [theme, background] of [['dark', '#222d36'], ['original', 'white'], ['light', 'white']]) {
     prefs.set('localMDXClick.theme', theme);
     await app.queryReader(reader, 'research');
     const frame = doc.body.children.at(-1).shadowRoot.querySelector('iframe');
@@ -500,15 +500,15 @@ test('Task 4.5: preferences panel exposes targetLanguage, autoPronounce and smar
 
   assert.deepEqual(targetLang.querySelectorAll('option').map(o => o.value), [...TARGET_LANGUAGES]);
   assert.equal(targetLang.value, 'zh-CN');
-  assert.equal(autoPronounce.value, 'false');
-  assert.equal(smartRouting.value, 'true');
+  assert.equal(autoPronounce.checked, false);
+  assert.equal(smartRouting.checked, true);
   assert.match(smartRouting.closest('label').textContent, /仅使用已启用的在线来源/);
 
   targetLang.value = 'ja';
   targetLang.dispatchEvent(new Event('change'));
-  autoPronounce.value = 'true';
+  autoPronounce.checked = true;
   autoPronounce.dispatchEvent(new Event('change'));
-  smartRouting.value = 'false';
+  smartRouting.checked = false;
   smartRouting.dispatchEvent(new Event('change'));
   assert.deepEqual(writes, [['targetLanguage', 'ja'], ['autoPronounce', true], ['smartRouting', false]]);
 
@@ -517,8 +517,8 @@ test('Task 4.5: preferences panel exposes targetLanguage, autoPronounce and smar
   store.set('smartRouting', true);
   refresh();
   assert.equal(targetLang.value, 'de');
-  assert.equal(autoPronounce.value, 'false');
-  assert.equal(smartRouting.value, 'true');
+  assert.equal(autoPronounce.checked, false);
+  assert.equal(smartRouting.checked, true);
 });
 
 test('Task 4.5: preferences.xhtml documents 256/16 local limit and 1200-char online limit; interface-preview avoids speex.js', async () => {

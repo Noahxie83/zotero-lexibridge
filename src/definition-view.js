@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { element, parseDefinitionFragment, renderDefinition } from './render.js';
 import { ResourceScope, prepareNativeDefinition, mountNativeDefinition } from './native-render.js';
-import { createI18n } from './i18n.js';
+import { createI18n, localizedMessage } from './i18n.js';
 
 const FRAME_BATCH_SIZE = 3;
 const defaultI18n = createI18n('zh-CN');
@@ -13,12 +13,12 @@ export function displayResults({
   appearance = {}, onAudio, staticPool, budget = { bytes: 0, count: 0 }, i18n = defaultI18n,
 }) {
   const { t } = i18n;
-  const scopes = new Map(), jobs = new Map(), disposers = [], leases = [];
+  const scopes = new Map(), jobs = new Map(), frames = [], leases = [];
   const pendingFrames = new Map();
   let closed = false, shown = 0;
   const active = () => !closed && isCurrent();
-  const renderErrorText = error => i18n.locale === 'en-US' && /\p{Script=Han}/u.test(error.message)
-    ? t('definition-entry-unrenderable') : error.message;
+  const renderErrorText = error => localizedMessage(error, i18n, 'definition-entry-unrenderable');
+  const resourceErrorText = error => localizedMessage(error, i18n, 'definition-resource-unreadable');
   const cancelPendingFrames = () => {
     if (!pendingFrames.size) return;
     const entries = [...pendingFrames.entries()];
@@ -41,7 +41,7 @@ export function displayResults({
   const close = () => {
     if (closed) return; closed = true;
     cancelPendingFrames();
-    for (const cleanup of [...disposers, ...[...scopes.values()].map(scope => () => scope.close()), ...leases.map(lease => () => lease.release())]) {
+    for (const cleanup of [...frames, ...[...scopes.values()].map(scope => () => scope.close()), ...leases.map(lease => () => lease.release())]) {
       try { cleanup(); } catch (_) { /* All scopes and leases still need closing. */ }
     }
   };
@@ -58,7 +58,7 @@ export function displayResults({
     const details = [], sources = [];
     for (const [path, scope] of scopes) {
       const name = path.split(/[\\/]/).pop();
-      details.push(...[...scope.missing, ...scope.resources.errors].map(error => t('definition-diagnostic', { name, error })));
+      details.push(...[...scope.missing, ...scope.resources.errors].map(error => t('definition-diagnostic', { name, error: resourceErrorText(error) })));
       const folders = t('definition-resource-folders', { folders: scope.resources.folders.join(' → ') });
       const archives = t('definition-resource-archives', { archives: scope.resources.archives.join(' → ') || t('definition-resource-none') });
       sources.push([path, folders, archives].join('\n'));
@@ -71,15 +71,16 @@ export function displayResults({
     const label = element(doc, 'div', result.kind === 'form' ? t('definition-word-form', { match }) : match);
     label.className = 'query-match'; section.append(label);
     const content = element(doc, 'div'); content.className = 'result-content';
+    const text = element(doc, 'div'); text.className = 'result-text';
     let parsed;
     try {
       parsed = parseDefinitionFragment(result.html);
-      content.append(renderDefinition(doc, result.html, { parsed }));
+      text.append(renderDefinition(doc, result.html, { parsed, i18n }));
     } catch (error) {
-      content.textContent = renderErrorText(error);
+      text.textContent = renderErrorText(error);
     }
-    section.append(content); current.body.append(section);
-    return { result, content, parsed };
+    content.append(text); section.append(content); current.body.append(section);
+    return { result, content, text, parsed };
   };
   const more = element(doc, 'button', t('definition-more')); more.type = 'button'; more.className = 'load-more';
   const batch = async () => {
@@ -163,27 +164,23 @@ export function displayResults({
             await waitForSection();
             continue;
           }
-          const { result, content, parsed } = sections[cursor++];
+          const { result, content, text, parsed } = sections[cursor++];
           try {
             const scope = await scopeFor(result.dictionaryPath);
             if (!active()) { cancelPendingFrames(); return; }
             const plan = await prepareNativeDefinition(result.html, scope, { parsed, i18n });
             if (!active()) { cancelPendingFrames(); return; }
-            content.replaceChildren(); content.style.padding = '0';
-            disposers.push(mountNativeDefinition(doc, content, plan, scope, {
+            // The text stays readable until the original layout can replace
+            // it at its final height, and remains if that layout fails.
+            frames.push(mountNativeDefinition(doc, content, plan, scope, {
               onEntry: entry => onEntry(entry, result.dictionaryPath), onStatus, onResize: () => { if (active()) current.position(); }, onClose: current.close,
               appearance, onAudio, onResourceStatus: diagnostics, onShortcut: () => current.queryInput?.focus(), i18n,
-              onError: error => {
-                if (active()) {
-                  try { content.replaceChildren(renderDefinition(doc, result.html, { parsed })); }
-                  catch (renderError) { content.textContent = renderErrorText(renderError); }
-                  onStatus?.(t('definition-native-text-fallback', { error: error.message }));
-                }
-              },
+              onReady: () => text.remove(),
+              onError: error => { if (active()) onStatus?.(t('definition-native-text-fallback', { error: renderErrorText(error) })); },
             }));
           } catch (error) {
             if (!active()) { cancelPendingFrames(); return; }
-            onDiagnostics?.([t('definition-diagnostic', { name: result.dictionaryName, error: error.message })]);
+            onDiagnostics?.([t('definition-diagnostic', { name: result.dictionaryName, error: renderErrorText(error) })]);
           }
         }
         cancelPendingFrames();
@@ -196,5 +193,9 @@ export function displayResults({
     if (active()) { more.disabled = false; diagnostics(); current.position(); }
   };
   more.addEventListener('click', () => { void batch().catch(error => onStatus?.(error.message)); });
-  return { close, ready: batch(), diagnostics, scopes };
+  const setAppearance = next => {
+    appearance = next;
+    for (const frame of frames) frame.setAppearance(next);
+  };
+  return { close, ready: batch(), diagnostics, scopes, setAppearance };
 }

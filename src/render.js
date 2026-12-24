@@ -61,6 +61,7 @@ export function parseDefinitionFragment(html, { parsed } = {}) {
 // parse5 has no DOM or network access. Only freshly created neutral HTML nodes
 // reach Zotero's privileged document; no dictionary attributes or scripts do.
 export function renderDefinition(doc, html, options = {}) {
+  const { t } = options.i18n || defaultI18n;
   const parsed = parseDefinitionFragment(html, options);
   const fragment = doc.createDocumentFragment();
   const stack = [{ source: parsed, target: fragment, depth: 0 }];
@@ -81,17 +82,19 @@ export function renderDefinition(doc, html, options = {}) {
       // This script-dependent navigation repeats the real NOUN/VERB headings.
       if (classes.includes('cixing_tiaozhuan')) continue;
       const node = element(doc, safe.has(tag) ? tag : blocks.has(tag) ? 'div' : 'span');
+      if (classes.includes('lexibridge-audio')) { node.textContent = t('audio-play'); target.appendChild(node); continue; }
       const tokens = [tag, ...classes];
       for (const token of tokens) {
         if (classTokens.has(token)) node.classList.add('dict-' + token);
       }
       if (blocks.has(tag)) node.classList.add('dict-block');
       // Keep real sense numbering without copying arbitrary HTML attributes.
+      if (tag === 'vp-gs') node.setAttribute('data-label', t('definition-forms'));
       if (tag === 'ol') retainListNumber(child, node, 'start');
       if (tag === 'li') retainListNumber(child, node, 'value');
       if (tag === 'pron-g-blk') {
-        const region = child.childNodes?.some(part => part.tagName === 'namelabel') ? '美式音标' :
-          child.childNodes?.some(part => part.tagName === 'brelabel') ? '英式音标' : undefined;
+        const region = child.childNodes?.some(part => part.tagName === 'namelabel') ? t('definition-phonetic-us') :
+          child.childNodes?.some(part => part.tagName === 'brelabel') ? t('definition-phonetic-uk') : undefined;
         if (region) node.setAttribute('title', region);
       }
       target.appendChild(node);
@@ -102,7 +105,7 @@ export function renderDefinition(doc, html, options = {}) {
   return fragment;
 }
 
-export function createCard(doc, x, y, word, close, { positionState, onResizeEnd, i18n } = {}) {
+export function createCard(doc, x, y, word, close, { positionState, anchorRect, onResizeEnd, i18n } = {}) {
   const { t } = i18n || defaultI18n;
   const win = doc.defaultView;
   const host = element(doc, 'div');
@@ -112,6 +115,8 @@ export function createCard(doc, x, y, word, close, { positionState, onResizeEnd,
   const style = element(doc, 'style');
   style.textContent = popupCSS;
   const card = element(doc, 'div'); card.className = 'card';
+  // Follow-up lookups replace the card in place and should not fade in again.
+  if (!positionState) card.dataset.entering = 'true';
   card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', t('popup-dialog-label', { word }));
   const header = element(doc, 'header');
   header.append(element(doc, 'h2', t('popup-title')));
@@ -119,11 +124,14 @@ export function createCard(doc, x, y, word, close, { positionState, onResizeEnd,
   button.setAttribute('aria-label', t('popup-close-definition')); button.setAttribute('title', t('popup-close')); button.addEventListener('click', close);
   header.append(button);
   const body = element(doc, 'div', t('popup-searching')); body.className = 'body';
-  body.setAttribute('aria-live', 'polite');
   const setState = state => { body.dataset.state = state; body.setAttribute('aria-busy', String(state === 'loading')); };
   setState('loading');
   const footer = element(doc, 'div', 'LexiBridge'); footer.className = 'source';
-  footer.setAttribute('role', 'status');
+  // Definitions are long, so only these short messages are announced.
+  const announcer = element(doc, 'div'); announcer.className = 'announcer';
+  announcer.setAttribute('role', 'status'); announcer.setAttribute('aria-live', 'polite'); announcer.setAttribute('aria-atomic', 'true');
+  const announce = text => { if (announcer.textContent !== text) announcer.textContent = text; };
+  const report = text => { footer.textContent = text; announce(text); };
   const choice = element(doc, 'div'); choice.className = 'dictionary-choice';
   const selector = element(doc, 'select'); selector.setAttribute('aria-label', t('toolbar-source'));
   const choiceLabel = element(doc, 'span', t('popup-sources')); choiceLabel.className = 'dictionary-label';
@@ -134,8 +142,8 @@ export function createCard(doc, x, y, word, close, { positionState, onResizeEnd,
   sourcePills.setAttribute('role', 'navigation'); sourcePills.setAttribute('aria-label', t('popup-source-navigation')); sourcePills.hidden = true;
   const resizeHandle = element(doc, 'div'); resizeHandle.className = 'resize-handle';
   resizeHandle.setAttribute('data-mdx-resize', 'true'); resizeHandle.setAttribute('aria-hidden', 'true');
-  card.append(header, selectionTools, choice, queries, sourcePills, body, footer, resizeHandle); root.append(style, card); doc.body.append(host);
-  const placement = createPopupPosition({ host, header, win, x, y, state: positionState, resizeHandle, resizeTarget: card, onResizeEnd });
+  card.append(header, selectionTools, choice, queries, sourcePills, body, footer, announcer, resizeHandle); root.append(style, card); doc.body.append(host);
+  const placement = createPopupPosition({ host, header, win, x, y, anchorRect, state: positionState, resizeHandle, resizeTarget: card, onResizeEnd });
   let cleaned = false;
   const cleanups = new Set();
   const runCleanup = fn => { try { fn(); } catch (_) { /* keep cleaning other owners */ } };
@@ -154,6 +162,6 @@ export function createCard(doc, x, y, word, close, { positionState, onResizeEnd,
   addCleanup(() => button.removeEventListener('click', close));
   win.addEventListener('unload', cleanup);
   addCleanup(() => win.removeEventListener('unload', cleanup));
-  return { host, header, closeButton: button, sourcePills, resizeHandle, body, footer, selector, choice, queries, selectionTools,
+  return { host, header, closeButton: button, sourcePills, resizeHandle, body, footer, selector, choice, queries, selectionTools, announcer, announce, report,
     position: placement.position, positionState: placement.snapshot, close, setState, addCleanup, cleanup };
 }

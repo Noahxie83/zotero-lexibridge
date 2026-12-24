@@ -34,7 +34,7 @@ export function starDictMeaning(bytes, sequence, warnings = new Set()) {
     else if (type === 'x') html.push(xmlMeaning(text));
     else if (type === 'r') for (const line of text.split('\n')) {
       const match = line.match(/^(img|snd):(.*)$/); if (!match) continue;
-      html.push(match[1] === 'img' ? '<img src="' + escapeHTML(match[2]) + '">' : '<a href="sound://' + escapeHTML(match[2]) + '">播放发音</a>');
+      html.push(match[1] === 'img' ? '<img src="' + escapeHTML(match[2]) + '">' : '<a href="sound://' + escapeHTML(match[2]) + '" class="lexibridge-audio">播放发音</a>');
     }
     else if (['t', 'y'].includes(type)) html.push('<p class="phon">' + escapeHTML(text) + '</p>');
     else if (type === 'g') html.push(xmlMeaning(text));

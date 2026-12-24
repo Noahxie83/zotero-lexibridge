@@ -6,7 +6,8 @@ import { localReference, decodeStyle, mimeType } from './resources.js';
 import { resourceKey } from './mdx.js';
 import { element, parseDefinitionFragment } from './render.js';
 import { decodeSpeex, isOggSpeex } from './speex.js';
-import { nativeAppearanceCSS } from './appearance-settings.js';
+import { nativeAppearanceCSS, nativeBackground } from './appearance-settings.js';
+import { FONT_UI } from './ui-theme.js';
 import { createI18n } from './i18n.js';
 
 const defaultI18n = createI18n('zh-CN');
@@ -14,7 +15,7 @@ const BLOCKED = new Set('script meta base iframe frame frameset object embed app
 const VOID = new Set('area br col hr img source track wbr'.split(' '));
 const BASE_STYLE = `
   html { color-scheme: light; background: white; color: #222; }
-  body { margin: 0; padding: 12px 14px; font: 16px/1.5 'Segoe UI','Microsoft YaHei',sans-serif; overflow-wrap: break-word; }
+  body { margin: 0; padding: 12px 14px; font: 16px/1.5 ${FONT_UI}; overflow-wrap: break-word; }
   img { max-width: 100%; } a { color: inherit; text-decoration: none; }
   [data-mdx-audio],a[data-mdx-entry] { cursor: pointer; }
   [data-mdx-audio]:focus-visible,[data-mdx-entry]:focus-visible { outline: 2px solid #0088d6; }
@@ -670,7 +671,9 @@ export async function prepareNativeDefinition(html, scope, options = {}) {
           else if (attributes.href.startsWith('#')) attrs['data-mdx-anchor'] = attributes.href.slice(1);
         }
       }
-      const nested = VOID.has(tag) ? [] : await children(node, depth + 1);
+      // The StarDict and DSL readers label their own sound links.
+      const generated = attrs['data-mdx-audio'] && attributes.class === 'lexibridge-audio';
+      const nested = VOID.has(tag) ? [] : generated ? [{ text: audioLabel }] : await children(node, depth + 1);
       result.push({ tag, attrs, children: nested });
     }
     return result;
@@ -690,17 +693,54 @@ export function appendNativeNodes(doc, target, plans) {
   }
 }
 
+// Images and fonts change the height after the first layout. Wait for them
+// briefly, so a slow resource cannot keep the original layout hidden.
+const SETTLE_TIMEOUT = 300;
+const LIGHT_PAGE = 'data-mdx-light-page';
+
+function whenSettled(frameDoc, win, run) {
+  const images = [...frameDoc.querySelectorAll('img')].filter(image => image.complete === false);
+  const waiting = images.map(image => new Promise(resolve => {
+    image.addEventListener('load', resolve, { once: true });
+    image.addEventListener('error', resolve, { once: true });
+  }));
+  if (frameDoc.fonts?.status === 'loading') waiting.push(frameDoc.fonts.ready);
+  if (!waiting.length || typeof win?.setTimeout !== 'function') { run(); return; }
+  const timer = win.setTimeout(run, SETTLE_TIMEOUT);
+  void Promise.all(waiting).then(() => { win.clearTimeout?.(timer); run(); });
+}
+
+function markLightPage(frameDoc) {
+  const colour = frameDoc.defaultView?.getComputedStyle?.(frameDoc.body)?.backgroundColor || '';
+  const [red, green, blue, alpha = 1] = (colour.match(/[\d.]+/g) || []).map(Number);
+  if (alpha > 0 && red * .299 + green * .587 + blue * .114 > 128) frameDoc.documentElement?.setAttribute(LIGHT_PAGE, '');
+}
+
+// The frame lays out invisibly over the text definition in the container.
+// onReady runs once, when its height is known and it can replace that text.
 export function mountNativeDefinition(doc, container, plan, scope, {
-  onEntry, onStatus, onResize, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus, i18n = defaultI18n,
+  onEntry, onStatus, onResize, onReady, onClose, onError, appearance, onAudio, onShortcut, onResourceStatus, i18n = defaultI18n,
 } = {}) {
   const { t } = i18n;
   const iframe = element(doc, 'iframe');
   iframe.setAttribute('title', t('definition-native-title'));
   iframe.setAttribute('sandbox', 'allow-same-origin');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
-  const background = appearance?.theme === 'dark' ? '#1c2128' : 'white';
-  iframe.style.cssText = 'display:block;width:100%;height:420px;border:0;background:' + background + ';';
-  let disposed = false, observer, audio, audioRequest = 0;
+  iframe.style.cssText = 'display:block;position:absolute;top:0;left:0;visibility:hidden;width:100%;height:420px;border:0;background:'
+    + nativeBackground(appearance) + ';';
+  // Clip the hidden frame, or it would add scroll space below the text.
+  const clip = { position: container.style.position, overflow: container.style.overflow };
+  container.style.position = 'relative'; container.style.overflow = 'hidden';
+  const unclip = () => Object.assign(container.style, clip);
+  let disposed = false, revealed = false, observer, audio, audioRequest = 0, themeStyle;
+  const reveal = () => {
+    if (disposed || revealed) return;
+    revealed = true;
+    onReady?.();
+    iframe.style.position = ''; iframe.style.visibility = '';
+    unclip();
+    onResize?.();
+  };
   const stopAudio = () => {
     const media = audio;
     audio = undefined;
@@ -711,6 +751,7 @@ export function mountNativeDefinition(doc, container, plan, scope, {
     stopAudio();
     try { for (const media of iframe.contentDocument?.querySelectorAll('audio,video') || []) { media.pause(); media.removeAttribute('src'); } } catch {}
     iframe.remove();
+    if (!revealed) unclip();
   };
   iframe.addEventListener('load', () => {
     if (disposed || scope.closed) return;
@@ -718,15 +759,21 @@ export function mountNativeDefinition(doc, container, plan, scope, {
       const frameDoc = iframe.contentDocument;
       if (!frameDoc?.body) throw new Error(t('definition-native-frame-missing'));
       const style = element(frameDoc, 'style');
-      style.textContent = BASE_STYLE + '\n' + plan.css.join('\n') + '\n' + CONTROLS_STYLE + '\n' + nativeAppearanceCSS(appearance); frameDoc.head.append(style);
+      style.textContent = BASE_STYLE + '\n' + plan.css.join('\n') + '\n' + CONTROLS_STYLE;
+      // Separate, so changing the theme leaves dictionary styles loaded.
+      themeStyle = element(frameDoc, 'style');
+      themeStyle.textContent = nativeAppearanceCSS(appearance);
+      frameDoc.head.append(style);
       appendNativeNodes(frameDoc, frameDoc.body, plan.nodes);
+      markLightPage(frameDoc);
+      frameDoc.head.append(themeStyle);
       normalizeListNumbers(frameDoc);
       const resize = () => {
         if (disposed) return;
         // The outer popup supplies scrolling; do not clamp content height.
         const height = Math.max(70, Math.ceil(frameDoc.body.scrollHeight), Math.ceil(frameDoc.body.getBoundingClientRect().height));
         const next = Math.min(height, 100000) + 'px';
-        if (iframe.style.height !== next) { iframe.style.height = next; onResize?.(); }
+        if (iframe.style.height !== next) { iframe.style.height = next; if (revealed) onResize?.(); }
       };
       const win = frameDoc.defaultView;
       observer = new win.ResizeObserver(resize); observer.observe(frameDoc.body);
@@ -817,6 +864,7 @@ export function mountNativeDefinition(doc, container, plan, scope, {
         else if (event.key === 'Enter' || event.key === ' ') activate(event);
       });
       resize();
+      whenSettled(frameDoc, doc.defaultView, () => { resize(); reveal(); });
     } catch (error) {
       dispose();
       onStatus?.(t('definition-native-failed', { error: error.message }));
@@ -827,5 +875,11 @@ export function mountNativeDefinition(doc, container, plan, scope, {
   // filtered nodes after the sandbox and strict CSP are already active.
   iframe.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + NATIVE_CSP + '"></head><body></body></html>';
   container.append(iframe);
+  dispose.setAppearance = next => {
+    if (disposed) return;
+    appearance = next;
+    iframe.style.background = nativeBackground(next);
+    if (themeStyle) themeStyle.textContent = nativeAppearanceCSS(next);
+  };
   return dispose;
 }

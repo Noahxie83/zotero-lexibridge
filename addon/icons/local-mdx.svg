@@ -1,8 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="title">
   <title id="title">LexiBridge</title>
-  <g fill="none" stroke="#087bd0" stroke-width="3">
-    <path d="M5 9v26l12-5 12 5V9l-12 5zM17 14v16"/>
-    <circle cx="29" cy="28" r="8" fill="#fcfcf9"/>
+  <mask id="lens" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+    <path fill="#fff" d="M0 0h48v48H0z"/>
+    <circle cx="29" cy="28" r="8"/>
+  </mask>
+  <g fill="none" stroke="#246a96" stroke-width="3">
+    <!-- The mask keeps the book out of the lens without painting it. -->
+    <path d="M5 9v26l12-5 12 5V9l-12 5zM17 14v16" mask="url(#lens)"/>
+    <circle cx="29" cy="28" r="8"/>
     <path d="m35 34 7 7"/>
   </g>
 </svg>

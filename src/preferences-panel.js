@@ -2,7 +2,8 @@
 import { element } from './render.js';
 import { preferencesCSS } from './preferences-appearance.js';
 import { validateSources } from './source-settings.js';
-import { onlineEngineName, onlineEngineDisclosure } from './online-engine-catalog.js';
+import { onlineEngineDisclosure, sourceDisplayName } from './online-engine-catalog.js';
+import { appearanceSettings, effectiveTheme, watchSystemTheme } from './appearance-settings.js';
 import { validateAiEndpoint, validateAiModel } from './ai-translate.js';
 import { createI18n, resolveUiLocale } from './i18n.js';
 
@@ -10,6 +11,10 @@ const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1/chat/completions';
 const CONTROL_CHARS = /\p{Cc}/u;
 const VOCABULARY_PAGE_SIZE = 20;
 const VOCABULARY_SEARCH_DELAY = 140;
+
+const SETTING_GROUPS = ['lookup', 'sources', 'appearance', 'vocabulary', 'advanced'];
+// The page supplies three sections and the resource details, in this order.
+const STATIC_GROUPS = ['lookup', 'sources', 'lookup'];
 
 const safeBasename = value => String(value || '').split(/[\\/]/).filter(Boolean).pop() || '';
 const tagNameOf = node => String(node?.localName || node?.tagName || '').replace(/^html:/i, '').toLowerCase();
@@ -190,6 +195,14 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     const style = element(doc, 'style'); style.id = 'local-dictionary-preferences-style';
     style.textContent = preferencesCSS; container.prepend(style);
   }
+  const hasClass = (node, name) => String(node?.className || '').split(/\s+/).includes(name);
+  // A second mount finds the page's own sections inside the previous groups.
+  for (const node of [...findDescendantsByTag(host, 'section'), ...findDescendantsByTag(host, 'details')]) {
+    if (node.dataset?.settingsStatic) container.insertBefore(node, host);
+  }
+  const staticNodes = container === host ? [] : [...container.children].filter(node => hasClass(node, 'settings-section'));
+  const staticSections = staticNodes.filter(node => tagNameOf(node) === 'section');
+  const staticDetails = staticNodes.find(node => tagNameOf(node) === 'details');
   host.replaceChildren();
   const resolveI18n = () => {
     if (typeof i18n === 'function') return i18n();
@@ -235,11 +248,62 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     });
     parent.append(node); return node;
   };
-  const section = (label, collapsed = false) => {
+  const toolbar = element(doc, 'div'); toolbar.className = 'settings-toolbar';
+  const nav = element(doc, 'nav'); nav.className = 'settings-nav';
+  registerLocalizer(current => { nav.setAttribute('aria-label', current.t('settings-nav')); });
+  // Results of an action stay in view beside the navigation.
+  toolbar.append(nav, status); host.append(toolbar);
+  const groups = new Map(), links = new Map();
+  let chosenGroup;
+  const markActive = name => {
+    for (const [key, link] of links) {
+      if (key === name) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute?.('aria-current');
+    }
+  };
+  for (const name of SETTING_GROUPS) {
+    const label = current => current.t('settings-group-' + name);
+    const group = element(doc, 'div'); group.className = 'settings-group'; group.id = 'local-mdx-group-' + name;
+    const title = element(doc, 'h2'); title.className = 'settings-group-title'; group.append(title);
+    const link = element(doc, 'button'); link.type = 'button'; link.setAttribute('data-settings-nav', name);
+    registerLocalizer(current => { title.textContent = label(current); link.textContent = label(current); });
+    link.addEventListener('click', () => {
+      chosenGroup = name; markActive(name);
+      const reduced = !!win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      group.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    });
+    nav.append(link); host.append(group);
+    groups.set(name, group); links.set(name, link);
+  }
+  markActive(SETTING_GROUPS[0]);
+  const releaseChoice = () => { chosenGroup = undefined; };
+  const trackScroll = event => {
+    if (!toolbar.isConnected) {
+      doc.removeEventListener?.('scroll', trackScroll, true);
+      for (const type of ['scrollend', 'wheel']) doc.removeEventListener?.(type, releaseChoice, true);
+      return;
+    }
+    // The last groups may be too short to reach the top, so keep a clicked one.
+    if (chosenGroup) return;
+    const scroller = event.target?.scrollHeight ? event.target : doc.scrollingElement;
+    const line = toolbar.getBoundingClientRect().bottom + 32;
+    let active = SETTING_GROUPS[0];
+    for (const [name, group] of groups) if (group.getBoundingClientRect().top <= line) active = name;
+    const atEnd = scroller?.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+    markActive(atEnd ? SETTING_GROUPS.at(-1) : active);
+  };
+  doc.addEventListener?.('scroll', trackScroll, true);
+  for (const type of ['scrollend', 'wheel']) doc.addEventListener?.(type, releaseChoice, { capture: true, passive: true });
+  for (const [index, node] of staticSections.entries()) {
+    node.dataset.settingsStatic = 'true';
+    groups.get(node.getAttribute?.('data-settings-group') || STATIC_GROUPS[index] || 'advanced').append(node);
+  }
+  if (staticDetails) { staticDetails.dataset.settingsStatic = 'true'; groups.get('advanced').append(staticDetails); }
+  const section = (group, label, collapsed = false) => {
     const node = element(doc, collapsed ? 'details' : 'section'); node.className = 'settings-section';
     const heading = element(doc, collapsed ? 'summary' : 'h3', textOf(label));
     if (typeof label === 'function') registerLocalizer(current => { heading.textContent = label(current); });
-    node.append(heading); host.append(node); return node;
+    node.append(heading); groups.get(group).append(node); return node;
   };
   const actionRow = parent => { const row = element(doc, 'div'); row.className = 'settings-actions'; parent.append(row); return row; };
   const localizedText = (tag, resolver, className) => {
@@ -248,8 +312,9 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     registerLocalizer(current => { node.textContent = resolver(current); });
     return node;
   };
-  const appearance = section(current => current.t('settings-appearance'));
-  const grid = element(doc, 'div'); grid.className = 'settings-grid'; appearance.append(grid);
+  const appearance = section('appearance', current => current.t('settings-appearance'));
+  const preview = element(doc, 'div'); preview.className = 'appearance-preview'; preview.setAttribute('role', 'group');
+  const grid = element(doc, 'div'); grid.className = 'settings-grid'; appearance.append(preview, grid);
   const field = (label, key, input, fallback, helper, parent = grid) => {
     const row = element(doc, 'label'); row.className = 'settings-field';
     const labelNode = element(doc, 'span', textOf(label));
@@ -263,7 +328,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     input.dataset.setting = key; fields.set(key, { input, fallback }); parent.append(row);
     return row;
   };
-  const select = (label, key, options, { parent = grid, boolean = false, helper, onChange } = {}) => {
+  const checkbox = (label, key, fallback, { parent = grid, helper } = {}) => {
+    const row = element(doc, 'label'); row.className = 'settings-toggle';
+    const input = element(doc, 'input'); input.type = 'checkbox'; input.setAttribute('type', 'checkbox');
+    input.dataset.setting = key; input.checked = get(key) ?? fallback;
+    input.addEventListener('change', () => set(key, Boolean(input.checked)));
+    const text = element(doc, 'span'); text.append(localizedText('span', label));
+    if (helper) text.append(localizedText('small', helper));
+    row.append(input, text); parent.append(row);
+    fields.set(key, { input, fallback, checkbox: true });
+    return input;
+  };
+  const select = (label, key, options, { parent = grid, helper, onChange } = {}) => {
     const input = element(doc, 'select');
     const optionNodes = options.map(([value, text]) => {
       const option = element(doc, 'option', textOf(text));
@@ -278,7 +354,7 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     }
     input.value = String(get(key) ?? options[0][0]);
     input.addEventListener('change', () => {
-      set(key, boolean ? input.value === 'true' : input.value);
+      set(key, input.value);
       onChange?.(input.value);
     });
     field(label, key, input, options[0][0], helper, parent);
@@ -291,34 +367,56 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       input.value = Math.round(Math.max(min, Math.min(max, value))); set(key, Number(input.value));
     });
     field(label, key, input, fallback, `${min}-${max} px`);
+    input.addEventListener('input', () => syncPreview());
+    input.addEventListener('change', () => syncPreview());
+    return input;
   };
   select(current => current.t('settings-ui-language'), 'uiLanguage', [
     ['auto', current => current.t('settings-ui-language-auto')],
     ['zh-CN', current => current.t('settings-ui-language-zh-cn')],
     ['en-US', current => current.t('settings-ui-language-en-us')],
   ], { onChange: () => refresh() });
-  select(current => current.t('settings-theme'), 'theme', [
+  const themeInput = select(current => current.t('settings-theme'), 'theme', [
+    ['auto', current => current.t('settings-theme-auto')],
     ['original', current => current.t('settings-theme-original')],
     ['light', current => current.t('settings-theme-light')],
     ['dark', current => current.t('settings-theme-dark')],
-  ]);
-  number(current => current.t('settings-font-size'), 'fontSize', 16, 12, 28);
-  number(current => current.t('settings-popup-width'), 'popupWidth', 540, 320, 1000);
-  number(current => current.t('settings-popup-height'), 'popupHeight', 580, 240, 1000);
+  ], { onChange: () => syncPreview() });
+  const sizeInputs = {
+    fontSize: number(current => current.t('settings-font-size'), 'fontSize', 16, 12, 28),
+    popupWidth: number(current => current.t('settings-popup-width'), 'popupWidth', 540, 320, 1000),
+    popupHeight: number(current => current.t('settings-popup-height'), 'popupHeight', 580, 240, 1000),
+  };
+  registerLocalizer(current => { preview.setAttribute('aria-label', current.t('settings-preview')); });
+  const previewBar = element(doc, 'div'); previewBar.className = 'preview-bar';
+  const previewSize = element(doc, 'span');
+  previewBar.append(localizedText('strong', current => current.t('popup-title')), previewSize);
+  const previewPage = element(doc, 'div'); previewPage.className = 'preview-page';
+  const previewWord = element(doc, 'p'); previewWord.className = 'preview-word';
+  const phonetic = element(doc, 'span', '/rɪˈsɜːtʃ/'); phonetic.className = 'preview-phonetic';
+  previewWord.append(element(doc, 'strong', 'research'), phonetic);
+  const example = element(doc, 'p', 'The results of the research were published.'); example.className = 'preview-example';
+  previewPage.append(previewWord, localizedText('p', current => current.t('settings-preview-part'), 'preview-part'),
+    localizedText('p', current => current.t('settings-preview-definition')), example);
+  preview.append(previewBar, previewPage);
+  // Reads the controls, so the preview follows typing before a value is saved.
+  const syncPreview = () => {
+    const shown = appearanceSettings(key => key === 'theme' ? themeInput.value : sizeInputs[key].value);
+    preview.dataset.theme = shown.theme;
+    preview.dataset.effective = effectiveTheme(shown.theme, win);
+    preview.dataset.mode = get('displayMode') === 'text' ? 'text' : 'original';
+    preview.style.maxWidth = shown.width + 'px';
+    previewPage.style.fontSize = shown.fontSize + 'px';
+    previewSize.textContent = ui.t('settings-preview-size', { width: shown.width, height: shown.height });
+  };
+  watchSystemTheme(win, syncPreview);
   select(current => current.t('settings-pronunciation'), 'pronunciation', [
     ['first', current => current.t('settings-pronunciation-first')],
     ['uk', current => current.t('settings-pronunciation-uk')],
     ['us', current => current.t('settings-pronunciation-us')],
   ]);
-  select(current => current.t('settings-auto-pronounce'), 'autoPronounce', [
-    ['false', current => current.locale === 'en-US' ? 'Off (play manually)' : '关闭（手动点击发音）'],
-    ['true', current => current.locale === 'en-US' ? 'On (play preferred pronunciation automatically)' : '开启（自动朗读首选发音）'],
-  ], { boolean: true });
-  select(current => current.t('settings-recursive'), 'recursive', [
-    ['false', current => current.locale === 'en-US' ? 'Current folder only' : '只扫描当前层'],
-    ['true', current => current.locale === 'en-US' ? 'Recursive (up to 8 levels)' : '递归扫描（最多 8 层）'],
-  ], { boolean: true });
-  const translation = section(current => current.t('settings-translation'));
+  checkbox(current => current.t('settings-auto-pronounce'), 'autoPronounce', false, { parent: appearance });
+  const translation = section('lookup', current => current.t('settings-translation'));
   const translationGrid = element(doc, 'div'); translationGrid.className = 'settings-grid'; translation.append(translationGrid);
   select(current => current.t('settings-target-language'), 'targetLanguage', [
     ['zh-CN', '简体中文 (zh-CN)'],
@@ -329,22 +427,11 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     ['fr', 'Français (fr)'],
     ['de', 'Deutsch (de)'],
   ], { parent: translationGrid });
-  select(current => current.t('settings-smart-routing'), 'smartRouting', [
-    ['true', current => current.locale === 'en-US' ? 'On (prefer online sources for long sentences)' : '开启（长句优先在线来源）'],
-    ['false', current => current.locale === 'en-US' ? 'Off (follow source order)' : '关闭（按来源顺序查询）'],
-  ], {
-    parent: translationGrid, boolean: true,
+  checkbox(current => current.t('settings-smart-routing'), 'smartRouting', true, {
+    parent: translation,
     helper: current => current.locale === 'en-US' ? 'Uses enabled online sources only' : '仅使用已启用的在线来源',
   });
-  select(current => current.t('settings-note-mode'), 'noteMergeMode', [
-    ['merge', current => current.locale === 'en-US' ? 'Merge into one vocabulary note per item (recommended)' : '按文献合并到同一生词笔记（推荐）'],
-    ['separate', current => current.locale === 'en-US' ? 'Create a new note each time' : '每次新建独立笔记'],
-  ], { parent: translationGrid });
-  select(current => current.t('settings-annotation-comment'), 'annotationIncludeComment', [
-    ['false', current => current.locale === 'en-US' ? 'Off (save annotation only)' : '关闭（仅保存纯批注）'],
-    ['true', current => current.locale === 'en-US' ? 'On (save definition or translation as comment)' : '开启（将释义/译文写入批注评论）'],
-  ], { parent: translationGrid, boolean: true });
-  const aiSection = section(current => current.t('settings-ai'));
+  const aiSection = section('sources', current => current.t('settings-ai'));
   const aiGrid = element(doc, 'div'); aiGrid.className = 'settings-grid'; aiSection.append(aiGrid);
   const endpointInput = element(doc, 'input');
   endpointInput.type = 'url'; endpointInput.setAttribute('type', 'url');
@@ -467,7 +554,7 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   keyControls.append(keyInput, saveKeyButton, clearKeyButton);
   keyField.append(keyLabel, keyControls, keyStatus);
   aiSection.append(keyField, keyPrivacy);
-  const resourcesSection = section(current => current.t('settings-resource-order'), true);
+  const resourcesSection = section('advanced', current => current.t('settings-resource-order'), true);
   const resources = element(doc, 'div'); resourcesSection.append(resources);
   const resourceInspectActions = actionRow(resourcesSection);
   const resourceReport = element(doc, 'div');
@@ -610,7 +697,7 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   });
   resourceInspectActions.append(inspectButton, copySummaryButton);
   resourcesSection.append(resourceReport);
-  const sourceSection = sources && onSources ? section(current => current.t('settings-sources')) : null;
+  const sourceSection = sources && onSources ? section('sources', current => current.t('settings-sources')) : null;
   const sourceList = sourceSection ? element(doc, 'div') : null;
   if (sourceSection) {
     const sourceHelp = localizedText('p', current => current.locale === 'en-US'
@@ -618,15 +705,18 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       : '勾选需要的查询来源，并用上下箭头调整回退与联合查询顺序。当前来源可在上方选择。', 'settings-help');
     sourceSection.append(sourceHelp, sourceList);
   }
-  const dictionarySection = sourceSection ? null : section(current => current.t('settings-dictionary-order'), true);
+  const dictionarySection = sourceSection ? null : section('sources', current => current.t('settings-dictionary-order'), true);
   const dictionaryList = dictionarySection ? element(doc, 'div') : null;
   if (dictionarySection) dictionarySection.append(dictionaryList);
-  const foldersSection = section(current => current.t('settings-folders'), true);
+  const foldersSection = section('sources', current => current.t('settings-folders'), true);
   const folderList = element(doc, 'div'); foldersSection.append(folderList);
+  checkbox(current => current.t('settings-recursive'), 'recursive', false, {
+    parent: foldersSection, helper: current => current.t('settings-recursive-help'),
+  });
   const folderActions = actionRow(foldersSection);
   button(folderActions, current => current.t('settings-add-folder'), onFolders);
   button(folderActions, current => current.t('settings-refresh-folders'), onRefresh);
-  const vocabularySection = section(current => current.t('settings-vocabulary'));
+  const vocabularySection = section('vocabulary', current => current.t('settings-vocabulary'));
   const vocabularyFilters = element(doc, 'div'); vocabularyFilters.className = 'vocabulary-filters';
   const searchInput = element(doc, 'input');
   searchInput.type = 'search'; searchInput.setAttribute('type', 'search');
@@ -667,7 +757,15 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     ? 'When importing Anki TSV, choose Tab as separator and disable HTML interpretation.'
     : 'Anki TSV 导入时选择制表符分隔，并关闭 HTML 字段解释。', 'settings-help');
   vocabularySection.append(ankiContextLabel, exportHelp);
-  const migration = section(current => current.t('settings-backup'), true), backupActions = actionRow(migration);
+  const notes = element(doc, 'div'); notes.className = 'settings-grid'; vocabularySection.append(notes);
+  select(current => current.t('settings-note-mode'), 'noteMergeMode', [
+    ['merge', current => current.locale === 'en-US' ? 'Merge into one vocabulary note per item (recommended)' : '按文献合并到同一生词笔记（推荐）'],
+    ['separate', current => current.locale === 'en-US' ? 'Create a new note each time' : '每次新建独立笔记'],
+  ], { parent: notes });
+  checkbox(current => current.t('settings-annotation-comment'), 'annotationIncludeComment', false, {
+    parent: vocabularySection, helper: current => current.t('settings-annotation-comment-help'),
+  });
+  const migration = section('advanced', current => current.t('settings-backup'), true), backupActions = actionRow(migration);
   button(backupActions, current => current.t('settings-export-backup'), onBackup);
   button(backupActions, current => current.t('settings-import-backup'), onImport);
   const backupHelp = localizedText('p', current => current.locale === 'en-US'
@@ -677,7 +775,9 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
   const help = localizedText('p', current => current.locale === 'en-US'
     ? 'Lookup shortcut: Ctrl/⌘+Alt+D. Words are saved only when you click Save word or Add to note.'
     : '查询快捷键：Ctrl/⌘+Alt+D。生词只在点击收藏或写入笔记时保存。', 'settings-help');
-  host.append(help, status);
+  groups.get('lookup').append(help);
+  // Sources come first, then where they are found, then the optional service.
+  groups.get('sources').append(aiSection);
   const applyStaticPreferences = current => {
     if (container === host || !container.querySelectorAll) return;
     const { t } = current;
@@ -685,9 +785,6 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
     if (title) title.textContent = t('settings-title');
     const intro = container.querySelector('.settings-intro');
     if (intro) intro.textContent = t('settings-intro');
-    const directChildren = container.children ? [...container.children] : [];
-    const hasClass = (node, name) => String(node?.className || '').split(/\s+/).includes(name);
-    const staticSections = directChildren.filter(node => tagNameOf(node) === 'section' && hasClass(node, 'settings-section'));
     const headingKeys = ['settings-lookup', 'settings-library', 'settings-query-display'];
     staticSections.forEach((node, index) => {
       const heading = node.querySelector?.('h3') || findDescendantsByTag(node, 'h3')[0];
@@ -716,7 +813,6 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       ['settings-formats-help-1', 'settings-formats-help-2']
         .forEach((key, idx) => { if (paragraphs[idx]) paragraphs[idx].textContent = t(key); });
     }
-    const staticDetails = directChildren.find(node => tagNameOf(node) === 'details' && hasClass(node, 'settings-section'));
     const resourceSummary = staticDetails?.querySelector?.('summary') || findDescendantsByTag(staticDetails, 'summary')[0];
     if (resourceSummary) resourceSummary.textContent = t('settings-resources');
     if (staticDetails) {
@@ -940,7 +1036,12 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
         clearStatus();
       }
     }
-    for (const [key, { input, fallback }] of fields) if (doc.activeElement !== input) input.value = String(get(key) ?? fallback);
+    for (const [key, { input, fallback, checkbox }] of fields) {
+      if (doc.activeElement === input) continue;
+      if (checkbox) input.checked = Boolean(get(key) ?? fallback);
+      else input.value = String(get(key) ?? fallback);
+    }
+    syncPreview();
     syncSecretState(ui);
     const dicts = dictionaryList ? dictionaries() : [], directories = folders(), config = get('resources') || '{}';
     const currentPath = get('path') || '';
@@ -967,9 +1068,7 @@ export function mountEnhancements(win, { get, set, getSecret, getSecretState, se
       if (sourceList) {
         sourceList.replaceChildren();
         sourceRows.forEach((source, index) => {
-          const name = source.kind === 'online'
-            ? (onlineEngineName(source.engineId, ui) || source.name)
-            : source.name;
+          const name = sourceDisplayName(source, ui);
           const { main, actions } = listRow(sourceList, '');
           if (source.kind === 'local') main.title = source.path;
           const label = element(doc, 'label'); label.className = 'settings-toggle';

@@ -48,7 +48,7 @@ function caretAtPoint(doc, x, y) {
   return {};
 }
 
-function fromCaret(doc, x, y, acceptsNode, onContext, pageIndex) {
+function fromCaret(doc, x, y, acceptsNode, onContext, pageIndex, onRect) {
   const { node, offset } = caretAtPoint(doc, x, y);
   if (node?.nodeType !== 3 || !acceptsNode(node)) return "";
 
@@ -60,8 +60,10 @@ function fromCaret(doc, x, y, acceptsNode, onContext, pageIndex) {
     const range = doc.createRange();
     range.setStart(node, match.index);
     range.setEnd(node, end);
-    if (Array.from(range.getClientRects()).some(rect => contains(rect, x, y))) {
+    const hit = Array.from(range.getClientRects()).find(rect => contains(rect, x, y));
+    if (hit) {
       const word = normalizeWord(match[0]);
+      if (word) onRect?.({ left: hit.left, top: hit.top, right: hit.right, bottom: hit.bottom });
       if (word && onContext) {
         const context = { sentence: sentenceAround(node.data, match.index, end) };
         if (Number.isInteger(pageIndex) && pageIndex >= 0) context.pageIndex = pageIndex;
@@ -193,7 +195,20 @@ function wrappedWord(chars, hyphen, viewport, hit) {
   if (first && second && word.length <= MAX_WORD_LENGTH) return { word, start, end };
 }
 
-function fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext) {
+// The word's box in client coordinates, so the popup can stay clear of it.
+function clientBox(chars, start, end, viewport, surface) {
+  if (typeof viewport.convertToViewportPoint !== "function") return;
+  const boxes = chars.slice(start, end).filter(char => validRect(char?.rect)).map(char => viewportBox(char.rect, viewport));
+  const scaleX = surface.width / viewport.width, scaleY = surface.height / viewport.height;
+  return {
+    left: surface.left + Math.min(...boxes.map(item => item.left)) * scaleX,
+    right: surface.left + Math.max(...boxes.map(item => item.right)) * scaleX,
+    top: surface.top + Math.min(...boxes.map(item => item.bottom)) * scaleY,
+    bottom: surface.top + Math.max(...boxes.map(item => item.top)) * scaleY,
+  };
+}
+
+function fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext, onRect) {
   if (!Number.isInteger(pageIndex) || pageIndex < 0) return "";
   const chars = view?._pdfPages?.[pageIndex]?.chars;
   if (!Array.isArray(chars) || !chars.length) return "";
@@ -238,10 +253,14 @@ function fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext) {
   const wrapped = wrappedWord(chars, trailing, viewport, hit) || wrappedWord(chars, leading, viewport, hit);
   if (wrapped) {
     onContext?.({ pageIndex, start: wrapped.start, end: wrapped.end });
+    onRect?.(clientBox(chars, wrapped.start, wrapped.end, viewport, rect));
     return wrapped.word;
   }
   const word = normalizeWord(chars.slice(start, end).map(char => char.c).join(""));
-  if (word) onContext?.({ pageIndex, start, end });
+  if (word) {
+    onContext?.({ pageIndex, start, end });
+    onRect?.(clientBox(chars, start, end, viewport, rect));
+  }
   return word;
 }
 
@@ -254,13 +273,13 @@ function fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext) {
  * @param {object} [view] The corresponding Zotero PDF view, if accessible.
  * @returns {string} A normalized word, or an empty string for a non-word hit.
  */
-export function wordAtPoint(win, x, y, view, onContext, { readerType = 'pdf' } = {}) {
+export function wordAtPoint(win, x, y, view, onContext, { readerType = 'pdf', onRect } = {}) {
   if (!win || !Number.isFinite(x) || !Number.isFinite(y)) return "";
   try {
     if (readerType !== 'pdf') {
       const { document: doc } = win;
       if (!isReaderBodyContent(doc.elementFromPoint(x, y), doc)) return "";
-      return fromCaret(doc, x, y, node => isReaderBodyContent(node, doc), onContext);
+      return fromCaret(doc, x, y, node => isReaderBodyContent(node, doc), onContext, undefined, onRect);
     }
     const page = pageAtPoint(win.document, x, y);
     if (!page) return "";
@@ -268,13 +287,13 @@ export function wordAtPoint(win, x, y, view, onContext, { readerType = 'pdf' } =
     // Cached character geometry can join a word fragmented across font spans
     // and still works when an annotation overlay blocks the DOM caret API.
     try {
-      const geometricWord = fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext);
+      const geometricWord = fromCharacterGeometry(win, page, pageIndex, view, x, y, onContext, onRect);
       if (geometricWord) return geometricWord;
     } catch {
       // Internal reader fields can disappear while a tab is being closed.
     }
     return fromCaret(win.document, x, y, node => page.contains(node) && node.parentElement?.closest(".textLayer"),
-      onContext, pageIndex);
+      onContext, pageIndex, onRect);
   } catch {
     return "";
   }

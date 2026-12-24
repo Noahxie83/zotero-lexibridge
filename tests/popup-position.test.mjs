@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { choosePlacement } from '../src/popup-position.js';
 import { createCard } from '../src/render.js';
 
 // These doubles provide only DOM geometry and dispatch; all drag/state behavior
@@ -29,20 +30,25 @@ class Node extends Surface {
   append(...children) { this.children.push(...children); }
   attachShadow() { return this.shadowRoot = new Node('shadow'); }
   getBoundingClientRect() {
-    return { left: Number.parseFloat(this.style.left) || 0, top: Number.parseFloat(this.style.top) || 0,
-      width: this.width, height: this.height };
+    const width = Math.min(this.width, Number.parseFloat(this.style['--popup-room']) || Infinity);
+    const height = Math.min(this.height, Number.parseFloat(this.style['--popup-space']) || Infinity);
+    const left = Number.parseFloat(this.style.left) || 0;
+    const bottomEdge = Number.parseFloat(this.style.bottom);
+    const top = Number.isFinite(bottomEdge) ? this.viewport.innerHeight - bottomEdge - height
+      : Number.parseFloat(this.style.top) || 0;
+    return { left, top, width, height, right: left + width, bottom: top + height };
   }
   setPointerCapture(id) { this.captures.add(id); }
   releasePointerCapture(id) { this.captures.delete(id); }
   hasPointerCapture(id) { return this.captures.has(id); }
 }
 
-function setup(options) {
-  const win = new Surface(); win.innerWidth = 1000; win.innerHeight = 700;
+function setup({ width = 1000, height = 700, x = 100, y = 100, ...options } = {}) {
+  const win = new Surface(); win.innerWidth = width; win.innerHeight = height;
   const doc = { defaultView: win, body: new Node('body'), documentElement: new Node('html'),
-    createElementNS: (_ns, tag) => new Node(tag) };
+    createElementNS: (_ns, tag) => Object.assign(new Node(tag), { viewport: win }) };
   win.document = doc;
-  const card = createCard(doc, 100, 100, 'word', () => {}, options);
+  const card = createCard(doc, x, y, 'word', () => {}, options);
   const header = card.host.shadowRoot.children[1].children[0];
   return { doc, win, card, header };
 }
@@ -163,10 +169,11 @@ test('restoring an automatic snapshot preserves its current location across cont
   previous.card.position();
   const next = setup({ positionState: previous.card.positionState() });
   assert.equal(next.card.positionState().mode, 'auto');
-  assert.equal(next.card.host.style.top, '8px');
+  assert.equal(next.card.host.style.top, previous.card.host.style.top);
+  const top = next.card.host.style.top;
   next.card.host.height = 350;
   next.card.position();
-  assert.equal(next.card.host.style.top, '8px');
+  assert.equal(next.card.host.style.top, top);
 });
 
 test('resize clamps current coordinates and oversized content stays inside the minimum margin', () => {
@@ -183,22 +190,89 @@ test('resize clamps current coordinates and oversized content stays inside the m
   card.host.width = 1500; card.host.height = 900;
   card.position();
   assert.equal(card.host.style.left, '8px');
-  assert.equal(card.host.style.top, '8px');
+  // The chosen top edge stays; the rest of the content scrolls inside.
+  assert.equal(card.host.style.top, '192px');
+  assert.equal(card.host.getBoundingClientRect().bottom, 692);
 });
 
-test('fresh automatic cards clamp async content growth without flipping back to the query anchor', () => {
+test('automatic cards stay below the word while content grows and shrinks', () => {
   const { card, win } = setup();
-  card.host.height = 600;
-  card.position();
-  assert.equal(card.host.style.top, '92px');
-  card.host.height = 200;
-  card.position({ clampOnly: true });
-  assert.equal(card.host.style.top, '92px');
-  card.position();
-  assert.equal(card.host.style.top, '92px');
+  assert.equal(card.host.style.top, '118px');
+  for (const height of [600, 200, 900]) {
+    card.host.height = height;
+    card.position();
+    assert.equal(card.host.style.top, '118px');
+    assert.ok(card.host.getBoundingClientRect().bottom <= win.innerHeight - 8);
+  }
   win.innerHeight = 200;
   win.dispatch('resize');
-  assert.equal(card.host.style.top, '8px');
+  const rect = card.host.getBoundingClientRect();
+  assert.ok(rect.top >= 8 && rect.bottom <= 192, 'a tiny window still shows the whole card');
+});
+
+const wordAt = (y, x = 100, width = 60) => ({ left: x - width / 2, right: x + width / 2, top: y - 9, bottom: y + 9 });
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+test('a growing popup never covers the looked-up word at any height of an 800px viewport', () => {
+  for (const known of [true, false]) {
+    for (const y of [150, 300, 450, 600, 700]) {
+      const word = wordAt(y);
+      const { card } = setup({ height: 800, y, ...(known ? { anchorRect: word } : {}) });
+      const below = y <= 400;
+      for (const height of [230, 300, 380, 460, 540, 580]) {
+        card.host.height = height;
+        card.position();
+        const rect = card.host.getBoundingClientRect(), label = `y=${y} height=${height} rect=${known}`;
+        assert.ok(below ? rect.top >= word.bottom : rect.bottom <= word.top, label + ': covers the word');
+        assert.ok(rect.top >= 8 && rect.bottom <= 792, label + ': leaves the viewport');
+        const room = below ? 792 - word.bottom : word.top - 8;
+        assert.ok(rect.height >= Math.min(height, room - 10), label + ': wastes free space');
+      }
+    }
+  }
+});
+
+test('the edge next to the word stays fixed while the popup grows', () => {
+  const { card } = setup({ height: 800, y: 700, anchorRect: wordAt(700) });
+  card.host.height = 230; card.position();
+  const { bottom } = card.host.getBoundingClientRect();
+  card.host.height = 580; card.position();
+  assert.equal(card.host.getBoundingClientRect().bottom, bottom);
+  assert.equal(card.host.style.top, 'auto');
+});
+
+test('a very low viewport places the popup beside the word at a bounded height', () => {
+  for (const [x, side] of [[150, 'right'], [850, 'left']]) {
+    const word = wordAt(200, x);
+    const { card } = setup({ height: 400, x, y: 200, anchorRect: word });
+    card.host.width = 540; card.host.height = 580; card.position();
+    const rect = card.host.getBoundingClientRect();
+    assert.equal(overlaps(rect, word), false, side);
+    assert.ok(side === 'right' ? rect.left >= word.right : rect.right <= word.left);
+    assert.ok(rect.top >= 8 && rect.bottom <= 392);
+  }
+  assert.equal(choosePlacement({ width: 1000, height: 400, x: 150, y: 200, rect: wordAt(200, 150) }).side, 'right');
+  // Too small in both directions: stay usable on the roomier vertical side.
+  const tiny = choosePlacement({ width: 340, height: 300, x: 170, y: 100 });
+  assert.equal(tiny.side, 'below');
+  assert.ok(tiny.height >= 160);
+});
+
+test('a selection that fills the page is avoided only around the pointer', () => {
+  const choice = choosePlacement({ width: 1000, height: 800, x: 500, y: 700, rect: { left: 20, right: 980, top: 40, bottom: 760 } });
+  assert.equal(choice.side, 'above');
+  assert.equal(choice.zone.top, 682);
+});
+
+test('a dragged popup keeps its corner while content grows and the window changes', () => {
+  const { card, header, win } = setup({ height: 800, y: 600, anchorRect: wordAt(600) });
+  drag(header, win);
+  const { left, top } = card.host.getBoundingClientRect();
+  card.host.height = 260; card.position();
+  assert.deepEqual([card.host.getBoundingClientRect().left, card.host.getBoundingClientRect().top], [left, top]);
+  assert.equal(card.positionState().mode, 'manual');
+  const next = setup({ height: 800, y: 600, positionState: card.positionState() });
+  assert.deepEqual([next.card.host.getBoundingClientRect().left, next.card.host.getBoundingClientRect().top], [left, top]);
 });
 
 test('pointer cancellation restores selection, releases capture and ignores further moves', () => {

@@ -28,7 +28,7 @@ export function dslMeaning(body, heading, warnings = new Set()) {
   text = text.replace(/\[s\]([\s\S]*?)\[\/s\]/gi, (_, value) => {
     const file = unescape(value);
     if (/\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(file)) return insert('<img src="' + escapeHTML(file) + '" alt="' + escapeHTML(file) + '">');
-    if (/\.(?:wav|mp3|ogg|oga|spx|flac|m4a|aac)$/i.test(file)) return insert('<a href="sound://' + escapeHTML(file) + '">播放发音</a>');
+    if (/\.(?:wav|mp3|ogg|oga|spx|flac|m4a|aac)$/i.test(file)) return insert('<a href="sound://' + escapeHTML(file) + '" class="lexibridge-audio">播放发音</a>');
     warnings.add('DSL 资源暂不显示：' + file); return insert('<span>' + escapeHTML(file) + '</span>');
   });
   text = text.replace(/\[ref([^\]]*)\]([\s\S]*?)\[\/ref\]|<<([^<>\n]+)>>/gi, (_, attributes, value, shorthand) => {

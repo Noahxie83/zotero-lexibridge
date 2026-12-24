@@ -465,7 +465,7 @@ test('Task 6.4: popup controller and reader toolbar switch between en-US and zh-
   await app.selectSource('online:google');
   await app.queryReader(reader, 'research');
   const onlineRoot = doc.body.children.at(-1).shadowRoot;
-  const copyBtn = onlineRoot.querySelectorAll('.query-source button').find(btn => btn.className !== 'source-retry');
+  const copyBtn = onlineRoot.querySelector('.source-content button');
   assert.equal(copyBtn.textContent, 'Copy');
   copyBtn.click();
   assert.deepEqual(copied, ['研究']);
@@ -477,7 +477,7 @@ test('Task 6.4: popup controller and reader toolbar switch between en-US and zh-
   const zhRoot = doc.body.children.at(-1).shadowRoot;
   assert.equal(zhRoot.querySelector('header h2').textContent, '词译桥');
   assert.equal(zhRoot.querySelector('.query-source .source-status').textContent, '已完成');
-  assert.equal(zhRoot.querySelectorAll('.query-source button').find(btn => btn.className !== 'source-retry').textContent, '复制');
+  assert.equal(zhRoot.querySelector('.source-content button').textContent, '复制');
 
   // Reader toolbar bilingual switching
   let currentLocale = 'en-US';

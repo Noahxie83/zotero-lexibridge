@@ -4,6 +4,7 @@ import { element } from './render.js';
 import { LocalResources, MAX_RESOURCE, ResourceCancelledError } from './resources.js';
 import { createOnlineTranslator } from './online-translators.js';
 import { resolveSources } from './source-settings.js';
+import { sourcePlainName } from './online-engine-catalog.js';
 import { basename, dirname } from './local-path.js';
 import { ResourcePool } from './resource-pool.js';
 import { mergeVocabularyRows, VocabularyStore } from './vocabulary.js';
@@ -144,11 +145,11 @@ export function createApp(env, pluginID) {
     const locale = uiLocale();
     const signature = JSON.stringify([locale, sources]);
     if (select.dataset.list !== signature) {
-      const { t } = createI18n(locale);
+      const ui = createI18n(locale), { t } = ui;
       select.replaceChildren();
       for (const source of sources) {
         const suffix = t(source.kind === 'online' ? 'source-kind-experimental' : 'source-kind-local');
-        const option = element(select.ownerDocument, 'option', source.name + ' · ' + suffix);
+        const option = element(select.ownerDocument, 'option', sourcePlainName(source, ui) + ' · ' + suffix);
         option.value = source.id; select.append(option);
       }
       if (!sources.length) select.append(element(select.ownerDocument, 'option', t('source-enable-first')));
@@ -356,6 +357,8 @@ export function createApp(env, pluginID) {
         preferenceObservers.push(Zotero.Prefs.registerObserver(pref + key, () => {
           if (key === secretKey) bindSecretEndpoint();
           if (writingPopupSize && (key === 'popupWidth' || key === 'popupHeight')) return;
+          // Recolour open popups in place so their results stay.
+          if (key === 'theme') { readers.refreshTheme(); preferences.refreshWindows(); return; }
           readers.cancelQueries();
           if (!enabled()) dismissAll();
           if (key === 'uiLanguage') updateUI();
