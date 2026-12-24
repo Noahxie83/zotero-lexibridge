@@ -177,7 +177,7 @@
 
 - **兼容范围。** Zotero 10 系列的 PDF、EPUB 和网页快照阅读器。扫描版 PDF 需要先做文字识别。
 - **1.7.0。** 448 项自动化测试全部通过，完成插件与网站构建，并用无界面 Chromium 检查了弹窗、设置页和展示页。**本版尚未在 Zotero 10 中实机验证。**
-- **1.6.0。** 发布前在 Windows 的 Zotero 10.0.10 中做过手动验证，没有存档的 JSON 报告。
+- **1.6.0。** 发布前在 Windows 的 Zotero 10.0.10 隔离配置中完成 8 组端到端实机验证（含真实大词典），见 [验证报告](docs/archive/verification/zotero-integration-1.6.0.json)。
 - **1.5.0。** 在 Linux 的 Zotero 10.0.8 中完成 54 步验证，见 [验证报告](docs/archive/verification/zotero-integration-1.5.0.json)。
 - **第三方评级。** [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) 于 2026-12-14 对 1.6.0 做了代码安全检查，评级为 A。Atlas 没有在 Zotero 中测试插件。
 

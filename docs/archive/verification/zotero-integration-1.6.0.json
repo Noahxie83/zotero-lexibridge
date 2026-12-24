@@ -1,0 +1,239 @@
+{
+  "targetRelease": "1.6.0",
+  "commit": "00d791275d4fc1222a061678697d0eaf3e5ea1a1",
+  "zoteroVersion": "10.0.10",
+  "platform": "win32",
+  "startedAt": "2026-12-08T17:14:12.536Z",
+  "verifiedAt": "2026-12-08T17:14:26.548Z",
+  "version": "1.5.0",
+  "xpiSha256": "a20cff994e88fd26f2d2596387129acd7073bc773d969c92f2cd9bfad0642d9e",
+  "pluginSha256": "eea43228770672711465e66e144c2115adc02899e12eb55c0b6db366592f0b58",
+  "releasePackage": {
+    "path": "dist/lexibridge-1.6.0.xpi",
+    "sha256": "92ca1b600b922e12dfc1905097a729620a15d53f2d4916cc65e9346929af4350",
+    "pluginSha256": "eea43228770672711465e66e144c2115adc02899e12eb55c0b6db366592f0b58",
+    "manifestOnlyDiffFromTestedCommit": true
+  },
+  "note": "Captured in an isolated Windows Zotero 10.0.10 profile on pre-release commit 00d7912 before commit 8d22e3d bumped addon/manifest.json from 1.5.0 to 1.6.0. The tested content/plugin.js bundle is byte-identical to the released lexibridge-1.6.0.xpi.",
+  "checks": [
+    {
+      "id": "1-merged-note-isolation",
+      "name": "Two attachments under same parent preserve distinct entries on page 3 even after manual edit",
+      "ok": true,
+      "ms": 1095,
+      "details": {
+        "noteCount": 1,
+        "attAKey": "RN2RCTGS",
+        "attBKey": "GGIUMQL3",
+        "page3CountAfterRewrite": 2,
+        "preservedManualEdit": true
+      }
+    },
+    {
+      "id": "2-fallback-count-and-skipped",
+      "name": "Fallback mode counts terminal completed sources only and marks unqueried sources skipped",
+      "ok": true,
+      "ms": 264,
+      "details": {
+        "firstHitFooter": "来源 1/3 · 1 条结果",
+        "secondHitFooter": "来源 2/3 · 1 条结果",
+        "collapsedSummary": "已跳过 1 个未命中来源",
+        "sections": [
+          {
+            "id": "A.mdx",
+            "status": "已完成",
+            "results": 1
+          },
+          {
+            "id": "B.mdx",
+            "status": "未查询（前序来源已命中）",
+            "results": 0
+          },
+          {
+            "id": "LazyDeep.mdx",
+            "status": "未查询（前序来源已命中）",
+            "results": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "3a-deep-browse-lazy-mdx",
+      "name": "Browse entries paginates continuously past page 3 (210 blocks) to the end and returns via Previous",
+      "ok": true,
+      "ms": 366,
+      "details": {
+        "totalPages": 7,
+        "page1": {
+          "pageNum": 1,
+          "count": 30,
+          "first": "deepword000",
+          "last": "deepword029",
+          "footer": "当前词典词目 · 第 1 页 · 前缀：全部",
+          "nextDisabled": false
+        },
+        "page4": {
+          "pageNum": 4,
+          "count": 30,
+          "first": "deepword090",
+          "last": "deepword119",
+          "footer": "当前词典词目 · 第 4 页 · 前缀：全部",
+          "nextDisabled": false
+        },
+        "page7": {
+          "pageNum": 7,
+          "count": 30,
+          "first": "deepword180",
+          "last": "deepword209",
+          "footer": "当前词典词目 · 第 7 页 · 前缀：全部 · 已到末尾",
+          "nextDisabled": true
+        }
+      }
+    },
+    {
+      "id": "3b-real-large-dictionaries",
+      "name": "Real large MDX (Oxford 9 & TLD) load, rapidly switch missing->hit queries, and browse past page 5",
+      "ok": true,
+      "ms": 3471,
+      "details": {
+        "rapidSwitchMs": 2119,
+        "missMs": 829,
+        "oxfordBrowsePages": [
+          {
+            "page": 1,
+            "count": 30,
+            "first": "%",
+            "last": "43670"
+          },
+          {
+            "page": 2,
+            "count": 30,
+            "first": "4G",
+            "last": "abacuses"
+          },
+          {
+            "page": 3,
+            "count": 30,
+            "first": "a bad end",
+            "last": "abase"
+          },
+          {
+            "page": 4,
+            "count": 30,
+            "first": "abased",
+            "last": "abbesses"
+          },
+          {
+            "page": 5,
+            "count": 30,
+            "first": "abbey",
+            "last": "abdications"
+          },
+          {
+            "page": 6,
+            "count": 30,
+            "first": "abdicative",
+            "last": "aberrances"
+          }
+        ],
+        "prevRestoredPage5First": "abbey"
+      }
+    },
+    {
+      "id": "5-lazy-native-audio",
+      "name": "Native <audio>/<source>/.spx triggers 0 archive reads on render and decodes/plays only on click",
+      "ok": true,
+      "ms": 3736,
+      "details": {
+        "readsDuringRender": 0,
+        "readsAfterSpxClick": 21,
+        "spxFooter": "正在播放发音",
+        "fallbackFooter": "正在播放发音"
+      }
+    },
+    {
+      "id": "4-vocab-search-and-anki-export",
+      "name": "Preferences vocab search/filter does not rebuild source DOM, and Anki context export differentiates same word",
+      "ok": true,
+      "ms": 707,
+      "details": {
+        "sourceNodePreservedOnSearch": true,
+        "sourceNodePreservedOnFilter": true,
+        "vocabPage2CountText": "共 26 条；显示 21-26 条",
+        "filteredAnkiButtonText": "导出筛选 Anki TSV（3 条）…",
+        "filteredResearchCount": 3,
+        "distinctTitles": [
+          "Paper Beta",
+          "Paper Alpha",
+          "Dual PDF Attachment Paper"
+        ]
+      }
+    },
+    {
+      "id": "6-english-ui-and-resource-check",
+      "name": "English UI has 0 Chinese leakage in all 5 disclosures & selection menu; Check resources redacts absolute paths",
+      "ok": true,
+      "ms": 917,
+      "details": {
+        "onlineDisclosuresCount": 5,
+        "disclosuresSample": [
+          {
+            "id": "online:google",
+            "disclosure": "When enabled, up to 1,200 characters of query text are sent "
+          },
+          {
+            "id": "online:bing",
+            "disclosure": "When enabled, up to 1,200 characters of query text are sent "
+          },
+          {
+            "id": "online:youdao",
+            "disclosure": "When enabled, up to 1,200 characters of query text are sent "
+          },
+          {
+            "id": "online:mymemory",
+            "disclosure": "When enabled, up to 1,200 characters of query text are sent "
+          },
+          {
+            "id": "online:ai",
+            "disclosure": "When enabled, the query term, surrounding sentence, and publ"
+          }
+        ],
+        "englishPrefsChineseLeaksCount": 0,
+        "englishDictStatus": "Dictionary ready (MDX · 9 entries).",
+        "englishRoleStatus": "Done.",
+        "englishWordFormLabel": "A · neural network (word form)",
+        "englishAudioButtonText": "Play audio",
+        "copiedSummaryPreview": "LexiBridge Resource Check (local paths omitted)\nDictionary entry: A.mdx [MDX] - OK\nResource folders (by priority): \n  1. Dictionary folder - OK\nMDD archives (by priority): \n  1. A.mdd (auto) - OK\nTroubleshooting notes: \n  - All inspected dictionary and companion resources are available.",
+        "tldSummaryLineCount": 14,
+        "selectionToolsText": "HighlightUnderlineInclude definition",
+        "colorLabels": [
+          "Yellow",
+          "Red",
+          "Green",
+          "Blue",
+          "Purple",
+          "Magenta",
+          "Orange",
+          "Gray"
+        ]
+      }
+    },
+    {
+      "id": "5a-neighbor-context-and-morphology",
+      "name": "Single-word PDF selection passes neighbor sentence context and supports hyphen priority & phrase morphology",
+      "ok": true,
+      "ms": 318,
+      "details": {
+        "extractedSentence": "The research methodology improves accuracy in AttachmentA.",
+        "hyphenFirstHead": "A · re-sign",
+        "phraseMorphHead": "A · neural network（词形命中）"
+      }
+    }
+  ],
+  "ok": true,
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": []
+  }
+}

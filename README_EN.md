@@ -177,7 +177,7 @@ There is more in the [user guide](docs/USER_GUIDE_EN.md#troubleshooting).
 
 - **Compatibility.** The PDF, EPUB and web snapshot readers of Zotero 10. Scanned PDFs need text recognition first.
 - **1.7.0.** All 448 automated tests pass, the plugin and site build, and the popup, settings and showcase were checked in headless Chromium. **This version has not yet been verified inside Zotero 10.**
-- **1.6.0.** Checked by hand in Zotero 10.0.10 on Windows before release. There is no archived JSON report.
+- **1.6.0.** Passed 8 end-to-end checks (including real large dictionaries) in an isolated Zotero 10.0.10 profile on Windows before release; see the [report](docs/archive/verification/zotero-integration-1.6.0.json).
 - **1.5.0.** Passed 54 steps in Zotero 10.0.8 on Linux; see the [report](docs/archive/verification/zotero-integration-1.5.0.json).
 - **Third-party rating.** [Zotero Plugins Atlas](https://zoteroplugins.org/p/zotero-lexibridge) reviewed the code of 1.6.0 for security on 2026-12-14 and rated it A. Atlas did not test the plugin in Zotero.
 

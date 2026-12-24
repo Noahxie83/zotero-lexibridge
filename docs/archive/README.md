@@ -25,4 +25,4 @@ Historical delivery reports, diagnostics and verification logs. They describe ol
 
 ## 验证记录 · Verification records
 
-[verification/](verification/) 保存各版的测试日志、性能基准和 Zotero 实测记录，例如 [1.5.0 隔离实测报告](verification/zotero-integration-1.5.0.json) 与 [合成基准](verification/query-performance.json)。日志中的文件路径保持记录时的写法。
+[verification/](verification/) 保存各版的测试日志、性能基准和 Zotero 实测记录，例如 [1.6.0 隔离实测报告](verification/zotero-integration-1.6.0.json)、[1.5.0 隔离实测报告](verification/zotero-integration-1.5.0.json) 与 [合成基准](verification/query-performance.json)。日志中的文件路径保持记录时的写法。
