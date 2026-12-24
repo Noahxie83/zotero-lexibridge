@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://noahxie83.github.io/zotero-lexibridge/lexibridge/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://noahxie83.github.io/zotero-lexibridge/lexibridge/?lang=zh"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noahxie83.github.io/zotero-lexibridge/lexibridge/?lang=en"/>
+  </url>
+  <url>
+    <loc>https://noahxie83.github.io/zotero-lexibridge/interface-preview.html</loc>
+    <lastmod>2026-12-25</lastmod>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://noahxie83.github.io/zotero-lexibridge/interface-preview.html?lang=zh"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://noahxie83.github.io/zotero-lexibridge/interface-preview.html?lang=en"/>
+  </url>
+</urlset>

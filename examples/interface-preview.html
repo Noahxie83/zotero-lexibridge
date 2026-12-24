@@ -3,38 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>词译桥 · 界面预览</title>
+  <title>词译桥界面预览 | LexiBridge</title>
+  <meta name="description" content="在浏览器里试用词译桥的查词弹窗与设置页。Try the LexiBridge popup and settings in your browser.">
+  <link rel="canonical" href="https://noahxie83.github.io/zotero-lexibridge/interface-preview.html">
   <style>
-    :root{color-scheme:light;--bg:#eef2f5;--fg:#26343e;--sub:#536572;--line:#c8d2da;--panel:#fbfcfd}
-    :root[data-theme="dark"]{color-scheme:dark;--bg:#171e25;--fg:#e5ecf1;--sub:#adbdc9;--line:#465764;--panel:#222d36}
-    @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#171e25;--fg:#e5ecf1;--sub:#adbdc9;--line:#465764;--panel:#222d36}}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 'Segoe UI','Microsoft YaHei',sans-serif}
-    .preview-top{padding:24px 32px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-    .preview-top h1{margin:0;font-size:19px;letter-spacing:-.02em}.preview-top p{margin:3px 0 0;color:var(--sub);font-size:12px}
+    :root{color-scheme:light;--bg:#eaeff3;--fg:#253440;--sub:#536575;--line:#cbd5de;--panel:#fbfcfd;--accent:#246a96;
+      --ui:system-ui,-apple-system,'Segoe UI','PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif}
+    :root[data-theme="dark"]{color-scheme:dark;--bg:#151d25;--fg:#e6edf2;--sub:#adbdc9;--line:#445563;--panel:#222d36;--accent:#96c8e9}
+    @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151d25;--fg:#e6edf2;--sub:#adbdc9;--line:#445563;--panel:#222d36;--accent:#96c8e9}}
+    *{box-sizing:border-box}[hidden]{display:none!important}
+    body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 var(--ui)}a{color:var(--accent)}
+    .preview-top{display:flex;align-items:center;gap:16px 32px;flex-wrap:wrap;padding:18px 32px;border-bottom:1px solid var(--line);background:var(--panel)}
+    .preview-top h1{margin:0;font-size:18px;font-weight:650}.preview-top p{margin:2px 0 0;color:var(--sub);font-size:13px}
     .preview-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-left:auto}
     .preview-controls label{display:grid;gap:4px;font-size:12px;color:var(--sub)}
-    .preview-controls select,.preview-controls button{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--panel);color:var(--fg);font:inherit;white-space:nowrap}
-    .preview-controls button{cursor:pointer}.preview-controls :focus-visible{outline:2px solid #2774a5;outline-offset:3px}
-    main{padding:32px;min-height:calc(100vh - 112px)}#popup-preview{width:min(540px,100%);margin:0 auto}
-    #settings-preview{max-width:820px;margin:auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-    [hidden]{display:none!important}.preview-note{max-width:540px;margin:18px auto;color:var(--sub);font-size:12px}vbox{display:block}
-    @media(max-width:600px){.preview-top{padding:16px;gap:12px}.preview-controls{margin-left:0;gap:8px}main{padding:20px 12px}#settings-preview{padding:18px 12px}.preview-note{padding:0 4px}}
+    .preview-controls select,.preview-controls button{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--panel);color:var(--fg);font:inherit;font-size:13px;white-space:nowrap}
+    .preview-controls button{cursor:pointer}.preview-controls button:hover,.preview-controls select:hover{border-color:var(--accent)}
+    .preview-controls :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    main{padding:32px}#popup-preview{display:grid;justify-items:center;min-height:300px}
+    /* Settings scroll inside a window of their own, as they do in Zotero. */
+    #settings-preview{max-width:880px;height:max(520px,calc(100vh - 190px));margin:auto;padding:24px 28px 28px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+    .preview-note{max-width:640px;margin:18px auto 0;color:var(--sub);font-size:13px;text-align:center}vbox{display:block}
+    @media(max-width:700px){.preview-top{padding:16px}.preview-controls{margin-left:0;gap:8px}.preview-controls select{max-width:150px}main{padding:20px 12px}#settings-preview{padding:16px 14px 20px}}
   </style>
 </head>
 <body>
   <div class="preview-top">
-    <div><h1>词译桥 · 界面预览</h1><p>使用插件的实际组件，自制示例词条。预览操作只影响此页面。</p></div>
+    <div><h1 data-text="heading">词译桥界面预览</h1><p data-text="intro">这里运行插件的弹窗与设置组件，词条为自制示例。操作只影响本页。</p></div>
     <div class="preview-controls">
-      <label>界面<select id="preview-view"><option value="popup">查词弹窗</option><option value="settings">设置页</option></select></label>
-      <label>主题<select id="preview-theme"><option value="light">浅色</option><option value="dark">深色</option><option value="original">跟随系统</option></select></label>
-      <label id="preview-state-label">查询状态<select id="preview-state"><option value="ready">释义</option><option value="selection">划选与批注</option><option value="loading">加载中</option><option value="empty">未命中</option><option value="error">读取失败</option></select></label>
-      <button id="preview-reopen" type="button">重新显示</button>
+      <label><span data-text="view">界面</span><select id="preview-view"><option value="popup" data-text="viewPopup">查词弹窗</option><option value="settings" data-text="viewSettings">设置页</option></select></label>
+      <label><span data-text="theme">主题</span><select id="preview-theme"><option value="auto" data-text="themeAuto">跟随系统</option><option value="original" data-text="themeOriginal">词典原样</option><option value="light" data-text="themeLight">浅色</option><option value="dark" data-text="themeDark">深色</option></select></label>
+      <label id="preview-state-label"><span data-text="state">查询状态</span><select id="preview-state"><option value="ready" data-text="stateReady">释义</option><option value="selection" data-text="stateSelection">划选与批注</option><option value="loading" data-text="stateLoading">查询中</option><option value="browse" data-text="stateBrowse">浏览词目</option><option value="empty" data-text="stateEmpty">拼写建议</option><option value="error" data-text="stateError">读取失败</option></select></label>
+      <label><span data-text="language">语言</span><select id="preview-language"><option value="zh-CN">中文</option><option value="en-US">English</option></select></label>
+      <button id="preview-reopen" type="button" data-text="reopen">重新打开弹窗</button>
     </div>
   </div>
   <main>
     <div id="popup-preview"></div>
     <div id="settings-preview" hidden><!-- PREFERENCES --></div>
-    <p class="preview-note" id="preview-notice">可查询 research、network 或 neural network，体验历史、固定和收藏。发音使用自制提示音。</p>
+    <p class="preview-note" id="preview-notice" role="status"></p>
   </main>
   <!-- SCRIPT -->
 </body>

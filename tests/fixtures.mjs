@@ -38,12 +38,12 @@ function num(n, width = 8, little = false) {
   else little ? b.writeUInt32LE(n) : b.writeUInt32BE(n);
   return b;
 }
-function block(bytes, compress = false) {
-  return Buffer.concat([Buffer.from([compress ? 2 : 0, 0, 0, 0]), num(adler(bytes), 4), compress ? deflateSync(bytes) : bytes]);
+function block(bytes, compress = false, deflate = deflateSync) {
+  return Buffer.concat([Buffer.from([compress ? 2 : 0, 0, 0, 0]), num(adler(bytes), 4), compress ? Buffer.from(deflate(bytes)) : bytes]);
 }
 
 // Original miniature data only. A null definition shares the prior record.
-export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO, styleSheet } = {}) {
+export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.length, recordChunk = 23, recordLZO, styleSheet, deflate } = {}) {
   const styles = styleSheet === undefined ? '' : ' StyleSheet="' + styleSheet
     .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '"';
   const header = Buffer.from('<Dictionary GeneratedByEngineVersion="2.0" Encoding="UTF-8" Encrypted="0" KeyCaseSensitive="No" StripKey="Yes"' + styles + '/>\0', 'utf16le');
@@ -62,17 +62,17 @@ export function makeDictionary(pairs, { binary = false, keyBlockSize = pairs.len
   for (let at = 0; at < rows.length; at += keyBlockSize) {
     const entries = rows.slice(at, at + keyBlockSize);
     const raw = Buffer.concat(entries.map(row => Buffer.concat([num(row.start), Buffer.from(row.word + '\0', encoding)])));
-    const packed = block(raw, true); keys.push(packed);
+    const packed = block(raw, true, deflate); keys.push(packed);
     const bound = word => Buffer.concat([num(Buffer.byteLength(word, encoding) / unit, 2), Buffer.from(word + '\0', encoding)]);
     infos.push(Buffer.concat([num(entries.length), bound(entries[0].word), bound(entries.at(-1).word), num(packed.length), num(raw.length)]));
   }
-  const infoRaw = Buffer.concat(infos), info = block(infoRaw, true);
+  const infoRaw = Buffer.concat(infos), info = block(infoRaw, true, deflate);
   const kh = Buffer.concat([num(keys.length), num(rows.length), num(infoRaw.length), num(info.length), num(keys.reduce((n, key) => n + key.length, 0))]);
   const raw = Buffer.concat(records), parts = [];
   if (recordLZO) parts.push(raw);
   else for (let at = 0; at < raw.length; at += recordChunk) parts.push(raw.subarray(at, at + recordChunk));
   const packs = parts.map((bytes, i) => recordLZO
-    ? Buffer.concat([Buffer.from([1, 0, 0, 0]), num(adler(bytes), 4), recordLZO]) : block(bytes, i % 2 === 0));
+    ? Buffer.concat([Buffer.from([1, 0, 0, 0]), num(adler(bytes), 4), recordLZO]) : block(bytes, i % 2 === 0, deflate));
   const recordInfo = Buffer.concat(parts.map((bytes, i) => Buffer.concat([num(packs[i].length), num(bytes.length)])));
   const rh = Buffer.concat([num(parts.length), num(rows.length), num(recordInfo.length), num(packs.reduce((n, pack) => n + pack.length, 0))]);
   return Buffer.concat([num(header.length, 4), header, num(adler(header), 4, true), kh, num(adler(kh), 4), info, ...keys, rh, recordInfo, ...packs]);
