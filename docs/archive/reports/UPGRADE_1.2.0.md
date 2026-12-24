@@ -25,7 +25,7 @@
 8. 有界拼写建议、分页词目浏览。
 9. 多目录、优先级、可选递归、设置与生词备份、迁移时重新定位目录。
 
-随后增加 StarDict 与 DSL，并统一产品名称。支持入口为 `.mdx`、`.ifo`、`.dsl`、`.dsl.dz`；配套文件与边界见 [格式支持](FORMAT_SUPPORT.md)，实际操作见 [使用指南](USER_GUIDE.md)。
+随后增加 StarDict 与 DSL，并统一产品名称。支持入口为 `.mdx`、`.ifo`、`.dsl`、`.dsl.dz`；配套文件与边界见 [格式支持](../../FORMAT_SUPPORT.md)，实际操作见 [使用指南](../../USER_GUIDE.md)。
 
 ## 验证方法
 

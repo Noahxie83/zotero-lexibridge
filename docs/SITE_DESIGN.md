@@ -6,19 +6,44 @@
 
 参数：DESIGN_VARIANCE 6、MOTION_INTENSITY 4、VISUAL_DENSITY 3。字体以系统无衬线为主，原创论文示例保留 Georgia。背景、文字、强调色分别为 #fbfcfd、#253440、#246a96；深色使用同一冷灰与蓝色体系。大区域 16px、阅读面板 12px、按钮 8px 圆角。
 
-首屏用左右布局呈现用途与阅读场景；新版变化采用两列内容，交互示例采用阅读/词条双栏，来源策略使用折叠列表，格式使用小表格。手机改为单列。进入与滚动出现动画只服务于内容层次，减少动态效果偏好下全部取消。
+首屏用左右布局呈现用途与阅读场景。交互示例是一篇可直接点击的论文，弹窗与插件相同。来源策略使用折叠列表，格式使用小表格。手机改为单列。中文标题不使用负字距。进入与滚动出现动画只服务于内容层次，减少动态效果偏好下全部取消。
 
 ## 源文件与产物
 
-- `examples/template.html`、`site.css`、`page.js`：新版展示页及主题、按需加载和内容出现动画。
-- `examples/showcase.js`：使用插件真实 MDX/MDD 解析及排版组件的原创离线示例。
-- `examples/cover.html`：1600×720 封面源文件。
-- `examples/interface-preview.*`：实际弹窗和设置组件预览，含四个在线来源；所有回调只影响浏览器页面。
-- `docs/lexibridge/index.html`：新展示页；原 `docs/index.html` 跳转并保留查询参数和片段。
-- `docs/assets/cover.jpg`、`lookup-demo.gif`、`lookup-preview.jpg`：README 封面、动图和静态替代。
-- README 三个 SVG 文字按钮链接到 Releases、交互示例、使用指南。GitHub README 不执行页面脚本，动效以 GIF 实现。
+| 源文件 | 产物 |
+| --- | --- |
+| `examples/template.html`、`site.css`、`page.js`、`site-en.json` | 中英双语展示页 `docs/lexibridge/index.html` |
+| `examples/showcase.js`、`demo-dictionaries.mjs` | 交互示例 `docs/assets/showcase.js`，使用插件自身的弹窗与解析代码 |
+| `examples/interface-preview.*` | 弹窗与设置页预览 `docs/interface-preview.html` |
+| `examples/404.html` | `docs/404.html` |
+| `examples/cover.html`、`social-preview.html` | `docs/assets/cover.jpg`、`social-preview.png` |
 
-构建命令 `npm run build:site` 生成 Pages 与离线自包含 HTML。仓库地址保持稳定，因此自动更新、旧 Release 与收录入口继续兼容。网站素材在仓库内保存，不依赖外部图片主机或字体服务。
+`docs/index.html` 跳转到展示页，并保留查询参数和片段。`docs/sitemap.xml` 手工维护。网站素材在仓库内保存，不依赖外部图片主机或字体服务。
+
+示例词典、论文和提示音为本项目原创。在线与 AI 来源显示预设的示例文本，页面不发送翻译请求。
+
+## 构建与截图
+
+```sh
+npm run build:site
+node scripts/capture-visuals.mjs            # 全部图片
+node scripts/capture-visuals.mjs demo light # 只生成指定项目
+```
+
+`npm run build:site` 的结果与机器无关，CI 会重新构建并核对已提交的文件。修改 `examples/`、`src/` 或版本号后，请重新构建并一起提交。
+
+截图脚本使用本机 Chromium 和 `ffmpeg`，浏览器路径可用 `CHROME_PATH` 指定。所有截图和动图均来自真实页面，没有后期修改界面。
+
+| 文件 | 内容 |
+| --- | --- |
+| `cover.jpg` | 1600×720 封面 |
+| `social-preview.png` | 1280×640 社交预览图 |
+| `lookup-light.jpg`、`lookup-dark.jpg` | 浅色与深色弹窗 |
+| `settings-preview.jpg` | 设置页的来源与外观分组 |
+| `lookup-demo.gif` | 查词、切换来源、切换主题、收藏与高亮 |
+| `site-dark.jpg` | 深色展示页 |
+
+文件名带 `-en` 的为英文界面版本，供英文 README 使用。
 
 ## 图片来源
 
@@ -32,7 +57,11 @@
 
 ## 检查范围
 
-桌面、375px/320px 窄屏、浅色/深色、减少动态效果、示例加载、词典切换、三个示例、错误重试、原入口跳转、设置页来源列表均作为交付检查项。当前结果与限制见 [交付记录](DELIVERY_1.3.0.md)；历史 1.2.1 的 Lighthouse 分数不代表本版结果。
+桌面、375px/320px 窄屏、浅色/深色、减少动态效果、示例加载、词典切换、三个示例、错误重试、原入口跳转、设置页来源列表均作为交付检查项。当前结果与限制见 [交付记录](archive/reports/DELIVERY_1.3.0.md)；历史 1.2.1 的 Lighthouse 分数不代表本版结果。
+
+## 1.7.0 更新
+
+封面与展示页改用新的冷灰蓝书桌照片（`reading-desk.webp`，1536×1024，另有 768px 版本），由维护者提供。封面按 1600×720 原尺寸导出，新增 1280×640 社交预览图。下文的图片提示词和导出尺寸为此前版本的记录。
 
 ## 2026-10-16 封面精修与复验
 
@@ -47,7 +76,7 @@
 
 > Use case: lighting-weather / precise-object-edit. Input image is the EDIT TARGET for the photographic half of the LexiBridge academic reading plugin cover. Refine this existing still-life into an exquisite, art-directed editorial photograph, retaining its recognizable scene and cool blue-grey identity. Preserve: open dictionary, single muted blue linen bookmark, closed blue reference book behind, research pages, no extra props. Improve light into soft diffused silver daylight; preserve realistic paper detail without overly sharpened tiny pseudo-print; lower the harsh contrast of window patches; sculpt elegant clean shadows with richer but subtle blue linen texture. Composition: landscape 3:2, main open book and blue ribbon clearly visible toward the right, generous calm cool pale grey table toward the left for a clean transition into a separate white typography panel. A slightly wider and calmer camera framing than the reference, carefully balanced objects, quiet intellectual atmosphere, excellent tactile photography. No readable words, no logo, no text overlay, no UI, no watermark, no person, no gradients or glowing effects. Do not invent additional bookmarks. This is a background photographic asset; all typography will be rendered separately with real fonts. Return the refined photograph only.
 
-本轮范围与结果见 [封面精修验收记录](verification/cover-refinement-20261016.json)。性能分数为本地 Lighthouse 模拟结果，未重新进行真实联网翻译或 Zotero 宿主验收；既有 1.3.0 安装包继续使用。
+本轮范围与结果见 [封面精修验收记录](archive/verification/cover-refinement-20261016.json)。性能分数为本地 Lighthouse 模拟结果，未重新进行真实联网翻译或 Zotero 宿主验收；既有 1.3.0 安装包继续使用。
 
 ## 最终字体确认
 
@@ -57,4 +86,4 @@
 
 调整首屏中文文案后，可安装 `fonttools[woff]`，再运行 `python scripts/subset-cover-font.py 原始字体.ttf` 更新字形子集。随后运行 `npm run build:site`。封面源文件通过浏览器加载字体、等待图片解码后，以 1600×720 画布、2 倍像素密度导出 3200×1440 JPEG。
 
-本次字体确认检查记录见 [最终字体验收](verification/selected-cover-font-20261016.json)。
+本次字体确认检查记录见 [最终字体验收](archive/verification/selected-cover-font-20261016.json)。

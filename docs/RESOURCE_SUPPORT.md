@@ -44,6 +44,6 @@ iframe 使用 `sandbox="allow-same-origin"`，不提供脚本权限。先创建�
 
 ## 交付状态
 
-1.1.2 已新增并运行 MDX/MDD、跨块、分卷、来源回退、取消、缓存淘汰、CSS 引用及 URL 撤销回归测试，详见 [整改记录](REVIEW_FIXES_1.1.2.md)。资源模拟和自制容器用例不能代替所有真实词典的兼容性验证。安装包和源码不含用户词典；本地预览位于源码目录外，不纳入发布包。
+1.1.2 已新增并运行 MDX/MDD、跨块、分卷、来源回退、取消、缓存淘汰、CSS 引用及 URL 撤销回归测试，详见 [整改记录](archive/reports/REVIEW_FIXES_1.1.2.md)。资源模拟和自制容器用例不能代替所有真实词典的兼容性验证。安装包和源码不含用户词典；本地预览位于源码目录外，不纳入发布包。
 
 参考：[MDict 分析](https://github.com/csarron/mdict-analysis)、[格式说明](https://github.com/zhansliu/writemdict/blob/master/fileformat.md)、[js-mdict](https://github.com/terasum/js-mdict)、[css-tree](https://github.com/csstree/csstree)、[iframe](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe)。

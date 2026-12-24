@@ -20,7 +20,7 @@ Edge 实验性来源已独立接入，默认关闭，保留 Google 和其他来�
 
 开始时核对 package.json 与 addon/manifest.json 均为 **1.2.2**，HEAD **764da04**，Git 工作区干净；仓库和两级项目父目录未发现 AGENTS.md。现有测试基线 **78 通过 / 0 失败**。没有发现需要补批的明确产品选择；保持既定 256 字符、16 词范围。
 
-公共协议见 [QUERY_SOURCE_CONTRACT.md](QUERY_SOURCE_CONTRACT.md)。
+公共协议见 [QUERY_SOURCE_CONTRACT.md](../../QUERY_SOURCE_CONTRACT.md)。
 
 ## 修改摘要
 
@@ -37,11 +37,11 @@ Edge 实验性来源已独立接入，默认关闭，保留 Google 和其他来�
 
 | 检查 | 结果与证据 |
 | --- | --- |
-| npm test | **118 通过 / 0 失败**，含原 78 项；[完整日志](verification/npm-test.log) |
-| npm run build | 成功；[日志](verification/build.log) |
+| npm test | **118 通过 / 0 失败**，含原 78 项；[完整日志](../verification/npm-test.log) |
+| npm run build | 成功；[日志](../verification/build.log) |
 | git diff --check | 通过；仅有现有文件换行规范提示 |
-| 真实 Zotero | **10.0.6，隔离配置完整通过**；[结构化报告](verification/zotero-integration.json) |
-| Google 真实网络 | 单次固定端点示例请求返回 **429**，不能视为翻译连通成功；[记录](verification/google-connectivity.json) |
+| 真实 Zotero | **10.0.6，隔离配置完整通过**；[结构化报告](../verification/zotero-integration.json) |
+| Google 真实网络 | 单次固定端点示例请求返回 **429**，不能视为翻译连通成功；[记录](../verification/google-connectivity.json) |
 
 真实 Zotero 测试使用新建独立 profile/data 与原创 PDF/词典样本，没有修改用户常用配置，没有使用浏览器预览代替验证。覆盖两本 MDX、一本压缩 StarDict、一本压缩 DSL，以及原排版链接、词典音频、批注保存/重开、生词与笔记、手动输入、快捷键、历史、拼写建议、四种自动触发组合、online-only 来源选择/纯文本/复制/能力限制、慢在线模拟结果、关闭取消、来源固定顺序、本地拖动后内部跳转与 resize、分栏、独立阅读窗口和停用恢复原生菜单。
 
@@ -53,7 +53,7 @@ Edge 实验性来源已独立接入，默认关闭，保留 Google 和其他来�
 
 ## 性能比较
 
-可复现命令：`node --expose-gc scripts/benchmark-query-sources.mjs`。五本生成 MDX，每本 2000 词目，真实临时文件读取，三轮中位数；比较旧串行 API/缓存 3 与当前受限并行/缓存 6。完整数据见 [query-performance.json](verification/query-performance.json)。
+可复现命令：`node --expose-gc scripts/benchmark-query-sources.mjs`。五本生成 MDX，每本 2000 词目，真实临时文件读取，三轮中位数；比较旧串行 API/缓存 3 与当前受限并行/缓存 6。完整数据见 [query-performance.json](../verification/query-performance.json)。
 
 | 场景 | 旧版首结果 / 总时间 | 当前首结果 / 总时间 | 索引构建次数：旧 → 新 |
 | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ Edge 实验性来源已独立接入，默认关闭，保留 Google 和其他来�
 2. 大型真实词库性能、长时间内存趋势及其他 Zotero 版本未验证；本轮实际宿主为 10.0.6。
 3. 版本保持 1.2.2，安装包是本地测试构建。没有提交、推送、发布 Release、修改 updates.json 或线上版本。
 
-安装包：`dist/local-dictionary-1.2.2-query-sources-test.xpi`。校验和：`dist/SHA256SUMS-test.txt`；包大小、SHA256 与验证摘要见 [package.json](verification/package.json)。以下为本轮完整文件清单。
+安装包：`dist/local-dictionary-1.2.2-query-sources-test.xpi`。校验和：`dist/SHA256SUMS-test.txt`；包大小、SHA256 与验证摘要见 [package.json](../verification/package.json)。以下为本轮完整文件清单。
 
 <!-- FILE_LIST -->
 
@@ -78,14 +78,14 @@ Edge 实验性来源已独立接入，默认关闭，保留 Google 和其他来�
 | 修改 | `addon/content/preferences.xhtml` |
 | 修改 | `addon/prefs.js` |
 | 新增 | `docs/QUERY_SOURCE_CONTRACT.md` |
-| 新增 | `docs/QUERY_SOURCE_DELIVERY.md` |
+| 新增 | `docs/archive/reports/QUERY_SOURCE_DELIVERY.md` |
 | 修改 | `docs/USER_GUIDE.md` |
-| 新增 | `docs/verification/build.log` |
-| 新增 | `docs/verification/google-connectivity.json` |
-| 新增 | `docs/verification/npm-test.log` |
-| 新增 | `docs/verification/package.json` |
-| 新增 | `docs/verification/query-performance.json` |
-| 新增 | `docs/verification/zotero-integration.json` |
+| 新增 | `docs/archive/verification/build.log` |
+| 新增 | `docs/archive/verification/google-connectivity.json` |
+| 新增 | `docs/archive/verification/npm-test.log` |
+| 新增 | `docs/archive/verification/package.json` |
+| 新增 | `docs/archive/verification/query-performance.json` |
+| 新增 | `docs/archive/verification/zotero-integration.json` |
 | 新增 | `scripts/benchmark-query-sources.mjs` |
 | 修改 | `scripts/prepare-zotero-verification.mjs` |
 | 修改 | `src/appearance.js` |

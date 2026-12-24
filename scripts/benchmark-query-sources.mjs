@@ -17,7 +17,7 @@ if (!global.gc) {
 }
 
 const output = process.argv[2] === '--output' ? path.resolve(process.argv[3]) :
-  fileURLToPath(new URL('../docs/verification/query-performance.json', import.meta.url));
+  fileURLToPath(new URL('../docs/archive/verification/query-performance.json', import.meta.url));
 const round = value => +value.toFixed(3);
 
 async function multiVolumeMddMiss() {

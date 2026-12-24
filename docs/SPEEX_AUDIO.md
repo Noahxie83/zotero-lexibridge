@@ -45,6 +45,6 @@ npm run build
 
 ## 交付状态
 
-自动化回归使用自制静音 Ogg 流，实际执行内置 WASM 解码并核对 WAV，覆盖窄带单声道、三种模式的双声道/每包三帧、短连续流、累计超时、CRC 损坏及取消。宽带/超宽带用例使用合法窄带 null 子模式和缺省扩展层，验证对应解码器初始化、输出采样率和帧长度；它们不代表全部实际音质模式和立体声参数位流均已测过。详见 [整改记录](REVIEW_FIXES_1.1.2.md)。1.5.0 的宿主播放与按需加载范围见 [升级验证清单](UPGRADE_1.5.0.md#验证清单)。
+自动化回归使用自制静音 Ogg 流，实际执行内置 WASM 解码并核对 WAV，覆盖窄带单声道、三种模式的双声道/每包三帧、短连续流、累计超时、CRC 损坏及取消。宽带/超宽带用例使用合法窄带 null 子模式和缺省扩展层，验证对应解码器初始化、输出采样率和帧长度；它们不代表全部实际音质模式和立体声参数位流均已测过。详见 [整改记录](archive/reports/REVIEW_FIXES_1.1.2.md)。1.5.0 的宿主播放与按需加载范围见 [升级验证清单](UPGRADE_1.5.0.md#验证清单)。
 
 格式参考：[Speex Ogg 容器说明](https://www.speex.org/docs/manual/speex-manual/node8.html)、[Ogg framing](https://www.xiph.org/ogg/doc/framing.html)、[Speex 解码 API](https://www.speex.org/docs/manual/speex-manual/node7.html)。

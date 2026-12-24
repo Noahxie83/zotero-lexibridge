@@ -7,7 +7,7 @@
 1. 在旧版的 **设置 → 词译桥 → 设置迁移** 中备份设置与生词，留作回退所用。
 2. 从 [Releases](https://github.com/Noahxie83/zotero-lexibridge/releases) 获取对应版本 XPI，或使用本地构建的 `dist/lexibridge-1.5.0.xpi`。
 3. 打开 **工具 → 插件 → 齿轮 → 从文件安装插件**，选择 XPI，按 Zotero 提示重启。原有词典目录、资源配置和查询选项继续使用。
-4. 打开阅读器验证查词与发音。界面语言可在 **设置 → 词译桥 → 阅读外观与发音 → 界面语言** 中调整。
+4. 打开阅读器验证查词与发音。界面语言可在设置的 **阅读外观与发音 → 界面语言** 中调整（1.7.0 起位于 **外观** 分组）。
 
 ## 生词迁移与回退
 
@@ -24,5 +24,5 @@ AI 默认关闭。启用后，查询词或短句、可用的上下文句与文�
 ## 验证清单
 
 - 安装包包含独立的 `content/speex-decoder.wasm` 与两套 Fluent 资源，源码 ZIP 包含重建所需的编解码器源码及原始 WASM。
-- 本地跑完单测、插件和站点构建、源码打包与合成词典基准。基准涵盖冷/热查询、多卷 MDD、资源池和大 MDX 索引。 [基准记录](verification/query-performance.json)
-- 2026-11-28 14:09:37 UTC 在 Linux Zotero 10.0.8 的全新隔离配置中验证，54 步通过。3 项可选公网翻译探针跳过，在线工作流由离线 mock 验证。 [隔离实测报告](verification/zotero-integration-1.5.0.json)
+- 本地跑完单测、插件和站点构建、源码打包与合成词典基准。基准涵盖冷/热查询、多卷 MDD、资源池和大 MDX 索引。 [基准记录](archive/verification/query-performance.json)
+- 2026-11-28 14:09:37 UTC 在 Linux Zotero 10.0.8 的全新隔离配置中验证，54 步通过。3 项可选公网翻译探针跳过，在线工作流由离线 mock 验证。 [隔离实测报告](archive/verification/zotero-integration-1.5.0.json)

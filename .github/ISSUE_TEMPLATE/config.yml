@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用指南 / User guide
+    url: https://github.com/Noahxie83/zotero-lexibridge/blob/main/docs/README.md
+    about: 安装、词典配置与常见问题。Installation, dictionaries and troubleshooting.
+  - name: 安全问题 / Security report
+    url: https://github.com/Noahxie83/zotero-lexibridge/security/policy
+    about: 请私下报告安全问题，不要公开发布。Please report vulnerabilities privately.

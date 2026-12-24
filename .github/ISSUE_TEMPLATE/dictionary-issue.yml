@@ -1,0 +1,57 @@
+name: 本地词典问题 / Dictionary problem
+description: 词典无法读取，或缺少释义、样式、图片、发音。A local dictionary does not open or display correctly.
+title: "[Dictionary] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **请勿上传商业词典、其中的文件或大段词条。** 描述现象和提供检查摘要即可。
+        **Do not upload commercial dictionaries, files taken from them, or long excerpts.** A description and the resource summary are enough.
+  - type: input
+    id: version
+    attributes:
+      label: LexiBridge 版本 / LexiBridge version
+      placeholder: 1.7.0
+    validations:
+      required: true
+  - type: input
+    id: zotero
+    attributes:
+      label: Zotero 版本与操作系统 / Zotero version and operating system
+      placeholder: Zotero 10.0.10, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: 词典格式 / Dictionary format
+      options:
+        - MDX / MDD
+        - StarDict
+        - DSL
+        - 不确定 / Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题与重现步骤 / What happens and how to reproduce it
+      description: 请写明查询的词、预期结果和实际结果。Include the word you looked up, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: resources
+    attributes:
+      label: 检查配套资源的摘要 / Check resources summary
+      description: |
+        在 设置 → 词译桥 → 高级 → 当前词典的配套资源 点击“检查配套资源”，再点“复制诊断摘要”。摘要已省略本机路径，粘贴前请再看一遍。
+        In Settings → LexiBridge → Advanced → Resources for the current dictionary, run Check resources and copy the diagnostic summary. Local paths are omitted, but please read it before pasting.
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认 / Confirmation
+      options:
+        - label: 我没有附上商业词典内容或个人信息。I have not attached commercial dictionary content or personal information.
+          required: true

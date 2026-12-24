@@ -12,20 +12,20 @@
 
 ## 验证结果
 
-扩展前工作区测试基线为 **120/120**，见 [基线记录](verification/edge-baseline.json)。
+扩展前工作区测试基线为 **120/120**，见 [基线记录](../verification/edge-baseline.json)。
 
 | 类别 | 实际结果 | 证据 |
 | --- | --- | --- |
-| 模拟/单元测试 | `npm test`：**129 通过，0 失败**；含原 120 项和 9 项新增断言 | [完整日志](verification/edge-npm-test.log) |
-| F1 回归 | `node --test tests/toolbar-lifecycle.test.mjs`：**2/2 通过** | [日志](verification/edge-f1-regression.log) |
-| 普通联网探测 | Node fetch 两次真实 POST 均 HTTP 200；`hello` → `你好`、`Hello, world!` → `你好，世界！`。无 Cookie、API Key、源语言字段或自定义 User-Agent | [请求与响应摘要](verification/edge-network-probe.json) |
-| 真实 Zotero 端到端 | Zotero **10.0.6**，新建隔离 profile/data，完整集成流程 **46 步通过**。插件适配器通过 Zotero HTTP 发出两条 POST；单词和短句译文均显示在 Microsoft 来源卡片中，点击复制后确认复制回调接收的内容与译文相同。目标语言自动识别，两个请求都未带 `from` | [结构化原始报告](verification/edge-zotero-integration.json) |
-| Edge 关闭行为 | 同一真实宿主验证中，禁用所有来源后零 Edge 请求 | [端到端报告](verification/edge-zotero-integration.json) |
-| 构建与安装包 | 构建成功；版本未变；新包为 `local-dictionary-1.2.2-microsoft-edge-test.xpi` | [构建日志](verification/edge-build.log)、[包校验记录](verification/edge-package.json) |
+| 模拟/单元测试 | `npm test`：**129 通过，0 失败**；含原 120 项和 9 项新增断言 | [完整日志](../verification/edge-npm-test.log) |
+| F1 回归 | `node --test tests/toolbar-lifecycle.test.mjs`：**2/2 通过** | [日志](../verification/edge-f1-regression.log) |
+| 普通联网探测 | Node fetch 两次真实 POST 均 HTTP 200；`hello` → `你好`、`Hello, world!` → `你好，世界！`。无 Cookie、API Key、源语言字段或自定义 User-Agent | [请求与响应摘要](../verification/edge-network-probe.json) |
+| 真实 Zotero 端到端 | Zotero **10.0.6**，新建隔离 profile/data，完整集成流程 **46 步通过**。插件适配器通过 Zotero HTTP 发出两条 POST；单词和短句译文均显示在 Microsoft 来源卡片中，点击复制后确认复制回调接收的内容与译文相同。目标语言自动识别，两个请求都未带 `from` | [结构化原始报告](../verification/edge-zotero-integration.json) |
+| Edge 关闭行为 | 同一真实宿主验证中，禁用所有来源后零 Edge 请求 | [端到端报告](../verification/edge-zotero-integration.json) |
+| 构建与安装包 | 构建成功；版本未变；新包为 `local-dictionary-1.2.2-microsoft-edge-test.xpi` | [构建日志](../verification/edge-build.log)、[包校验记录](../verification/edge-package.json) |
 
 普通联网探测显示 Edge 返回对象可能省略顶层 `to`，但在每个 `translations` 项上返回 `to: "zh-Hans"`。适配器接受这两种明确目标语言的位置；若两处都缺失或任一处给出不匹配目标，都会拒绝译文。实际 Zotero 查询成功，使用的是适配器而非旁路探针。
 
-首次隔离宿主尝试的译文请求成功，但新增验证脚本误选了状态段落作为译文，导致复制断言失败；在全新 profile 修正选择器后，完整流程通过。保留首次记录以区分验证器修正与产品结果：[首次运行报告](verification/edge-zotero-harness-attempt.json)。
+首次隔离宿主尝试的译文请求成功，但新增验证脚本误选了状态段落作为译文，导致复制断言失败；在全新 profile 修正选择器后，完整流程通过。保留首次记录以区分验证器修正与产品结果：[首次运行报告](../verification/edge-zotero-harness-attempt.json)。
 
 ## 剩余限制
 

@@ -13,4 +13,4 @@
 
 四个在线翻译适配器及查询调度沿用已验收实现。来源默认关闭、文本发送说明、限流与取消行为保持不变；本次维护不重新发送翻译探测请求。
 
-功能、兼容范围和此前的实机证据见 [1.3 系列功能说明](UPGRADE_1.3.0.md)。仓库与收录说明见 [项目地址与插件收录](REPOSITORY_RENAME.md)。本轮构建及迁移验证另记于 `docs/verification/repository-migration-1.3.1.json`。
+功能、兼容范围和此前的实机证据见 [1.3 系列功能说明](UPGRADE_1.3.0.md)。仓库与收录说明见 [项目地址与插件收录](REPOSITORY_RENAME.md)。本轮构建及迁移验证另记于 `docs/archive/verification/repository-migration-1.3.1.json`。

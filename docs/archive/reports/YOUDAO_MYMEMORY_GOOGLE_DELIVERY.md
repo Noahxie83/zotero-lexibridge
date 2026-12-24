@@ -21,21 +21,21 @@ Zotero 官方说明其默认使用系统代理设置，并指出其他程序可�
 
 ## 验证
 
-开始时运行 `npm test`：**131 通过，0 失败**，日志见 [基线](verification/pre-youdao-mymemory-npm-test.log)。实现后：
+开始时运行 `npm test`：**131 通过，0 失败**，日志见 [基线](../verification/pre-youdao-mymemory-npm-test.log)。实现后：
 
 | 类型 | 实际结果 |
 | --- | --- |
 | 自动化/模拟测试 | `npm test`：**144 通过，0 失败**。包括新增引擎解析、来源迁移/备份、业务错误、MyMemory 配额、取消、超时、冷却隔离、分派归属、默认关闭、fallback 顺序和 Google 缺失/0 状态测试 |
 | F1 回归 | `node --test tests/toolbar-lifecycle.test.mjs`：**2 通过，0 失败** |
-| 普通程序联网 | Node fetch 对有道、MyMemory 各请求 1 次；均 HTTP 200，业务状态通过，`hello` → `你好`。详见 [普通程序探测](verification/youdao-mymemory-node-probe.json) |
-| 真实 Zotero | Zotero 10.0.6，全新隔离 profile，**48 步通过**。通过真实 Zotero HTTP 各请求有道和 MyMemory 1 次，弹窗显示正确来源和译文，复制内容匹配；禁用两来源时 0 请求。详见 [宿主原始报告](verification/youdao-mymemory-zotero-integration.json) |
-| Google | **仍受限**。沿用本轮唯一 HTTP 429 探测与历史 Zotero 429 证据；本轮未额外请求 Google。详见 [脱敏诊断记录](verification/google-diagnostic-followup.json) |
+| 普通程序联网 | Node fetch 对有道、MyMemory 各请求 1 次；均 HTTP 200，业务状态通过，`hello` → `你好`。详见 [普通程序探测](../verification/youdao-mymemory-node-probe.json) |
+| 真实 Zotero | Zotero 10.0.6，全新隔离 profile，**48 步通过**。通过真实 Zotero HTTP 各请求有道和 MyMemory 1 次，弹窗显示正确来源和译文，复制内容匹配；禁用两来源时 0 请求。详见 [宿主原始报告](../verification/youdao-mymemory-zotero-integration.json) |
+| Google | **仍受限**。沿用本轮唯一 HTTP 429 探测与历史 Zotero 429 证据；本轮未额外请求 Google。详见 [脱敏诊断记录](../verification/google-diagnostic-followup.json) |
 | 构建 | 成功，版本未变；新包与宿主验证所用 XPI 的 SHA-256 一致，验证工具从该 XPI 解包插件代码后才生成隔离测试副本 |
 
 ## 测试安装包
 
-- [local-dictionary-1.2.2-youdao-mymemory-test.xpi](../dist/local-dictionary-1.2.2-youdao-mymemory-test.xpi)
+- `local-dictionary-1.2.2-youdao-mymemory-test.xpi`（本地测试包，未入库）
 - SHA-256：`175828f7dbf1638c5a321a8079acbb2ecd421e6924a7e717f5e2040518fa7567`
-- 大小：323286 字节。包名及校验信息见 [包记录](verification/youdao-mymemory-package.json)。旧测试包和历史报告均保留。
+- 大小：323286 字节。包名及校验信息见 [包记录](../verification/youdao-mymemory-package.json)。旧测试包和历史报告均保留。
 
 没有提交、推送、发布、升级版本或修改线上更新信息。

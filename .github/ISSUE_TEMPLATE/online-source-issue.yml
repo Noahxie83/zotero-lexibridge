@@ -1,0 +1,65 @@
+name: 在线翻译或 AI 问题 / Online source problem
+description: Google、Microsoft、有道、MyMemory 或 AI 语境释义出错。A translation service or AI definitions fail.
+title: "[Online] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **请勿粘贴 API 密钥、带密钥的地址或未公开的论文内容。** 如果密钥已经公开，请立即在服务商处作废。
+        **Never paste an API key, a URL that contains one, or unpublished text.** If a key has been exposed, revoke it with your provider now.
+  - type: input
+    id: version
+    attributes:
+      label: LexiBridge 与 Zotero 版本 / LexiBridge and Zotero versions
+      placeholder: LexiBridge 1.7.0, Zotero 10.0.10
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: 来源 / Source
+      options:
+        - Google 翻译 / Google Translate
+        - Microsoft 翻译 / Microsoft Translator (Edge)
+        - 有道翻译 / Youdao
+        - MyMemory
+        - AI 语境释义，本地 Ollama / AI definitions, local Ollama
+        - AI 语境释义，远程接口 / AI definitions, remote endpoint
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: 目标语言 / Target language
+      options: [zh-CN, zh-TW, en, ja, ko, fr, de]
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: 错误信息 / Error details
+      description: |
+        展开该来源，复制显示的状态和错误，例如 HTTP 429。也请说明是每次出现还是偶尔出现。
+        Open the source in the popup and copy its status and error, such as HTTP 429. Say whether it happens every time.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: query
+    attributes:
+      label: 可公开的示例文本 / A sample query you can share
+      description: 请使用普通的词或句子。Use an ordinary word or sentence.
+  - type: input
+    id: model
+    attributes:
+      label: AI 模型与接口类型 / AI model and endpoint type
+      description: 仅 AI 问题需要。不要填写密钥。For AI problems only. Leave out the key.
+      placeholder: qwen2.5:7b, Ollama /v1/chat/completions
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认 / Confirmation
+      options:
+        - label: 我已检查内容，其中没有 API 密钥或私人文本。I have checked that there is no API key or private text here.
+          required: true

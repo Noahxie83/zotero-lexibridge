@@ -22,4 +22,4 @@ GitHub 不保证项目 Pages 网址随仓库改名跳转。按维护者选择，
 
 上游 PR #274（commit `d5c13d6`）已于 2026-10-16 正式合并，且上游 publish 分支的 `addon_infos.json` 已完成抓取与发布。`Noahxie83/zotero-addons-scraper` 是提交上游贡献所用的 fork，不是本插件的独立抓取服务。
 
-迁移检查与上游 PR 链接记录在 `docs/verification/repository-migration-1.3.1.json`。
+迁移检查与上游 PR 链接记录在 `docs/archive/verification/repository-migration-1.3.1.json`。

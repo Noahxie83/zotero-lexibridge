@@ -16,9 +16,26 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm test
-      - run: npm run build
-      - run: npm run build:site
+      - name: Test
+        run: npm test
+      - name: Build the plugin
+        run: npm run build
+      - name: Check the plugin bundle size
+        run: |
+          size=$(stat -c %s addon/content/plugin.js)
+          echo "plugin.js: $size bytes"
+          if [ "$size" -gt 1000000 ]; then
+            echo "::error file=scripts/build.mjs::plugin.js is $size bytes; the limit is 1000000"
+            exit 1
+          fi
+      - name: Build the site
+        run: npm run build:site
+      - name: Check that the committed site is current
+        run: |
+          git diff --exit-code --stat docs/lexibridge docs/interface-preview.html docs/assets/showcase.js docs/index.html docs/404.html || {
+            echo "::error::The built site is stale. Run npm run build:site and commit docs/."
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: lexibridge
